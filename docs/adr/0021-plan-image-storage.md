@@ -1,0 +1,3 @@
+# Plan images: database blob source of truth, file_id cache
+
+Each apartment's floor plan is stored as a downscaled and compressed image in a database blob, which is the source of truth; a Telegram file_id may be cached to skip re-uploading on resend. The blob survives bot-token rotation, while a file_id is bot-specific and its behaviour across token changes is undocumented. We rejected file_id-only because a leaked token must be rotatable without losing plans, and rejected external object storage as out of scope. The cost is database size, mitigated by resizing, and dependence on the unbacked database.

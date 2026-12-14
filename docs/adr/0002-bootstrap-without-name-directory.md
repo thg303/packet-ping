@@ -1,0 +1,3 @@
+# Bootstrap without a pre-consent name directory
+
+We provision apartments and one household per mailbox using neutral labels; invitations are generated per mailbox, and the organizer keeps the invitation-code-to-mailbox mapping offline. No neighbor names or aliases enter the system before a resident redeems an invitation and consents. We rejected uploading a resident name list because possession of the list is not consent and a pre-consent shadow directory risks misaddressing and privacy harm; the token stays opaque, with at most a neutral apartment/mailbox label on the envelope.

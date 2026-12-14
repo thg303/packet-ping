@@ -1,6 +1,6 @@
 # PaketPing — Product and Engineering Brief
 
-Status: discovery draft, not an approved implementation contract.
+Status: discovery grilling complete; decisions are recorded in `CONTEXT.md` and `docs/adr/`. Not yet an approved implementation contract.
 
 ## Instructions for the receiving AI agent
 
@@ -10,11 +10,13 @@ Use this document as the starting context for a grilling/discovery session (incl
 
 A private Telegram bot for residents of an apartment building. When a resident accepts a parcel addressed to another resident, they can notify the recipient quickly without exchanging phone numbers or joining a public group. The recipient can acknowledge collection. Initial pilot: one apartment building in Germany. Aim for a reporting flow that takes under ten seconds for a typical registered resident; validate this with actual use rather than treating it as a guaranteed SLA.
 
+Pilot success criteria (4–6 weeks): at least 30% of mailboxes activated, at least 20 parcel reports, at least 70% of reports resolved within 7 days, median report-to-notification under 10 seconds, zero cross-household authorization incidents, and the organizer able to issue and recover households without developer help.
+
 ### Confirmed decisions
 
 - Telegram bot is the initial interface, implemented on Telegram Serverless (tgcloud) and deployed with the `tgcloud` CLI; no separate hosting or polling process.
 - Apartment address data is stored separately from households; an apartment records its floor and a floor-plan photo.
-- Recipients can declare preferred pickup days and time windows, surfaced to the holding household.
+- Recipients can declare free-text pickup availability, surfaced to the holding household.
 - Physical mailbox invitations are the initial verification method.
 - Membership is organized around households/mailboxes, not individual legal identities.
 - A resident reports a parcel on behalf of their household to another household; the intended recipient receives a private notification.
@@ -22,7 +24,7 @@ A private Telegram bot for residents of an apartment building. When a resident a
 
 ### Proposed scope (requires confirmation)
 
-Private chat only; registration, apartment records with floor and plan, recipient lookup, parcel reporting, notifications, outstanding parcel list, recipient pickup availability, collection confirmation, account removal and a controlled invitation/recovery workflow. German and English interface, with German as the suggested default. Multiple active parcels and multiple authorized Telegram accounts per household. No payment, courier integration, tracking numbers, parcel photographs, public group, AI, GPS, identity documents or standalone app in MVP. Reminders are optional. Multi-building support is a future possibility, not a launch requirement.
+Private chat only; registration, apartment records with floor and plan, recipient lookup, parcel reporting, notifications, outstanding parcel list, recipient pickup availability, collection confirmation, account removal and a controlled invitation/recovery workflow. German default, with English, Russian, Ukrainian, Turkish and Arabic interfaces; all user-facing strings translated with a German fallback. Multiple active parcels and multiple authorized Telegram accounts per household. No payment, courier integration, tracking numbers, parcel photographs, public group, AI, GPS, identity documents or standalone app in MVP. No reminders in MVP. Multi-building support is a future possibility, not a launch requirement.
 
 ## 2. Domain language
 
@@ -30,8 +32,8 @@ Private chat only; registration, apartment records with floor and plan, recipien
 - Apartment: physical unit and address within a building; records its floor and a floor-plan photo. Persisted separately from households so address and plan data is not duplicated.
 - Floor plan: photograph of the apartment layout, used to help visitors locate the unit; stored as a Telegram file reference (file_id) or database blob because the runtime has no filesystem.
 - Household: mailbox-associated delivery destination tied to an apartment; may contain multiple people or surnames. Not necessarily a family and not the same thing as the apartment.
-- Pickup availability: recipient-declared preferred days and time windows for handing over parcels.
-- Delivery alias: consented name visible to other active members for routing parcels; not a legal identity claim.
+- Pickup availability: recipient-declared free-text preferred days and times for handing over parcels.
+- Delivery alias: consented label (person, surname, organization or non-Telegram occupant) visible to other active members for routing parcels; not a legal identity claim.
 - Member: Telegram user with active authorization for a household.
 - Invitation: short-lived single-use bearer credential delivered physically to a mailbox.
 - Parcel report: a claim that one household is holding a parcel for another; not proof of actual delivery or ownership.
@@ -49,10 +51,10 @@ Threats to address: invitation guessing/replay/theft, concurrent redemption, una
 
 1. Organizer creates opaque apartment records (floor, address/label, optional plan reference), then household records referencing them, and issues one invitation per mailbox. Prefer blank/unpublished household labels until occupants consent. If names are required for distribution, keep them offline where practical.
 2. Generate a cryptographically random token (at least 128 bits entropy), store only its cryptographic digest, and encode the original in a Telegram start deep link, e.g. `https://t.me/<bot_username>?start=<opaque_token>`. Use URL-safe encoding compatible with Telegram's payload limits.
-3. Print an individual sealed/folded invitation and place it in the correct mailbox. Include purpose, operator contact, voluntary participation, privacy notice link and expiry. Never print real secrets in shared logs or commit them to source control.
-4. Resident starts bot in private chat and redeems invitation. Explain purpose and data handling before activating membership and publishing aliases. Provide cancel path.
-5. Validate token digest, expiry, revocation, unconsumed status, household eligibility and account conflict, then consume the invitation and create membership. Use a single conditional write where the database supports it; confirm transaction support and otherwise make the sequence idempotent and recoverable. Make duplicate updates idempotent. Do not expose household information on invalid tokens.
-6. Resident chooses a delivery alias (or confirms a preconfigured alias), optionally sets preferred pickup days/time windows, and explicitly opts into directory visibility. Show confirmation and bot menu. Unregistered households must not be enumerable.
+3. Print an individual sealed/folded invitation and place it in the correct mailbox. Include purpose, operator contact, voluntary participation, privacy notice link, expiry and a short line listing the six available interface languages. Never print real secrets in shared logs or commit them to source control.
+4. Resident starts bot in private chat and redeems invitation. Preselect the interface language from Telegram's language code, fall back to German, and let the member change it. Explain purpose and data handling before activating membership and publishing aliases. Provide cancel path.
+5. Validate token digest, expiry, revocation, unconsumed status, household eligibility and account conflict, then consume the invitation and create membership. Multi-statement transactions are not documented, so make this atomic with a single-statement conditional write or a unique constraint on the membership's consumed invitation, and keep the sequence idempotent and recoverable. Make duplicate updates idempotent. Do not expose household information on invalid tokens.
+6. Resident chooses a delivery alias (or confirms a preconfigured alias), optionally sets free-text pickup availability, and explicitly opts into directory visibility. Any active member may add, edit or remove aliases and toggle each alias's publication; changes notify the other members, and the member attests consent for non-Telegram occupants. Show confirmation and bot menu. Unregistered households must not be enumerable.
 
 ### 4.2 Additional household members
 
@@ -60,39 +62,39 @@ Suggested policy: an active household member can generate a separate, short-live
 
 ### 4.3 Apartment records and pickup availability
 
-Organizer provisions each apartment before its households: building, floor, address/label and an optional floor-plan photo. Keep floor and plan on the apartment, not on the household, so shared or changing households reuse the same address data. Upload plans through operator tooling or a bot upload flow and store a Telegram file_id or database blob rather than a filesystem path or public URL; restrict access to authenticated members of the building.
+Organizer provisions each apartment before its households: building, floor, address/label and an optional floor-plan photo. Keep floor and plan on the apartment, not on the household, so shared or changing households reuse the same address data. Upload plans through operator tooling or a bot upload flow and store a downscaled database blob (with an optional file_id cache) rather than a filesystem path or public URL; restrict access to authenticated members of the building.
 
-The recipient household declares preferred pickup days and time windows in local time (Europe/Berlin by default) with an optional short note, and can edit them at any time; an empty preference means "no stated preference". Surface the availability to the holding household when a parcel for that recipient is reported or outstanding. Decide whether availability appears in directory lookup or only within an existing report, and never expose it to unrelated members.
+The recipient household declares preferred pickup days and times as free text in local time (Europe/Berlin by default) and can edit them at any time; an empty preference means "no stated preference". Surface the availability to the holding household when a parcel for that recipient is reported or outstanding. Show availability only within an existing report, never in directory lookup, and never expose it to unrelated members.
 
 ### 4.4 Reporting a parcel
 
-User chooses “I received a parcel”, searches/selects an opted-in household alias, confirms recipient and optionally parcel count. Show only minimal directory information needed to distinguish matching names (a consented floor/door label if needed). Never expose Telegram IDs, usernames, phone numbers or unregistered names. Reject self-reporting unless a specific use case is agreed. Persist a report before sending a private notification to authorized recipient members. Suggested notification: “A parcel for your household is with [holding household alias].” Include report date/time, the apartment's floor/label where needed to locate the handover, the recipient's stated pickup availability if any, and a collection action. Never fabricate a preferred window when the recipient declared none. No claim that a courier delivered it unless user reports that fact. For unregistered recipients, offer a generic offline suggestion (leave a note or speak to the recipient); do not store their name or create a shadow account.
+User chooses “I received a parcel”, searches/selects an opted-in household alias, confirms recipient and optionally parcel count. Show only minimal directory information needed to distinguish matching names (a consented floor/door label if needed). Never expose Telegram IDs, usernames, phone numbers or unregistered names. Reject self-reporting unless a specific use case is agreed. Persist a report before sending a private notification to authorized recipient members. Suggested notification: “A parcel for your household is with [holding household alias].” Include report date/time, the apartment's floor/label where needed to locate the handover, the recipient's stated pickup availability if any, and a collection action. Never fabricate a preferred time when the recipient declared none. If no active recipient member can be reached, tell the holder the notification was not delivered and keep the report open; never reveal member counts or identities. Re-check active membership before creating the report; if the household is inactive, do not create it and use the offline fallback. No claim that a courier delivered it unless user reports that fact. For unregistered recipients, offer a generic offline suggestion (leave a note or speak to the recipient); do not store their name or create a shadow account. Apply the same offline fallback when registered aliases remain ambiguous after floor/label; never broadcast a report to several households.
 
 ### 4.5 Collection and cancellation
 
-Recipient sees outstanding reports and can acknowledge collection. Holding household receives acknowledgement. Sender can cancel an erroneous open report with recipient notified. Proposed terminal states: collected, cancelled; decide if expiration is also a state. Confirm consequential actions and make duplicate clicks harmless. An old callback must not mutate a closed or unauthorized record. Decide whether sender may mark collected, whether partial collection is required and whether disputes need a workflow.
+Recipient sees outstanding reports and can acknowledge collection or reject a report as "not mine". Holding household receives acknowledgement or rejection. Holder can cancel an erroneous open report with recipient notified. Terminal states: collected, cancelled, rejected; no partial collection (one report per handover, optional count). Only recipient members mark collected; only holder members cancel. Reports do not auto-expire and the MVP sends no reminders; unresolved reports stay open until resolved. Confirm consequential actions and make duplicate clicks harmless. An old callback must not mutate a closed or unauthorized record.
 
 ### 4.6 Departure, recovery and renewal
 
-Member may leave and stop notifications immediately. Remove alias from directory when household no longer participates. Revocation must invalidate active permissions and unused delegated invitations as appropriate. Never allow a new claim of an occupied household just by typing its name. Suggested recovery: fresh physically delivered invitation with a defined process for conflicting claims, notifying existing members and avoiding silent takeover. Decide how organizer learns of move-outs, whether to periodically reverify mailbox access, and what happens to outstanding reports when membership changes. A yearly physical renewal was discussed but is not a confirmed requirement.
+Member may leave and stop notifications immediately. Remove alias from directory when household no longer participates. When the last member leaves, deactivate the household, revoke unused delegated invitations, and cancel open reports with holders notified; offer the leaving member removal of aliases they added and notify the other members. Revocation must invalidate active permissions and unused delegated invitations as appropriate. Never allow a new claim of an occupied household just by typing its name. Recovery: if the household still has a member, that member issues a delegated invitation to the replacement Telegram account; if no member remains, the organizer issues a fresh physical invitation. Conflicting claims are resolved by the organizer offline, existing members are notified, and the bot never transfers a household by name or by an old token. No periodic re-verification in the MVP; a yearly physical renewal was discussed but is not a confirmed requirement.
 
 ## 5. Data and lifecycle (conceptual model)
 
 | Entity | Suggested fields |
 |---|---|
 | Building | id, status, created_at |
-| Apartment | id, building_id, floor, address_label, plan_file_id nullable (or plan_blob), status, created_at |
+| Apartment | id, building_id, floor, address_label, plan_blob nullable (downscaled image), plan_file_id nullable (cache), status, created_at |
 | Household | id, apartment_id, building_id, status, optional consented disambiguator |
-| PickupPreference | id, household_id, weekdays, time_windows, note nullable, updated_at |
+| PickupPreference | id, household_id, availability_text, updated_at |
 | DeliveryAlias | id, household_id, display_label, normalized_search_label, visibility |
 | Member | id, telegram_user_id, private_chat_id, household_id, status, language, joined_at, revoked_at |
 | Invitation | id, household_id, token_digest, purpose, issuer_member_id nullable, expires_at, consumed_at, revoked_at |
 | ParcelReport | id, building_id, holding_household_id, recipient_household_id, created_by_member_id, count, state, created_at, resolved_at |
 | NotificationJob | id, report_id, event_type, target_member_id, state, attempts, next_attempt_at, deduplication_key |
 
-Use opaque identifiers, uniqueness constraints for credentials and deduplication keys, and explicit idempotent state transitions. Telegram Serverless runs SQLite with foreign keys off and rejects `.references()`/`foreignKey()`, so model relationships with plain columns and enforce referential integrity in application code (insert parents before children, delete children before parents, sweep orphans); confirm whether multi-statement transactions are available before relying on them. Store apartment address, floor and plan reference once on the apartment and reference it from households; do not duplicate address data per household. Keep plan images in Telegram file storage (file_id) or a database blob, serve them only to authorized building members, and never log raw file identifiers beyond authorized viewers. Treat Telegram identifiers as 64-bit-safe values. Decide whether a Telegram account can belong to multiple buildings/households. If single membership, enforce it explicitly; never infer membership from a Telegram name. All timestamps UTC; display Europe/Berlin time or the chosen locale. Pickup preferences use the building's local time; validate weekday sets and time-window ranges, and treat an absent preference as unset rather than a default. Search normalization should handle case, spaces and German diacritics without silently merging distinct households.
+Use opaque identifiers, uniqueness constraints for credentials and deduplication keys, and explicit idempotent state transitions. Telegram Serverless runs SQLite with foreign keys off and rejects `.references()`/`foreignKey()`, so model relationships with plain columns and enforce referential integrity in application code (insert parents before children, delete children before parents, sweep orphans); multi-statement transactions are not documented, so design atomic transitions as single-statement conditional writes with unique constraints or idempotent compensating steps. Store apartment address, floor and plan reference once on the apartment and reference it from households; do not duplicate address data per household. Store plan images as a downscaled database blob (the source of truth) with an optional Telegram file_id cache for resends, serve them only to authorized building members, and never log raw file identifiers beyond authorized viewers. Treat Telegram identifiers as 64-bit-safe values. A Telegram account holds at most one active household membership per building; a household may have several members. Enforce this explicitly; never infer membership from a Telegram name. All timestamps UTC; display Europe/Berlin time or the chosen locale. Pickup preferences are free text in the building's local time; treat an absent preference as unset rather than a default, and never parse it into fabricated structure. Search normalization should handle case, spaces and German diacritics without silently merging distinct households.
 
-Suggested retention: delete resolved parcel data after seven days; define explicit expiry for unresolved reports, invitations, notification jobs, security logs and backups. Minimize logs and never log raw update payloads, tokens, aliases or parcel contents unnecessarily. Define deletion semantics for account and household removal, including data belonging to other participants. Purge expired credentials and scheduled jobs. Legal/privacy requirements must be assessed for the actual operator and deployment; do not assume GDPR household exemption or that consent is the only possible legal basis.
+Retention: delete resolved parcel data after 30 days; unresolved reports are kept while open until resolved, with no automatic expiry in the MVP; delete expired, consumed and revoked invitations after 90 days and redacted security logs after 90 days; delete notification jobs 7 days after resolution. Never log raw update payloads, tokens, aliases, plan references or parcel contents. No platform backup, export or restore is documented; the pilot accepts the loss risk and keeps no off-platform copy of personal data. A database loss requires re-provisioning households, reprinting invitations and re-uploading plans. Define deletion semantics for account and household removal, including data belonging to other participants. Purge expired credentials and scheduled jobs. Legal/privacy requirements must be assessed for the actual operator and deployment; do not assume GDPR household exemption or that consent is the only possible legal basis.
 
 ## 6. Authorization invariants
 
@@ -103,15 +105,15 @@ Suggested retention: delete resolved parcel data after seven days; define explic
 - No member may browse another household's unrelated history or membership details.
 - Apartment address, floor and plan are readable only by active members of the building; plan references never leak into notifications or logs beyond authorized viewers.
 - Pickup availability is readable only by members allowed to see that household under the agreed visibility policy; unrelated or departed members get none.
-- Invitations are scoped, single use, expiring, revocable and consumed exactly once (single-statement conditional write or confirmed transaction). Rate-limit redemption and directory/report operations. Avoid enumeration through error messages.
+- Invitations are scoped, single use, expiring, revocable and consumed exactly once via a single-statement conditional write or unique constraint. Rate-limit redemption and directory/report operations. Avoid enumeration through error messages.
 - Notification workers re-check recipient membership and report state before sending; queued jobs must not disclose information to departed members.
-- Administrative capabilities should be minimal, authenticated, auditable and separate from regular bot commands. No arbitrary impersonation feature. Document residual access of infrastructure operators.
+- Administrative capabilities should be minimal, authenticated, auditable, separate from regular bot commands, and run as idempotent CLI tasks via `tgcloud run`. No arbitrary impersonation feature. Document residual access of infrastructure operators.
 
 ## 7. Engineering decisions and constraints
 
 Deployment model (confirmed): Telegram Serverless (tgcloud) on Telegram's infrastructure. The bot is a set of plain JavaScript modules under `tgcloud/` — `handlers/` (one file per update type), `tasks/`, `lib/` and `schema.js` — deployed atomically with `npx tgcloud push` and migrated with `npx tgcloud migrate`. The runtime provides the Bot API (`sdk/api`), an SQLite-backed database (`sdk/db`, Drizzle-like DSL), outbound `fetch` and background tasks; it has no npm packages, no filesystem, no timers, and no network beyond `fetch`. Use JavaScript with the platform SDK rather than grammY or a custom webhook server. Validate current quotas, task limits, scheduler behaviour and database transaction/conditional-write support before finalising the design; do not assume free-tier limits suffice. For local development, use `npx tgcloud run` against an isolated test bot and synthetic fixtures.
 
-Lay out Telegram Serverless modules: `handlers/message.js` and `handlers/callback_query.js` for routing, `lib/` for apartment/household/invitation/pickup/parcel/authorization services and notification logic, `schema.js` for tables, and `tasks/` for retries, reminders and cleanup. Keep domain logic independent of the Telegram UI and the platform SDK where practical. Use input validation, parameterized queries (the SDK's SQL tag), structured redacted logs and explicit errors. The platform authenticates update delivery, so do not build a public webhook endpoint or configure a webhook secret yourself. Deduplicate using update identifiers where needed. Keep inline callback payloads within platform limits. Serve plan photos via `api.sendPhoto` with a `file_id` (or bytes from a blob), never a public URL. Review Telegram Serverless docs: https://core.telegram.org/bots/serverless , Bot API docs: https://core.telegram.org/bots/api and deep linking docs: https://core.telegram.org/bots/features#deep-linking .
+Lay out Telegram Serverless modules: `handlers/message.js` and `handlers/callback_query.js` for routing, `lib/` for apartment/household/invitation/pickup/parcel/authorization services and notification logic, `schema.js` for tables, and `tasks/` for retries, reminders, cleanup and idempotent `operator-*` provisioning/recovery scripts. Keep domain logic independent of the Telegram UI and the platform SDK where practical. Use input validation, parameterized queries (the SDK's SQL tag), structured redacted logs and explicit errors. The platform authenticates update delivery, so do not build a public webhook endpoint or configure a webhook secret yourself. Deduplicate using update identifiers where needed. Keep inline callback payloads within platform limits. Serve plan photos via `api.sendPhoto` from the stored blob, using a `file_id` cache when valid, never a public URL. Review Telegram Serverless docs: https://core.telegram.org/bots/serverless , Bot API docs: https://core.telegram.org/bots/api and deep linking docs: https://core.telegram.org/bots/features#deep-linking .
 
 Persist report and notification work before sending so a crash cannot lose it; use explicit notification job states or an equivalent recoverable design, and confirm whether multi-statement transactions are available. Background tasks run at most once with no automatic retries, so implement bounded retries by re-enqueueing the task with an attempt count and delay; tasks cannot be scheduled more than 24 hours ahead, there is no `setTimeout`, and only a handful of tasks can be enqueued per run, so batch notifications and self-enqueue for the next batch. Handle flood-control `retry_after` and blocked bot accounts. Telegram sending has no exactly-once guarantee: an ambiguous response may cause duplicate messages. Do not promise perfect delivery; display truthful status to the sender. Never roll back a valid report because one recipient's notification fails. A resident must start the bot before private notifications can be sent.
 
@@ -124,38 +126,52 @@ Persist report and notification work before sending so a crash cannot lose it; u
 - Duplicate aliases are distinguishable without unauthorized disclosure; unregistered households remain hidden.
 - Apartment address, floor and plan are stored once and shared by its households; creating or changing a household neither duplicates nor orphans address data.
 - Only active building members can view an apartment plan; unrelated or departed members are denied and plan paths never appear in logs, notifications or fixtures.
-- A recipient's stated pickup availability reaches the holding household, while a recipient with no preference shows none and no window is fabricated.
-- Invalid weekdays or time windows are rejected, and availability renders in the building's local timezone.
+- A recipient's stated pickup availability reaches the holding household, while a recipient with no preference shows none and no time is fabricated.
+- An empty availability stays unset; free-text availability is shown verbatim in the report and is not parsed into fabricated windows.
 - Schema changes deploy through `tgcloud push`/`migrate`; the schema declares no foreign keys and parent/child ordering and orphan sweeps are enforced in code.
 - Notification retries are bounded, use task re-enqueueing, never exceed the 24-hour task horizon, and never depend on `setTimeout`.
 - Scheduled cleanup and reminders use UTC cron and convert to the building's local time inside the task.
-- Apartment plans are served from a Telegram `file_id` or blob, not a filesystem path; unauthorized members cannot retrieve them.
+- Apartment plans are stored as a database blob with an optional `file_id` cache, never a filesystem path; unauthorized members cannot retrieve them.
 - A member cannot read, cancel or acknowledge unrelated reports, including by forging callback IDs. Cross-building access denied if multiple buildings exist.
 - One user can report two separate parcels; repeated confirmation of the same draft is idempotent.
 - Collection closes the correct report; repeated/stale callbacks are harmless; cancellation notifies recipient.
 - Blocked recipient or transient Telegram failure does not lose report; retry behavior is bounded and status is accurate.
 - Expiry cleanup and member departure enforce the agreed retention and authorization policies.
 - Real secrets and neighbor data never appear in tests, logs, repository or example environment files.
-- German/English text (if selected) and keyboard flows work on mobile; typical report can be completed in under ten seconds during pilot testing.
+- German, English, Russian, Ukrainian, Turkish and Arabic text (including Arabic RTL and mixed-direction labels) and keyboard flows work on mobile; typical report can be completed in under ten seconds during pilot testing.
 
-## 9. Grilling queue — resolve before coding
+## 9. Grilling record — resolved
 
-The agent should prioritize trust and data decisions before UI or remaining stack preferences. Suggested order:
+Discovery grilling is complete. Decisions are recorded as ADRs under `docs/adr/` and terminology in `CONTEXT.md`; do not re-open them without cause.
 
-1. How do apartments and households relate, and how many of each per physical unit? How are shared mailboxes, multiple surnames and duplicate labels handled? Recommendation: apartment holds the physical address, floor and plan; household is a mailbox-associated delivery destination referencing one apartment, with multiple consented aliases. Decide whether one apartment may have more than one household.
-2. Who creates and distributes first invitations, and can the organizer operate without uploading a name list? Recommendation: opaque household IDs and offline distribution mapping.
-3. How do invitations expire, get replaced, and handle theft or conflicting claims? Recommendation: short expiry (e.g. 14 days for physical delivery), one-use tokens and a documented recovery process; no silent takeover.
-4. Who can add/remove members and how do existing members learn of changes? Is a household owner role required? Recommendation: avoid broad privileges until recovery and shared-apartment semantics are decided.
-5. How is consent/visibility collected and how do residents distinguish identical names? What contact information, if any, is useful for pickup? Should declared pickup availability appear in the directory or only within an existing report?
-6. How do move-outs and account recovery work? Does reverification require a fresh mailbox token? What if old and new occupants conflict?
-7. Can a household report multiple packages at once? Is collection per report or per parcel? Who can mark collected, cancel, or dispute?
-8. What does the bot do when the recipient is not registered, has blocked it, or notifications fail? Recommendation: no unregistered-person records; truthful fallback messaging.
-9. Are reminders needed for MVP? Which timing, quiet hours, opt-outs and spam limits?
-10. What data retention, operator contact, privacy notice, consent records, hosting region and backup rules are appropriate? Who may view apartment address and plan photos, and how are plan images stored, served and deleted (file_id vs blob)? Seek legal clarification if necessary.
-11. Is a single building enough, or should the data model support multiple isolated buildings from day one? Can one account have several memberships?
-12. Which languages, default locale, accessibility requirements and Telegram interface conventions?
-13. How should the Telegram Serverless project be laid out, migrated and operated? Confirm module boundaries, the `push`/`migrate` workflow, quotas, task/schedule limits, transaction support and rollback (redeploy a previous module set). How are invitation printouts and plan uploads (file_id vs blob) generated securely?
-14. What pilot success criteria, tests and rollout strategy are required?
+| Topic | Decision | ADR |
+|---|---|---|
+| Household model | One household per mailbox; an apartment may have several; no household spans mailboxes. | 0001 |
+| Bootstrap | Position-only provisioning; no pre-consent name directory; opaque invitations with an offline mapping. | 0002 |
+| Membership | Many accounts per household; one active household per account per building. | 0003 |
+| Invitations | 14-day single-use, revocable; replacement is a fresh token. | 0004 |
+| Member management | Peer-managed; 48-hour delegated invitations; only the organizer revokes another member. | 0005 |
+| Non-Telegram occupants | Represented as delivery aliases, not person records. | 0006 |
+| Directory visibility | Aliases only; floor/label contextual; plan and availability only after a report. | 0007 |
+| Unidentified recipients | Offline fallback; no broadcast or best-guess reports. | 0008 |
+| Departure | Self-leave; deactivate on last member; cancel open reports. | 0009 |
+| Recovery | Peer recovery with physical fallback; organizer resolves conflicts. | 0010 |
+| Parcel lifecycle | One report per handover with a count; collect/cancel/reject; no partial collection. | 0011 |
+| Expiry and reminders | No auto-expiry; no reminders in the MVP. | 0012 |
+| Notification status | Household-level truthful status without member details. | 0013 |
+| Alias management | Any member manages aliases; per-alias publication. | 0014 |
+| Retention | 30-day resolved reports; 90-day invitations and logs; 7-day notification jobs. | 0015 |
+| Buildings | Single-building pilot with `building_id` scoping. | 0016 |
+| Languages | German default plus English, Russian, Ukrainian, Turkish and Arabic; auto-detect and manual switch. | 0017 |
+| Operator tooling | Idempotent CLI tasks via `tgcloud run`; no admin surface in the resident bot. | 0020 |
+| Plan images | Database blob as source of truth; `file_id` cache. | 0021 |
+| Backups | Accepted loss risk; no off-platform copy of personal data. | 0022 |
+
+Remaining before coding:
+
+- Operator/legal: GDPR basis, privacy-notice wording, deletion requests and hosting-region assessment.
+- Product polish: exact notification copy, rate-limit numbers and the building's mailbox count (to convert pilot percentages to absolutes).
+- Engineering: architecture and threat model, then `to-spec` and `to-tickets`.
 
 ## 10. Definition of done (after decisions)
 

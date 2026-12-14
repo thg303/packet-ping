@@ -1,0 +1,3 @@
+# Organizer operations run as CLI tasks, not bot commands
+
+The organizer provisions apartments, households, invitations and plan uploads through dedicated `tasks/operator-*` modules executed with `npx tgcloud run` against the real database and Bot API. There is no admin surface in the resident bot and no hidden admin commands. The CLI access token authenticates the operator, and each operation is idempotent and console-logged. We rejected a separate organizer bot or admin Mini App because they add a token, an attack surface and UI work the pilot does not need; hidden commands in the resident bot were rejected because they mix roles and contradict the separation requirement.

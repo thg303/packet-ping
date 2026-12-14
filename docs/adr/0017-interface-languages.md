@@ -1,0 +1,3 @@
+# Interface languages: German default plus English, Russian, Ukrainian, Turkish and Arabic
+
+The bot ships with six interface languages: German as the default, plus English, Russian, Ukrainian, Turkish and Arabic. All user-facing strings come from one translation table with a German fallback for missing keys. Arabic is right-to-left, so flows must be tested with mixed-direction text (addresses, floor labels, numbers) and button labels must stay short. We expanded beyond German and English because the pilot building has residents who speak these languages; the cost is ongoing translation and RTL testing.
