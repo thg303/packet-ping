@@ -69,3 +69,7 @@ _Avoid_: pickup, handover, receipt
 **Pickup availability**:
 A recipient household's free-text declaration of preferred days and times for handing over parcels.
 _Avoid_: schedule, hours
+
+**Report message**:
+A free-text message from either household in the thread attached to a parcel report, relayed by the bot without exposing member identity.
+_Avoid_: chat, DM, comment

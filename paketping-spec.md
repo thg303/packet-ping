@@ -24,7 +24,7 @@ Pilot success criteria (4–6 weeks): at least 30% of mailboxes activated, at le
 
 ### Proposed scope (requires confirmation)
 
-Private chat only; registration, apartment records with floor and plan, recipient lookup, parcel reporting, notifications, outstanding parcel list, recipient pickup availability, collection confirmation, account removal and a controlled invitation/recovery workflow. German default, with English, Russian, Ukrainian, Turkish and Arabic interfaces; all user-facing strings translated with a German fallback. Multiple active parcels and multiple authorized Telegram accounts per household. No payment, courier integration, tracking numbers, parcel photographs, public group, AI, GPS, identity documents or standalone app in MVP. No reminders in MVP. Multi-building support is a future possibility, not a launch requirement.
+Private chat only; registration, apartment records with floor and plan, recipient lookup, parcel reporting, report messaging, notifications, outstanding parcel list, recipient pickup availability, collection confirmation, account removal and a controlled invitation/recovery workflow. German default, with English, Russian, Ukrainian, Turkish and Arabic interfaces; all user-facing strings translated with a German fallback. Multiple active parcels and multiple authorized Telegram accounts per household. No payment, courier integration, tracking numbers, parcel photographs, public group, AI, GPS, identity documents or standalone app in MVP. No reminders in MVP. Multi-building support is a future possibility, not a launch requirement.
 
 ## 2. Domain language
 
@@ -38,6 +38,7 @@ Private chat only; registration, apartment records with floor and plan, recipien
 - Invitation: short-lived single-use bearer credential delivered physically to a mailbox.
 - Parcel report: a claim that one household is holding a parcel for another; not proof of actual delivery or ownership.
 - Collection: recipient's acknowledgement that a parcel was picked up; not a legally binding handover record.
+- Report message: free-text message from either household in the thread attached to a parcel report, relayed by the bot without exposing member identity; attributed to the household, not a person.
 
 ## 3. Trust model and limits
 
@@ -70,9 +71,11 @@ The recipient household declares preferred pickup days and times as free text in
 
 User chooses “I received a parcel”, searches/selects an opted-in household alias, confirms recipient and optionally parcel count. Show only minimal directory information needed to distinguish matching names (a consented floor/door label if needed). Never expose Telegram IDs, usernames, phone numbers or unregistered names. Reject self-reporting unless a specific use case is agreed. Persist a report before sending a private notification to authorized recipient members. Suggested notification: “A parcel for your household is with [holding household alias].” Include report date/time, the apartment's floor/label where needed to locate the handover, the recipient's stated pickup availability if any, and a collection action. Never fabricate a preferred time when the recipient declared none. If no active recipient member can be reached, tell the holder the notification was not delivered and keep the report open; never reveal member counts or identities. Re-check active membership before creating the report; if the household is inactive, do not create it and use the offline fallback. No claim that a courier delivered it unless user reports that fact. For unregistered recipients, offer a generic offline suggestion (leave a note or speak to the recipient); do not store their name or create a shadow account. Apply the same offline fallback when registered aliases remain ambiguous after floor/label; never broadcast a report to several households.
 
+Once a report exists, either household can exchange report messages in a thread attached to it. Any active member of either household may send any number of free-text messages while the report is open; the bot relays each message to the other household's active members without exposing Telegram identifiers, usernames or member-level identity, and attributes it to the household rather than a person. Messages inherit the report's authorization, are never available outside it, and are delivered through the same notification job path with bounded retries. The holder's initial notification opens the thread; the recipient replies in it.
+
 ### 4.5 Collection and cancellation
 
-Recipient sees outstanding reports and can acknowledge collection or reject a report as "not mine". Holding household receives acknowledgement or rejection. Holder can cancel an erroneous open report with recipient notified. Terminal states: collected, cancelled, rejected; no partial collection (one report per handover, optional count). Only recipient members mark collected; only holder members cancel. Reports do not auto-expire and the MVP sends no reminders; unresolved reports stay open until resolved. Confirm consequential actions and make duplicate clicks harmless. An old callback must not mutate a closed or unauthorized record.
+Recipient sees outstanding reports and can acknowledge collection or reject a report as "not mine". Holding household receives acknowledgement or rejection. Holder can cancel an erroneous open report with recipient notified. Terminal states: collected, cancelled, rejected; no partial collection (one report per handover, optional count). Only recipient members mark collected; only holder members cancel. Reports do not auto-expire and the MVP sends no reminders; unresolved reports stay open until resolved. Confirm consequential actions and make duplicate clicks harmless. An old callback must not mutate a closed or unauthorized record. On collection, cancellation or rejection the report thread becomes read-only and is deleted with the report under the resolved-data retention.
 
 ### 4.6 Departure, recovery and renewal
 
@@ -90,11 +93,12 @@ Member may leave and stop notifications immediately. Remove alias from directory
 | Member | id, telegram_user_id, private_chat_id, household_id, status, language, joined_at, revoked_at |
 | Invitation | id, household_id, token_digest, purpose, issuer_member_id nullable, expires_at, consumed_at, revoked_at |
 | ParcelReport | id, building_id, holding_household_id, recipient_household_id, created_by_member_id, count, state, created_at, resolved_at |
+| ReportMessage | id, report_id, author_household_id, body, created_at |
 | NotificationJob | id, report_id, event_type, target_member_id, state, attempts, next_attempt_at, deduplication_key |
 
 Use opaque identifiers, uniqueness constraints for credentials and deduplication keys, and explicit idempotent state transitions. Telegram Serverless runs SQLite with foreign keys off and rejects `.references()`/`foreignKey()`, so model relationships with plain columns and enforce referential integrity in application code (insert parents before children, delete children before parents, sweep orphans); multi-statement transactions are not documented, so design atomic transitions as single-statement conditional writes with unique constraints or idempotent compensating steps. Store apartment address, floor and plan reference once on the apartment and reference it from households; do not duplicate address data per household. Store plan images as a downscaled database blob (the source of truth) with an optional Telegram file_id cache for resends, serve them only to authorized building members, and never log raw file identifiers beyond authorized viewers. Treat Telegram identifiers as 64-bit-safe values. A Telegram account holds at most one active household membership per building; a household may have several members. Enforce this explicitly; never infer membership from a Telegram name. All timestamps UTC; display Europe/Berlin time or the chosen locale. Pickup preferences are free text in the building's local time; treat an absent preference as unset rather than a default, and never parse it into fabricated structure. Search normalization should handle case, spaces and German diacritics without silently merging distinct households.
 
-Retention: delete resolved parcel data after 30 days; unresolved reports are kept while open until resolved, with no automatic expiry in the MVP; delete expired, consumed and revoked invitations after 90 days and redacted security logs after 90 days; delete notification jobs 7 days after resolution. Never log raw update payloads, tokens, aliases, plan references or parcel contents. No platform backup, export or restore is documented; the pilot accepts the loss risk and keeps no off-platform copy of personal data. A database loss requires re-provisioning households, reprinting invitations and re-uploading plans. Define deletion semantics for account and household removal, including data belonging to other participants. Purge expired credentials and scheduled jobs. Legal/privacy requirements must be assessed for the actual operator and deployment; do not assume GDPR household exemption or that consent is the only possible legal basis.
+Retention: delete resolved parcel data, including its report messages, after 30 days; unresolved reports are kept while open until resolved, with no automatic expiry in the MVP; delete expired, consumed and revoked invitations after 90 days and redacted security logs after 90 days; delete notification jobs 7 days after resolution. Never log raw update payloads, tokens, aliases, plan references or parcel contents. No platform backup, export or restore is documented; the pilot accepts the loss risk and keeps no off-platform copy of personal data. A database loss requires re-provisioning households, reprinting invitations and re-uploading plans. Define deletion semantics for account and household removal, including data belonging to other participants. Purge expired credentials and scheduled jobs. Legal/privacy requirements must be assessed for the actual operator and deployment; do not assume GDPR household exemption or that consent is the only possible legal basis.
 
 ## 6. Authorization invariants
 
@@ -103,6 +107,7 @@ Retention: delete resolved parcel data after 30 days; unresolved reports are kep
 - Only active members may search active, opted-in aliases in their own building and create reports from their household.
 - Only relevant active household members may read a report. Recipient can acknowledge; holder can cancel open reports under the proposed policy.
 - No member may browse another household's unrelated history or membership details.
+- Report messages are readable and writable only by active members of the holding or recipient household while the report is open, and read-only after resolution. Relayed messages never reveal Telegram identifiers, usernames or member-level identity, and the bot never exposes which member sent one.
 - Apartment address, floor and plan are readable only by active members of the building; plan references never leak into notifications or logs beyond authorized viewers.
 - Pickup availability is readable only by members allowed to see that household under the agreed visibility policy; unrelated or departed members get none.
 - Invitations are scoped, single use, expiring, revocable and consumed exactly once via a single-statement conditional write or unique constraint. Rate-limit redemption and directory/report operations. Avoid enumeration through error messages.
@@ -135,6 +140,7 @@ Persist report and notification work before sending so a crash cannot lose it; u
 - A member cannot read, cancel or acknowledge unrelated reports, including by forging callback IDs. Cross-building access denied if multiple buildings exist.
 - One user can report two separate parcels; repeated confirmation of the same draft is idempotent.
 - Collection closes the correct report; repeated/stale callbacks are harmless; cancellation notifies recipient.
+- Either household can send multiple report messages on an open report; the other household receives them without usernames or member identity; unrelated and departed members can neither read nor send; messages on a closed report are rejected and the thread is read-only; messages are purged with the report under retention.
 - Blocked recipient or transient Telegram failure does not lose report; retry behavior is bounded and status is accurate.
 - Expiry cleanup and member departure enforce the agreed retention and authorization policies.
 - Real secrets and neighbor data never appear in tests, logs, repository or example environment files.
@@ -157,6 +163,7 @@ Discovery grilling is complete. Decisions are recorded as ADRs under `docs/adr/`
 | Departure | Self-leave; deactivate on last member; cancel open reports. | 0009 |
 | Recovery | Peer recovery with physical fallback; organizer resolves conflicts. | 0010 |
 | Parcel lifecycle | One report per handover with a count; collect/cancel/reject; no partial collection. | 0011 |
+| Report messaging | Bot-relayed free-text thread per report; unlimited messages; household-attributed; read-only after resolution until retention deletion. | 0023 |
 | Expiry and reminders | No auto-expiry; no reminders in the MVP. | 0012 |
 | Notification status | Household-level truthful status without member details. | 0013 |
 | Alias management | Any member manages aliases; per-alias publication. | 0014 |
