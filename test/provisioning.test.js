@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { OperatorError } from '../tgcloud/lib/domain/operator-error.js';
+import { asOperatorError, OperatorError } from '../tgcloud/lib/domain/operator-error.js';
 import {
   apartmentConflict,
   householdConflict,
@@ -66,6 +66,25 @@ test('enforces key, text, apartment, and household bounds', () => {
   }), /households/);
 });
 
+test('enforces the aggregate household bound across apartments', () => {
+  const households = (prefix, count) => Array.from({ length: count }, (_, index) => ({
+    mailboxKey: `${prefix}-${index}`,
+  }));
+  const input = (secondHouseholdCount) => ({
+    buildingKey: 'pilot-building',
+    apartments: [
+      { key: 'apt-01', floor: '1', addressLabel: 'First', households: households('apt-01', 250) },
+      { key: 'apt-02', floor: '2', addressLabel: 'Second', households: households('apt-02', secondHouseholdCount) },
+    ],
+  });
+
+  assert.doesNotThrow(() => validateProvisioningInput(input(250)));
+  assert.throws(
+    () => validateProvisioningInput(input(251)),
+    (error) => error instanceof OperatorError && error.field === 'apartments[1].households',
+  );
+});
+
 test('rejects malformed input with safe field paths', () => {
   const cases = [
     [null, 'input'],
@@ -113,6 +132,12 @@ test('compares immutable apartment data but ignores lifecycle fields', () => {
   assert.equal(apartmentConflict(input, row, 11), 'building_id');
 });
 
+test('returns the stored field for an address label conflict', () => {
+  const input = { floor: '1', addressLabel: 'Original' };
+  const row = { buildingId: 10, floor: '1', addressLabel: 'Changed' };
+  assert.equal(apartmentConflict(input, row, 10), 'address_label');
+});
+
 test('compares household parents without comparing status or disambiguator', () => {
   const input = { mailboxKey: 'apt-01-a' };
   const row = {
@@ -124,6 +149,16 @@ test('compares household parents without comparing status or disambiguator', () 
   assert.equal(householdConflict(input, row, 10, 20), null);
   assert.equal(householdConflict(input, row, 10, 21), 'apartment_id');
   assert.equal(householdConflict(input, row, 11, 20), 'building_id');
+});
+
+test('preserves operator errors and safely wraps unknown errors', () => {
+  const original = new OperatorError('PROVISIONING_CONFLICT', 'Safe conflict');
+  assert.equal(asOperatorError(original), original);
+
+  const wrapped = asOperatorError(new Error('sensitive store detail'));
+  assert.ok(wrapped instanceof OperatorError);
+  assert.equal(wrapped.code, 'OPERATOR_STORE_FAILED');
+  assert.equal(wrapped.message.includes('sensitive store detail'), false);
 });
 
 test('operator errors never include a supplied sensitive value', () => {
