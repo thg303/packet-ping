@@ -178,7 +178,7 @@ Remaining before coding:
 
 - Operator/legal: GDPR basis, privacy-notice wording, deletion requests and hosting-region assessment.
 - Product polish: exact notification copy, rate-limit numbers and the building's mailbox count (to convert pilot percentages to absolutes).
-- Engineering: architecture and threat model, then `to-spec` and `to-tickets`.
+- Engineering: architecture and threat model recorded in `docs/architecture.md`; next is `to-tickets`, then implementation.
 
 ## 10. Definition of done (after decisions)
 
