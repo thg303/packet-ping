@@ -9,7 +9,9 @@ test('serializes only allowlisted string fields', () => {
     language: 'de',
     outcome: 'preview',
     error_name: 'BotApiError',
+    operation: 'create',
     token: 'secret-token',
+    requestId: 'sensitive-request-id',
     alias: 'Synthetic Name',
     text: '/start secret-token',
     update: { update_id: 1 },
@@ -24,8 +26,10 @@ test('serializes only allowlisted string fields', () => {
     language: 'de',
     outcome: 'preview',
     error_name: 'BotApiError',
+    operation: 'create',
   });
   assert.equal(line.includes('secret-token'), false);
+  assert.equal(line.includes('sensitive-request-id'), false);
   assert.equal(line.includes('Synthetic Name'), false);
   assert.equal(line.includes('sensitive details'), false);
 });

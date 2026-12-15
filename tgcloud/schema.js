@@ -4,13 +4,17 @@ const createdAt = () => integer('created_at', { mode: 'timestamp' }).notNull().d
 
 export const buildings = table('buildings', {
   id: integer('id').primaryKey({ autoIncrement: true }),
+  provisioningKey: text('provisioning_key').notNull(),
   status: text('status').notNull(),
   createdAt: createdAt(),
-});
+}, (t) => ({
+  provisioningKeyIdx: uniqueIndex('uidx_buildings_provisioning_key').on(t.provisioningKey),
+}));
 
 export const apartments = table('apartments', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   buildingId: integer('building_id').notNull(),
+  provisioningKey: text('provisioning_key').notNull(),
   floor: text('floor').notNull(),
   addressLabel: text('address_label').notNull(),
   planBlob: blob('plan_blob'),
@@ -19,18 +23,22 @@ export const apartments = table('apartments', {
   createdAt: createdAt(),
 }, (t) => ({
   buildingStatusIdx: index('idx_apartments_building_status').on(t.buildingId, t.status),
+  buildingProvisioningIdx: uniqueIndex('uidx_apartments_building_provisioning')
+    .on(t.buildingId, t.provisioningKey),
 }));
 
 export const households = table('households', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   buildingId: integer('building_id').notNull(),
   apartmentId: integer('apartment_id').notNull(),
+  mailboxKey: text('mailbox_key').notNull(),
   status: text('status').notNull(),
   disambiguator: text('disambiguator'),
   createdAt: createdAt(),
 }, (t) => ({
   buildingStatusIdx: index('idx_households_building_status').on(t.buildingId, t.status),
   apartmentIdx: index('idx_households_apartment').on(t.apartmentId),
+  buildingMailboxIdx: uniqueIndex('uidx_households_building_mailbox').on(t.buildingId, t.mailboxKey),
 }));
 
 export const pickupPreferences = table('pickup_preferences', {
@@ -75,6 +83,7 @@ export const members = table('members', {
 export const invitations = table('invitations', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),
+  requestId: text('request_id').notNull(),
   tokenDigest: text('token_digest').notNull(),
   purpose: text('purpose').notNull(),
   issuerMemberId: integer('issuer_member_id'),
@@ -85,6 +94,9 @@ export const invitations = table('invitations', {
 }, (t) => ({
   tokenDigestIdx: uniqueIndex('uidx_invitations_token_digest').on(t.tokenDigest),
   householdConsumedIdx: index('idx_invitations_household_consumed').on(t.householdId, t.consumedAt),
+  householdRequestIdx: uniqueIndex('uidx_invitations_household_request').on(t.householdId, t.requestId),
+  openBootstrapIdx: uniqueIndex('uidx_invitations_open_bootstrap').on(t.householdId)
+    .where(sql`${t.purpose} = 'bootstrap' AND ${t.consumedAt} IS NULL AND ${t.revokedAt} IS NULL`),
 }));
 
 export const parcelReports = table('parcel_reports', {

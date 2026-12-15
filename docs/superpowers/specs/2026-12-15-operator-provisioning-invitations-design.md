@@ -8,8 +8,8 @@ Issue: #2, Operator provisioning and invitation issuance
 
 Build two authenticated organizer entry points on Telegram Serverless:
 
-- `tasks/operator-provision.js` creates a building, its apartments, and one household per mailbox.
-- `tasks/operator-invite.js` issues and explicitly replaces physical bootstrap invitations for pending households.
+- `tasks/operatorProvision.js` creates a building, its apartments, and one household per mailbox.
+- `tasks/operatorInvite.js` issues and explicitly replaces physical bootstrap invitations for pending households.
 
 Both operations are idempotent. Provisioning uses stable, operator-supplied entity keys and rejects conflicting reuse. Invitation issuance uses an operator-supplied `requestId` as the per-household idempotency key. Only invitation token digests are persisted. Printable credentials go only to the organizer's local `tgcloud run` stdout.
 
@@ -30,8 +30,8 @@ The implementation adds pure domain modules, thin task adapters, SDK-backed stor
 
 Add or change these focused modules:
 
-- `tgcloud/tasks/operator-provision.js`: validate and orchestrate provisioning, emit redacted outcome logs.
-- `tgcloud/tasks/operator-invite.js`: validate and orchestrate issuance, obtain the bot username, print approved output, emit redacted logs.
+- `tgcloud/tasks/operatorProvision.js`: validate and orchestrate provisioning, emit redacted outcome logs.
+- `tgcloud/tasks/operatorInvite.js`: validate and orchestrate issuance, obtain the bot username, print approved output, emit redacted logs.
 - `tgcloud/lib/domain/provisioning.js`: SDK-free input validation and immutable-field comparison.
 - `tgcloud/lib/domain/invitations.js`: SDK-free invitation input validation, expiry arithmetic, deep-link construction, and printable formatting.
 - `tgcloud/lib/tokens.js`: Web Crypto random-token generation, base64url encoding, and SHA-256 hex digests. It imports no SDK module.

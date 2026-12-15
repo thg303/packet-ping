@@ -54,8 +54,8 @@ tgcloud/
   tasks/
     notify.js             # deliver notification jobs in batches, self-enqueue
     cleanup.js            # retention sweep, scheduled
-    operator-provision.js # idempotent: building/apartment/household creation
-    operator-invite.js    # idempotent: issue/reissue physical invitations
+    operatorProvision.js # idempotent: building/apartment/household creation
+    operatorInvite.js    # idempotent: issue/reissue physical invitations
     operator-plan.js      # store apartment plan blob from a Telegram photo
     operator-recover.js   # organizer-issued replacement invitation
   lib/
