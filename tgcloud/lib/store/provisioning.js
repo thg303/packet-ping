@@ -46,6 +46,9 @@ async function preflight(input) {
       if (household.buildingId !== building.id) {
         conflict(`apartments[${apartmentIndex}].households[${householdIndex}]`, 'building_id');
       }
+      if (apartment && household.apartmentId !== apartment.id) {
+        conflict(`apartments[${apartmentIndex}].households[${householdIndex}]`, 'apartment_id');
+      }
       const parent = apartment ?? await db.select().from(apartments)
         .where(eq(apartments.id, household.apartmentId)).get();
       if (!parent || parent.provisioningKey !== apartmentInput.key) {
