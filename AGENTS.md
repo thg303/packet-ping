@@ -4,6 +4,10 @@ A private Telegram bot for one apartment building, built on Telegram Serverless.
 
 ## Agent skills
 
+### Skill selection
+
+Treat Superpowers, Ponytail, and the installed Matt Pocock skills as complementary. The Ponytail set comprises `ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-gain`, `ponytail-help`, and `ponytail-task-to-pr`. Before acting, invoke every skill whose triggers match the task. For implementation, combine the applicable Superpowers process skills with `ponytail`; when working from specs or tickets, also use the matching Matt Pocock implementation skill. Respect each skill's invocation mode, including explicit-only commands.
+
 ### Issue tracker
 
 Issues and specs live as GitHub issues in `thg303/packet-ping`. See `docs/agents/issue-tracker.md`.
