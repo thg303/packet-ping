@@ -105,3 +105,55 @@ test('builds the Telegram deep link and formats every printable field', () => {
     assert.ok(output.includes(expected), expected);
   }
 });
+
+test('validates privacy URLs without the global URL implementation', () => {
+  const originalUrl = globalThis.URL;
+  delete globalThis.URL;
+  try {
+    assert.equal(globalThis.URL, undefined);
+
+    for (const privacyNoticeUrl of [
+      'https://example.test',
+      'HTTPS://Example.test:1/privacy?lang=de#notice',
+      'https://example.test:65535/privacy',
+      'https://[2001:db8::1]:8443/privacy',
+    ]) {
+      const normalized = ` ${privacyNoticeUrl} `;
+      assert.equal(
+        validateInvitationInput({ ...valid, privacyNoticeUrl: normalized }).privacyNoticeUrl,
+        privacyNoticeUrl,
+      );
+    }
+
+    for (const privacyNoticeUrl of [
+      'http://example.test/privacy',
+      'ftp://example.test/privacy',
+      'https://user:pass@example.test/privacy',
+      'https://user@example.test/privacy',
+      'https:///privacy',
+      'https://:443/privacy',
+      'https://-example.test/privacy',
+      'https://example..test/privacy',
+      'https://exa_mple.test/privacy',
+      'https://example.test:0/privacy',
+      'https://example.test:65536/privacy',
+      'https://example.test:abc/privacy',
+      'https://example.test:/privacy',
+      'https://example.test:80:90/privacy',
+      'https://example.test/privacy notice',
+      'https://example.test/privacy\tnotice',
+      'https://example.test/privacy\u0085notice',
+      'https://example.test\\@evil.test/privacy',
+    ]) {
+      assert.throws(
+        () => validateInvitationInput({ ...valid, privacyNoticeUrl }),
+        (error) => error instanceof OperatorError
+          && error.code === 'INVALID_INPUT'
+          && error.field === 'privacyNoticeUrl',
+        privacyNoticeUrl,
+      );
+    }
+  } finally {
+    globalThis.URL = originalUrl;
+  }
+});
