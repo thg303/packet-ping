@@ -37,6 +37,8 @@ These come from the official Serverless docs (`https://core.telegram.org/bots/se
 - **Atomic key-value primitives exist.** `cache.add`, `cache.incr`, `kv.compareAndSwap` are atomic. `cache` is fast and expendable; `kv` persists but reads may lag unless `{ consistent: true }`. The database remains the source of truth for anything that must survive.
 - **Deploy and migrate are separate.** `push` is atomic and never changes data; `migrate` applies reviewed, classified schema changes (destructive ones confirmed individually). Rollback is a redeploy of the previous revision plus a forward-fix migration; there are no down migrations.
 - **Photo uploads are already downscaled by Telegram.** The Bot API exposes several sizes per photo. We store one chosen size's bytes as a `Uint8Array` blob; no image library is needed in the runtime.
+- **Task module names are identifier-style camelCase.** Telegram rejects task names containing hyphens, so task modules (for example `operatorPlan.js` and `operatorRecover.js`) must use camelCase names with no hyphens.
+- **The V8 isolate has no global `URL` or `URLSearchParams`.** Validation must remain runtime-independent and must not depend on either global.
 - **Verify early (spike):** CSPRNG availability in the V8 isolate (`crypto.getRandomValues` / `crypto.randomUUID`), the exact per-run task-enqueue cap, and SQLite conditional-write behaviour under concurrency.
 
 Package note: use the official scaffolder `npm create @tgcloud/bot` and CLI `@tgcloud/cli`. The unrelated npm package named `tgcloud` is a third-party project and must not be used.
@@ -56,8 +58,8 @@ tgcloud/
     cleanup.js            # retention sweep, scheduled
     operatorProvision.js # idempotent: building/apartment/household creation
     operatorInvite.js    # idempotent: issue/reissue physical invitations
-    operator-plan.js      # store apartment plan blob from a Telegram photo
-    operator-recover.js   # organizer-issued replacement invitation
+    operatorPlan.js       # store apartment plan blob from a Telegram photo
+    operatorRecover.js    # organizer-issued replacement invitation
   lib/
     domain/               # pure: no sdk imports
       state.js            # report + notification state machines

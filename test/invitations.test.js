@@ -117,6 +117,7 @@ test('validates privacy URLs without the global URL implementation', () => {
       'HTTPS://Example.test:1/privacy?lang=de#notice',
       'https://example.test:65535/privacy',
       'https://[2001:db8::1]:8443/privacy',
+      'https://192.0.2.1:8443/privacy',
     ]) {
       const normalized = ` ${privacyNoticeUrl} `;
       assert.equal(
@@ -144,6 +145,9 @@ test('validates privacy URLs without the global URL implementation', () => {
       'https://example.test/privacy\tnotice',
       'https://example.test/privacy\u0085notice',
       'https://example.test\\@evil.test/privacy',
+      'https://256.1.1.1/privacy',
+      'https://[1:2:3:4:5:6:7:8:9]/privacy',
+      'https://[::1]junk/privacy',
     ]) {
       assert.throws(
         () => validateInvitationInput({ ...valid, privacyNoticeUrl }),

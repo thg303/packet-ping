@@ -1,7 +1,7 @@
 # Operator provisioning and invitation issuance design
 
 Date: 2026-12-15
-Status: approved section by section in chat; pending written-spec review
+Status: approved, implemented, and passed final review
 Issue: #2, Operator provisioning and invitation issuance
 
 ## Scope
