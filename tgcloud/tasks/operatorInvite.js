@@ -1,0 +1,61 @@
+import { api } from 'sdk';
+
+import { formatPrintableInvitation, validateInvitationInput } from '../lib/domain/invitations.js';
+import { asOperatorError, OperatorError } from '../lib/domain/operator-error.js';
+import { writeLog } from '../lib/log.js';
+import { prepareInvitations, processInvitation } from '../lib/store/invitations.js';
+
+async function botUsername() {
+  try {
+    const me = await api.getMe();
+    if (typeof me?.username !== 'string' || !/^[A-Za-z0-9_]{5,64}$/.test(me.username)) {
+      throw new Error('Missing bot username');
+    }
+    return me.username;
+  } catch {
+    throw new OperatorError('BOT_USERNAME_UNAVAILABLE', 'Bot username is unavailable');
+  }
+}
+
+export default async function operatorInvite(rawInput) {
+  let operation = 'issue';
+  try {
+    const input = validateInvitationInput(rawInput);
+    operation = input.replace ? 'replace' : 'issue';
+    const prepared = await prepareInvitations(input);
+    const needsCredentials = prepared.some((item) => item.action === 'issue' || item.action === 'replace');
+    const username = needsCredentials ? await botUsername() : null;
+    const outcomes = [];
+
+    for (const item of prepared) {
+      const result = await processInvitation(item, {
+        requestId: input.requestId,
+        replace: input.replace,
+      });
+      if (result.token) {
+        const printable = formatPrintableInvitation({
+          ...item,
+          buildingKey: input.buildingKey,
+          organizerContact: input.organizerContact,
+          privacyNoticeUrl: input.privacyNoticeUrl,
+          botUsername: username,
+          token: result.token,
+          expiresAt: result.invitation.expiresAt,
+        });
+        console.log(printable);
+      }
+      outcomes.push(result.kind);
+      writeLog('operator.invite', { operation, outcome: result.kind });
+    }
+
+    return { outcomes };
+  } catch (error) {
+    const safeError = asOperatorError(error);
+    writeLog('operator.invite', {
+      operation,
+      outcome: 'failed',
+      error_name: safeError.code,
+    });
+    throw safeError;
+  }
+}
