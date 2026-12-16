@@ -37,8 +37,38 @@ test('uses the German value for a missing localized key', () => {
   assert.equal(translate('en', 'welcome', table), 'Hallo');
 });
 
-test('ships redemption and language strings in all six languages', () => {
-  const keys = ['invitation_invalid', 'joined', 'language_changed', 'language_options'];
+test('ships redemption, language, alias, and pickup strings in all six languages', () => {
+  const keys = [
+    'invitation_invalid',
+    'joined',
+    'language_changed',
+    'language_options',
+    'onboarding',
+    'alias_usage',
+    'alias_list_empty',
+    'alias_list_header',
+    'alias_list_item',
+    'visibility_published',
+    'visibility_unpublished',
+    'alias_added',
+    'alias_updated',
+    'alias_removed',
+    'alias_published',
+    'alias_unpublished',
+    'alias_not_found',
+    'alias_invalid',
+    'alias_notify_added',
+    'alias_notify_updated',
+    'alias_notify_removed',
+    'alias_notify_published',
+    'alias_notify_unpublished',
+    'pickup_usage',
+    'pickup_unset',
+    'pickup_current',
+    'pickup_set',
+    'pickup_cleared',
+    'pickup_invalid',
+  ];
   for (const [language, strings] of Object.entries(translations)) {
     for (const key of keys) {
       assert.equal(typeof translate(language, key), 'string', `${language}.${key}`);
@@ -46,6 +76,17 @@ test('ships redemption and language strings in all six languages', () => {
       assert.equal(strings[key], translate(language, key));
     }
   }
+});
+
+test('interpolates named parameters while preserving fallback behavior', () => {
+  assert.equal(
+    translate('en', 'alias_added', undefined, { id: 4, label: 'ACME' }),
+    'Alias #4 added: ACME (unpublished).',
+  );
+  assert.equal(
+    translate('de', 'missing_key', { de: {}, en: {} }),
+    'missing_key',
+  );
 });
 
 test('recognises only supported explicit language codes', () => {

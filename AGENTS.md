@@ -30,6 +30,6 @@ Single-context: glossary in `CONTEXT.md`, decisions in `docs/adr/`. See `docs/ag
 ## Current modules
 
 - Runtime modules live under `tgcloud/`; pure tests live under `test/` and run with `npm test`.
-- `handlers/message.js` handles private `/start`, token-bearing `/start <token>` invitation redemption, and `/language` selection. Groups are ignored. Synthetic `tgcloud run` calls without `ctx.update` return the reply without sending outbound Bot API messages.
+- `handlers/message.js` handles private `/start`, token-bearing `/start <token>` invitation redemption, `/language`, `/aliases`, `/alias add|edit|remove|publish|unpublish`, and `/pickup` commands. Alias changes notify other active household members. Groups are ignored. Synthetic `tgcloud run` calls without `ctx.update` return the reply without sending outbound Bot API messages.
 - `tasks/operatorProvision.js` and `tasks/operatorInvite.js` are idempotent organizer tasks.
 - The complete pilot tables are declared in `tgcloud/schema.js`; no foreign keys are allowed.
