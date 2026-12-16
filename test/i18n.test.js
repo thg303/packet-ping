@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveLanguage, translate } from '../tgcloud/lib/domain/i18n.js';
+import { isSupportedLanguage, resolveLanguage, translate, translations } from '../tgcloud/lib/domain/i18n.js';
 
 const welcome = {
   de: 'Willkommen bei PaketPing!',
@@ -35,4 +35,24 @@ test('ships the welcome string in all six languages', () => {
 test('uses the German value for a missing localized key', () => {
   const table = { de: { welcome: 'Hallo' }, en: {} };
   assert.equal(translate('en', 'welcome', table), 'Hallo');
+});
+
+test('ships redemption and language strings in all six languages', () => {
+  const keys = ['invitation_invalid', 'joined', 'language_changed', 'language_options'];
+  for (const [language, strings] of Object.entries(translations)) {
+    for (const key of keys) {
+      assert.equal(typeof translate(language, key), 'string', `${language}.${key}`);
+      assert.ok(translate(language, key).length > 0, `${language}.${key}`);
+      assert.equal(strings[key], translate(language, key));
+    }
+  }
+});
+
+test('recognises only supported explicit language codes', () => {
+  for (const language of ['de', 'en', 'ru', 'uk', 'tr', 'ar']) {
+    assert.equal(isSupportedLanguage(language), true);
+  }
+  for (const value of [undefined, null, '', 'pt', 'de-DE', 42]) {
+    assert.equal(isSupportedLanguage(value), false);
+  }
 });

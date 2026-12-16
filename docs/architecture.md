@@ -72,6 +72,7 @@ tgcloud/
       households.js
       aliases.js
       invitations.js
+      redemption.js       # atomic invitation consumption + membership creation
       reports.js
       messages.js
       notifications.js

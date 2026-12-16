@@ -20,9 +20,16 @@ Five canonical triage roles map to same-named GitHub labels. See `docs/agents/tr
 
 Single-context: glossary in `CONTEXT.md`, decisions in `docs/adr/`. See `docs/agents/domain.md`.
 
-## Walking skeleton
+## Test bot verification
+
+- Every change is verified against the linked isolated test bot before it is reported done.
+- Link once with `npx tgcloud login`; credentials live in the git-ignored `.tgcloud/credentials`. Never paste or commit the token.
+- After every change run `npm run check:bot` (pure tests, `tgcloud push`, `tgcloud migrate --dry-run`), then run the relevant synthetic `npx tgcloud run ...` checks against the test bot. Report any check that cannot run as blocked, never as passed.
+- When the dry run shows only safe additive schema changes, apply them with `npx tgcloud migrate --safe`.
+
+## Current modules
 
 - Runtime modules live under `tgcloud/`; pure tests live under `test/` and run with `npm test`.
-- `handlers/message.js` answers only private, token-free `/start` messages. Synthetic `tgcloud run` calls without `ctx.update` return the reply without sending it.
-- Deploy with `npx tgcloud push`; review with `npx tgcloud migrate --dry-run`; apply safe initial schema changes with `npx tgcloud migrate --safe`.
+- `handlers/message.js` handles private `/start`, token-bearing `/start <token>` invitation redemption, and `/language` selection. Groups are ignored. Synthetic `tgcloud run` calls without `ctx.update` return the reply without sending outbound Bot API messages.
+- `tasks/operatorProvision.js` and `tasks/operatorInvite.js` are idempotent organizer tasks.
 - The complete pilot tables are declared in `tgcloud/schema.js`; no foreign keys are allowed.
