@@ -107,13 +107,13 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 
 | Table | Key columns | Constraints / indexes |
 |---|---|---|
-| `buildings` | `id`, `status`, `created_at` | — |
-| `apartments` | `id`, `building_id`, `floor`, `address_label`, `plan_blob` (blob, nullable), `plan_file_id` (text, nullable cache), `status`, `created_at` | index `(building_id, status)` |
-| `households` | `id`, `building_id`, `apartment_id`, `status`, `disambiguator` (nullable), `created_at` | index `(building_id, status)`, `(apartment_id)` |
+| `buildings` | `id`, `provisioning_key`, `status`, `created_at` | unique `(provisioning_key)` |
+| `apartments` | `id`, `building_id`, `provisioning_key`, `floor`, `address_label`, `plan_blob` (blob, nullable), `plan_file_id` (text, nullable cache), `status`, `created_at` | index `(building_id, status)`; unique `(building_id, provisioning_key)` |
+| `households` | `id`, `building_id`, `apartment_id`, `mailbox_key`, `status`, `disambiguator` (nullable), `created_at` | index `(building_id, status)`, `(apartment_id)`; unique `(building_id, mailbox_key)` |
 | `pickup_preferences` | `id`, `household_id`, `availability_text`, `updated_at` | unique `(household_id)` |
 | `delivery_aliases` | `id`, `household_id`, `display_label`, `normalized_search_label`, `visibility`, `created_at` | index `(household_id)`, `(normalized_search_label)` |
 | `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
-| `invitations` | `id`, `household_id`, `token_digest`, `purpose`, `issuer_member_id`, `expires_at`, `consumed_at`, `revoked_at`, `created_at` | unique `(token_digest)`; index `(household_id, consumed_at)` |
+| `invitations` | `id`, `household_id`, `request_id`, `token_digest`, `purpose`, `issuer_member_id`, `expires_at`, `consumed_at`, `revoked_at`, `created_at` | unique `(token_digest)`; unique `(household_id, request_id)`; unique `(household_id) WHERE purpose='bootstrap' AND consumed_at IS NULL AND revoked_at IS NULL`; index `(household_id, consumed_at)` |
 | `parcel_reports` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `created_by_member_id`, `count`, `state`, `created_at`, `resolved_at` | index `(building_id, state)`, `(holding_household_id)`, `(recipient_household_id)` |
 | `report_messages` | `id`, `report_id`, `author_household_id`, `body`, `created_at` | index `(report_id, created_at)` |
 | `notification_jobs` | `id`, `report_id`, `event_type`, `target_member_id`, `state`, `attempts`, `next_attempt_at`, `deduplication_key`, `created_at` | unique `(deduplication_key)`; index `(state, next_attempt_at)` |
@@ -125,13 +125,16 @@ Notes:
 - `report_messages` has no member identity; `author_household_id` is the only attribution.
 - `notification_jobs.deduplication_key` encodes report + event + target so a retry or duplicate update cannot enqueue a second logical delivery.
 - Plan blobs are the source of truth; `plan_file_id` is only a cache to speed resends and may be null.
+- Plan data remains null during provisioning and is attached only by the plan-image flow.
+- Provisioning retries ignore lifecycle-controlled fields such as status, disambiguator, and plan data.
+- Invitation request IDs are non-secret idempotency keys, not bearer credentials.
 
 ## 5. Key flows
 
 ### 5.1 Bootstrap and invitation redemption
 
-1. Operator task creates building, apartments and households, then issues an invitation per mailbox. Only the digest is stored.
-2. Token: 16 random bytes from the CSPRNG, base64url-encoded (22 chars, within Telegram's 64-char start-payload limit). `token_digest = sha256(token)` stored; raw token only in the printed deep link.
+1. `operatorProvision` uses stable building, apartment, and mailbox keys. Identical retries no-op; conflicting immutable data fails. Buildings and apartments start active; households start pending and become active on first successful redemption.
+2. `operatorInvite` uses a per-household request ID. Ordinary retries never reissue. Explicit replacement requires a new request ID, conditionally revokes the prior bootstrap invitation, and inserts a fresh 16-byte base64url token. Only `sha256(token)` is stored. Raw tokens appear only in local marked printable stdout, never in structured logs.
 3. `/start <token>` in private chat: preselect language from Telegram, fall back to German.
 4. Redemption is atomic:
    - `cache.add('redeem:'+digest, 1, { ttl: 30 })` acts as a short lock and throttles bursts; failure returns a neutral retry message.
