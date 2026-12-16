@@ -12,7 +12,7 @@ Resident (Telegram private chat)
         v
 Telegram Bot API  --->  Telegram Serverless runtime (tgcloud)
                           handlers/  callback_query, message
-                          tasks/     notification, cleanup, operator-*
+                          tasks/     notification, cleanup, operator*
                           lib/       domain + adapters
                           schema.js  SQLite tables
         ^                       |
@@ -20,7 +20,7 @@ Telegram Bot API  --->  Telegram Serverless runtime (tgcloud)
    Bot API calls          db / cache / kv / tasks / fetch
 ```
 
-- The organizer provisions data and prints invitations using local CLI commands (`npx tgcloud run tasks/operator-*`) and the local filesystem for printable artefacts. There is no admin surface in the resident bot.
+- The organizer provisions data and prints invitations using local CLI commands (`npx tgcloud run tasks/operator*`) and the local filesystem for printable artefacts. There is no admin surface in the resident bot.
 - Telegram authenticates update delivery. We build no public endpoint and configure no webhook secret.
 - Telegram, its Serverless runtime and its database, and the organizer are trusted infrastructure. Chats are not end-to-end encrypted. We do not claim trustlessness or anonymity.
 
@@ -193,7 +193,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes resolved report
 - Apartment address, floor and plan are readable only by active members of the building.
 - Pickup availability is shown only inside a report to the counterpart household.
 - Notification workers re-check membership and report state before sending, so departed members receive nothing queued earlier.
-- Administrative actions live only in `operator-*` tasks, are idempotent, and require the CLI token.
+- Administrative actions live only in operator tasks, are idempotent, and require the CLI token.
 
 ## 7. Threat model
 
@@ -222,7 +222,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes resolved report
 Seams, from highest to lowest:
 
 1. **End-to-end handler checks** via `npx tgcloud run handlers/message|callback_query '<payload>'` against an isolated test bot and synthetic fixtures. This exercises routing, authorization, storage and replies at the platform seam.
-2. **Task checks** via `npx tgcloud run tasks/notify|cleanup|operator-*` with synthetic input and a throwaway database. Verify retry classification, batching, retention arithmetic and idempotency.
+2. **Task checks** via `npx tgcloud run tasks/notify|cleanup|operator*` with synthetic input and a throwaway database. Verify retry classification, batching, retention arithmetic and idempotency.
 3. **Pure domain unit tests** with Node's built-in `node:test` for `lib/domain/*` (state machines, normalization, i18n, formatting, validation). These import no SDK, so they run locally without the platform.
 4. **Concurrency checks** for invitation redemption, job claiming and state transitions: run the conditional statements against a test database and assert that only one of two competing operations wins.
 
