@@ -1,4 +1,4 @@
-import db, { and, asc, eq } from 'sdk/db';
+import db, { and, asc, eq, ne } from 'sdk/db';
 
 import { members } from '../../schema.js';
 
@@ -7,6 +7,14 @@ export async function findActiveMember(telegramUserId) {
     eq(members.telegramUserId, telegramUserId),
     eq(members.status, 'active'),
   )).orderBy(asc(members.id)).limit(1).get();
+}
+
+export async function findOtherActiveMembers(householdId, excludeMemberId) {
+  return db.select().from(members).where(and(
+    eq(members.householdId, householdId),
+    eq(members.status, 'active'),
+    ne(members.id, excludeMemberId),
+  )).orderBy(asc(members.id)).all();
 }
 
 export async function setMemberLanguage(memberId, language) {

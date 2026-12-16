@@ -70,7 +70,8 @@ tgcloud/
     store/                # adapters over sdk/db
       members.js
       households.js
-      aliases.js
+      aliases.js          # household alias CRUD + per-alias visibility
+      pickup.js           # household pickup availability
       invitations.js
       redemption.js       # atomic invitation consumption + membership creation
       reports.js
@@ -131,6 +132,7 @@ Notes:
 - Plan data remains null during provisioning and is attached only by the plan-image flow.
 - Provisioning retries ignore lifecycle-controlled fields such as status, disambiguator, and plan data.
 - Invitation request IDs are non-secret idempotency keys, not bearer credentials.
+- `delivery_aliases.visibility` is `unpublished` on creation and changes to `published` only through explicit member opt-in.
 
 ## 5. Key flows
 
