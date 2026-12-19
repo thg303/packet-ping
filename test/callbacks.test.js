@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { formatCallbackData, parseCallbackData } from '../tgcloud/lib/domain/callbacks.js';
+
+test('parses simple UI_SPEC callbacks', () => {
+  for (const key of [
+    'consent:yes',
+    'menu:main',
+    'pkg:new',
+    'pkg:mine',
+    'hh:open',
+    'hh:add',
+    'hh:edit',
+    'hh:remove',
+    'times:open',
+    'times:edit',
+    'times:note',
+    'acct:open',
+    'acct:pause',
+    'acct:resume',
+    'acct:delete',
+    'legal:open',
+  ]) {
+    const [area, action] = key.split(':');
+    assert.deepEqual(parseCallbackData(key), { key, area, action }, key);
+  }
+});
+
+test('parses callbacks carrying a numeric id', () => {
+  assert.deepEqual(parseCallbackData('pkg:for:42'), {
+    key: 'pkg:for',
+    area: 'pkg',
+    action: 'for',
+    id: 42,
+  });
+  assert.deepEqual(parseCallbackData('pkg:picked:7'), {
+    key: 'pkg:picked',
+    area: 'pkg',
+    action: 'picked',
+    id: 7,
+  });
+  assert.deepEqual(parseCallbackData('hh:edit:12'), {
+    key: 'hh:edit',
+    area: 'hh',
+    action: 'edit',
+    id: 12,
+  });
+  assert.deepEqual(parseCallbackData('hh:rm:3'), {
+    key: 'hh:rm',
+    area: 'hh',
+    action: 'rm',
+    id: 3,
+  });
+});
+
+test('parses callbacks carrying a keyword suffix', () => {
+  assert.deepEqual(parseCallbackData('onboarding:flat:confirm'), {
+    key: 'onboarding:flat:confirm',
+    area: 'onboarding',
+    action: 'flat',
+    flag: 'confirm',
+  });
+  assert.deepEqual(parseCallbackData('times:note:rm'), {
+    key: 'times:note:rm',
+    area: 'times',
+    action: 'note',
+    flag: 'rm',
+  });
+  assert.deepEqual(parseCallbackData('acct:delete:confirm'), {
+    key: 'acct:delete:confirm',
+    area: 'acct',
+    action: 'delete',
+    flag: 'confirm',
+  });
+});
+
+test('rejects unknown, malformed, overlong, and non-string callback data', () => {
+  for (const value of [
+    '',
+    'consent:no',
+    'onboarding:flat:rm',
+    'pkg:for:0',
+    'pkg:for:abc',
+    'pkg:for:-1',
+    'pkg:for:999999999999999999999',
+    'pkg:for:1:2',
+    'hh:rm',
+    'times:note:',
+    'legal:open:extra',
+    'Consent:yes',
+    'a'.repeat(65),
+    null,
+    undefined,
+    42,
+  ]) {
+    assert.equal(parseCallbackData(value), null, String(value));
+  }
+});
+
+test('formats callback data only for valid keys', () => {
+  assert.equal(formatCallbackData('consent:yes'), 'consent:yes');
+  assert.equal(formatCallbackData('pkg:for', 42), 'pkg:for:42');
+  assert.equal(formatCallbackData('onboarding:flat:confirm'), 'onboarding:flat:confirm');
+  assert.throws(() => formatCallbackData('pkg:for', 'abc'), TypeError);
+  assert.throws(() => formatCallbackData('unknown:thing'), TypeError);
+});

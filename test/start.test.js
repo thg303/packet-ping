@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { getStartReply, parseStartMessage } from '../tgcloud/lib/domain/start.js';
+import { parseStartMessage } from '../tgcloud/lib/domain/start.js';
 
 function message({ text = '/start', type = 'private', languageCode = 'de' } = {}) {
   return {
@@ -11,41 +11,33 @@ function message({ text = '/start', type = 'private', languageCode = 'de' } = {}
   };
 }
 
-test('returns one German welcome descriptor for an exact private start', () => {
-  assert.deepEqual(getStartReply(message()), {
+test('parses a token-free private start as an entry point', () => {
+  assert.deepEqual(parseStartMessage(message()), {
+    kind: 'start',
     chatId: 123,
+    telegramUserId: 456,
     language: 'de',
-    text: 'Willkommen bei PaketPing!',
+    token: null,
   });
-});
-
-test('uses the detected language and tolerates surrounding whitespace', () => {
-  assert.deepEqual(getStartReply(message({ text: '  /start  ', languageCode: 'en-US' })), {
+  assert.deepEqual(parseStartMessage(message({ text: '  /start  ', languageCode: 'en-US' })), {
+    kind: 'start',
     chatId: 123,
+    telegramUserId: 456,
     language: 'en',
-    text: 'Welcome to PaketPing!',
+    token: null,
   });
 });
 
-test('ignores starts with payloads and all other text', () => {
-  for (const text of ['/start secret-token', '/start@example_bot', '/help', 'hello', '', null]) {
-    assert.equal(getStartReply(message({ text })), null);
-  }
-});
-
-test('parses a private token-bearing start into a redemption descriptor', () => {
+test('parses a private token-bearing start and preserves raw payloads for neutral rejection', () => {
   assert.deepEqual(parseStartMessage(message({ text: '/start BwcHBwcHBwcHBwcHBwcHBw', languageCode: 'en-US' })), {
-    kind: 'redeem',
+    kind: 'start',
     chatId: 123,
     telegramUserId: 456,
     language: 'en',
     token: 'BwcHBwcHBwcHBwcHBwcHBw',
   });
-});
-
-test('preserves arbitrary payloads as raw tokens for neutral rejection', () => {
   assert.deepEqual(parseStartMessage(message({ text: '  /start not-a-valid-token  ' })), {
-    kind: 'redeem',
+    kind: 'start',
     chatId: 123,
     telegramUserId: 456,
     language: 'de',
@@ -53,31 +45,25 @@ test('preserves arbitrary payloads as raw tokens for neutral rejection', () => {
   });
 });
 
-test('ignores token-bearing starts without a usable sender or in groups', () => {
+test('ignores non-start commands, groups, and malformed shapes', () => {
   for (const value of [
+    message({ text: '/start@example_bot' }),
+    message({ text: '/menu' }),
+    message({ text: '/help' }),
+    message({ text: 'hello' }),
+    message({ text: '' }),
+    message({ text: null }),
+    message({ type: 'group' }),
+    message({ type: 'supergroup' }),
     message({ text: '/start BwcHBwcHBwcHBwcHBwcHBw', type: 'group' }),
-    { chat: { id: 123, type: 'private' }, text: '/start BwcHBwcHBwcHBwcHBwcHBw' },
-    { chat: { id: 123, type: 'private' }, from: { id: '456' }, text: '/start BwcHBwcHBwcHBwcHBwcHBw' },
-  ]) {
-    assert.equal(parseStartMessage(value), null);
-  }
-});
-
-test('ignores groups and supergroups', () => {
-  assert.equal(getStartReply(message({ type: 'group' })), null);
-  assert.equal(getStartReply(message({ type: 'supergroup' })), null);
-});
-
-test('ignores malformed message shapes without throwing', () => {
-  const values = [
     undefined,
     null,
     {},
-    { chat: { id: 1, type: 'private' }, text: 42 },
-    { chat: { type: 'private' }, text: '/start' },
-    { chat: { id: 'not-a-number', type: 'private' }, text: '/start' },
-  ];
-  for (const value of values) {
-    assert.equal(getStartReply(value), null);
+    { chat: { id: 123, type: 'private' }, text: '/start' },
+    { chat: { id: 123, type: 'private' }, from: { id: '456' }, text: '/start' },
+    { chat: { id: '123', type: 'private' }, from: { id: 456 }, text: '/start' },
+    { chat: { id: 1, type: 'private' }, from: { id: 2 }, text: 42 },
+  ]) {
+    assert.equal(parseStartMessage(value), null);
   }
 });

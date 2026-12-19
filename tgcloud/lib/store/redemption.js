@@ -1,7 +1,8 @@
 import { cache } from 'sdk';
 import db, { and, eq, gt, isNull } from 'sdk/db';
 
-import { households, invitations, members } from '../../schema.js';
+import { apartments, deliveryAliases, households, invitations, members } from '../../schema.js';
+import { normalizeAliasLabel } from '../domain/normalize.js';
 import { classifyRedeemable, isValidInvitationToken } from '../domain/redemption.js';
 import { sha256Hex } from '../tokens.js';
 
@@ -15,37 +16,97 @@ async function releaseInvitation(invitationId, nowSeconds) {
   )).run();
 }
 
-export async function redeemInvitation({
+async function activeMemberForBuilding(telegramUserId, buildingId) {
+  return db.select().from(members).where(and(
+    eq(members.telegramUserId, telegramUserId),
+    eq(members.buildingId, buildingId),
+    eq(members.status, 'active'),
+  )).get();
+}
+
+export async function validateInvitation({
   token,
   telegramUserId,
-  privateChatId,
-  language,
   now = new Date(),
   cryptoImpl = globalThis.crypto,
 }) {
   if (!isValidInvitationToken(token)) return { ok: false };
 
-  const digest = await sha256Hex(token, cryptoImpl);
-  const lockKey = `redeem:${digest}`;
+  const tokenDigest = await sha256Hex(token, cryptoImpl);
+  const invitation = await db.select().from(invitations)
+    .where(eq(invitations.tokenDigest, tokenDigest)).get();
+  if (!invitation) return { ok: false };
+
+  const household = await db.select().from(households)
+    .where(eq(households.id, invitation.householdId)).get();
+  const decision = classifyRedeemable({ invitation, household, now });
+  if (!decision.ok) return { ok: false };
+
+  const existing = await activeMemberForBuilding(telegramUserId, household.buildingId);
+  if (existing) return { ok: false };
+
+  const apartment = await db.select().from(apartments)
+    .where(eq(apartments.id, household.apartmentId)).get();
+  if (!apartment || apartment.buildingId !== household.buildingId) return { ok: false };
+
+  return {
+    ok: true,
+    tokenDigest,
+    householdId: household.id,
+    buildingId: household.buildingId,
+    apartmentId: apartment.id,
+    addressLabel: apartment.addressLabel,
+  };
+}
+
+export async function redeemPendingInvitation({
+  tokenDigest,
+  householdId,
+  buildingId,
+  apartmentId,
+  telegramUserId,
+  privateChatId,
+  language,
+  aliasLabel,
+  now = new Date(),
+}) {
+  if (typeof tokenDigest !== 'string' || !tokenDigest) return { ok: false };
+  const label = typeof aliasLabel === 'string' ? aliasLabel.trim() : '';
+  if (!label) return { ok: false };
+
+  const lockKey = `redeem:${tokenDigest}`;
   const locked = await cache.add(lockKey, 1, { ttl: 30 });
-  if (!locked) return { ok: false };
+  if (!locked) return { ok: false, retry: true };
 
   let succeeded = false;
   try {
     const invitation = await db.select().from(invitations)
-      .where(eq(invitations.tokenDigest, digest)).get();
-    if (!invitation) return { ok: false };
+      .where(eq(invitations.tokenDigest, tokenDigest)).get();
+    if (!invitation || invitation.householdId !== householdId) return { ok: false };
 
     const household = await db.select().from(households)
-      .where(eq(households.id, invitation.householdId)).get();
+      .where(eq(households.id, householdId)).get();
+    if (!household || household.buildingId !== buildingId || household.apartmentId !== apartmentId) {
+      return { ok: false };
+    }
+
+    if (invitation.consumedAt) {
+      const claimed = await db.select().from(members).where(and(
+        eq(members.consumedInvitationId, invitation.id),
+        eq(members.telegramUserId, telegramUserId),
+        eq(members.status, 'active'),
+      )).get();
+      if (!claimed) return { ok: false };
+      const alias = await db.select().from(deliveryAliases)
+        .where(eq(deliveryAliases.memberId, claimed.id)).get();
+      succeeded = true;
+      return { ok: true, householdId: household.id, memberId: claimed.id, aliasId: alias?.id ?? null };
+    }
+
     const decision = classifyRedeemable({ invitation, household, now });
     if (!decision.ok) return { ok: false };
 
-    const existing = await db.select().from(members).where(and(
-      eq(members.telegramUserId, telegramUserId),
-      eq(members.buildingId, household.buildingId),
-      eq(members.status, 'active'),
-    )).get();
+    const existing = await activeMemberForBuilding(telegramUserId, buildingId);
     if (existing) return { ok: false };
 
     const nowSeconds = Math.floor(now.getTime() / 1000);
@@ -73,10 +134,30 @@ export async function redeemInvitation({
       await releaseInvitation(invitation.id, nowSeconds);
       throw error;
     }
-
     if (inserted.length === 0) {
       await releaseInvitation(invitation.id, nowSeconds);
       return { ok: false };
+    }
+
+    const memberId = inserted[0].id;
+    let alias;
+    try {
+      const aliasRows = await db.insert(deliveryAliases).values({
+        householdId: household.id,
+        memberId,
+        displayLabel: label,
+        normalizedSearchLabel: normalizeAliasLabel(label),
+      }).onConflictDoNothing().returning().run();
+      if (aliasRows.length === 0) {
+        await db.delete(members).where(eq(members.id, memberId)).run();
+        await releaseInvitation(invitation.id, nowSeconds);
+        return { ok: false };
+      }
+      alias = aliasRows[0];
+    } catch (error) {
+      await db.delete(members).where(eq(members.id, memberId)).run();
+      await releaseInvitation(invitation.id, nowSeconds);
+      throw error;
     }
 
     const activated = await db.update(households).set({ status: 'active' }).where(and(
@@ -87,14 +168,15 @@ export async function redeemInvitation({
       const current = await db.select().from(households)
         .where(eq(households.id, household.id)).get();
       if (current?.status !== 'active') {
-        await db.delete(members).where(eq(members.id, inserted[0].id)).run();
+        await db.delete(deliveryAliases).where(eq(deliveryAliases.id, alias.id)).run();
+        await db.delete(members).where(eq(members.id, memberId)).run();
         await releaseInvitation(invitation.id, nowSeconds);
         return { ok: false };
       }
     }
 
     succeeded = true;
-    return { ok: true, householdId: household.id, memberId: inserted[0].id };
+    return { ok: true, householdId: household.id, memberId, aliasId: alias.id };
   } finally {
     if (!succeeded) await cache.delete(lockKey);
   }

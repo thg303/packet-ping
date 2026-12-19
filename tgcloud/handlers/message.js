@@ -4,20 +4,36 @@ import {
   formatAliasList,
   parseAliasCommand,
 } from '../lib/domain/aliases.js';
-import { translate, translations } from '../lib/domain/i18n.js';
+import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
 import { parseLanguageCommand } from '../lib/domain/language.js';
+import { parseCancelCommand, parseMenuCommand } from '../lib/domain/navigation.js';
 import { normalizeAliasLabel } from '../lib/domain/normalize.js';
+import { validateMemberAlias } from '../lib/domain/onboarding.js';
 import { formatPickupInfo, parsePickupCommand } from '../lib/domain/pickup.js';
-import { isValidInvitationToken } from '../lib/domain/redemption.js';
-import { getStartReply, parseStartMessage } from '../lib/domain/start.js';
+import {
+  consentScreen,
+  fallbackScreen,
+  flatConfirmScreen,
+  invitationInvalidScreen,
+  mainMenuScreen,
+} from '../lib/domain/screens.js';
+import { parseStartMessage } from '../lib/domain/start.js';
+import { PRIVACY_POLICY_URL } from '../lib/config.js';
 import { writeLog } from '../lib/log.js';
 import {
   createAlias,
   deleteAlias,
+  getMemberAliasLabel,
   listHouseholdAliases,
   updateAliasLabel,
 } from '../lib/store/aliases.js';
 import { findActiveMember, findOtherActiveMembers, setMemberLanguage } from '../lib/store/members.js';
+import {
+  clearAwaiting,
+  clearPendingInvitation,
+  getAwaiting,
+  savePendingInvitation,
+} from '../lib/store/onboarding.js';
 import {
   clearPickupTimes,
   getPickupInfo,
@@ -25,7 +41,7 @@ import {
   setPickupNote,
   setPickupTimes,
 } from '../lib/store/pickup.js';
-import { redeemInvitation } from '../lib/store/redemption.js';
+import { redeemPendingInvitation, validateInvitation } from '../lib/store/redemption.js';
 
 function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
@@ -33,6 +49,7 @@ function errorName(error) {
 
 async function sendReply(reply, event, fields, ctx) {
   const payload = { chat_id: reply.chatId, text: reply.text };
+  if (reply.reply_markup) payload.reply_markup = reply.reply_markup;
 
   if (!ctx?.update) {
     writeLog(`${event}_previewed`, { ...fields, outcome: 'preview' });
@@ -51,6 +68,10 @@ async function sendReply(reply, event, fields, ctx) {
     });
     return null;
   }
+}
+
+async function sendInvitationInvalid(chatId, language, fields, ctx, event = 'invitation_invalid') {
+  return sendReply({ chatId, language, ...invitationInvalidScreen(language) }, event, fields, ctx);
 }
 
 async function notifyOtherMembers(member, ctx, key, params) {
@@ -86,37 +107,66 @@ async function notifyOtherMembers(member, ctx, key, params) {
   }
 }
 
-async function handleRedemption(start, chatType, ctx) {
-  const fields = { chat_type: chatType, language: start.language };
-  let redeemed = false;
-
-  if (isValidInvitationToken(start.token)) {
-    try {
-      const result = await redeemInvitation({
-        token: start.token,
-        telegramUserId: start.telegramUserId,
-        privateChatId: start.chatId,
-        language: start.language,
-        now: new Date(),
-      });
-      redeemed = result.ok;
-    } catch (error) {
-      writeLog('redemption_failed', {
-        ...fields,
-        outcome: 'failed',
-        error_name: errorName(error),
-      });
-    }
+async function showMainMenu(chatId, telegramUserId, fallbackLanguage, chatType, ctx, event) {
+  await clearAwaiting(telegramUserId);
+  const member = await findActiveMember(telegramUserId);
+  if (!member) {
+    return sendInvitationInvalid(chatId, fallbackLanguage, {
+      chat_type: chatType,
+      language: fallbackLanguage,
+    }, ctx);
   }
 
-  const reply = {
-    chatId: start.chatId,
-    language: start.language,
-    text: redeemed
-      ? `${translate(start.language, 'joined')}\n\n${translate(start.language, 'onboarding')}`
-      : translate(start.language, 'invitation_invalid'),
-  };
-  return sendReply(reply, redeemed ? 'redemption' : 'redemption_rejected', fields, ctx);
+  const aliasLabel = await getMemberAliasLabel(member.id, member.householdId);
+  return sendReply({
+    chatId,
+    ...mainMenuScreen(member.language, aliasLabel),
+  }, event, { chat_type: chatType, language: member.language }, ctx);
+}
+
+async function handleStart(start, chatType, ctx) {
+  const fields = { chat_type: chatType, language: start.language };
+  try {
+    const member = await findActiveMember(start.telegramUserId);
+    if (member) {
+      return await showMainMenu(start.chatId, start.telegramUserId, start.language, chatType, ctx, 'menu');
+    }
+
+    if (!start.token) {
+      writeLog('invitation_invalid', { ...fields, outcome: 'missing_token' });
+      return sendInvitationInvalid(start.chatId, start.language, fields, ctx);
+    }
+
+    const pending = await validateInvitation({
+      token: start.token,
+      telegramUserId: start.telegramUserId,
+      now: new Date(),
+    });
+    if (!pending.ok) {
+      writeLog('invitation_invalid', { ...fields, outcome: 'rejected' });
+      return sendInvitationInvalid(start.chatId, start.language, fields, ctx);
+    }
+
+    await savePendingInvitation(start.telegramUserId, {
+      tokenDigest: pending.tokenDigest,
+      householdId: pending.householdId,
+      buildingId: pending.buildingId,
+      apartmentId: pending.apartmentId,
+      addressLabel: pending.addressLabel,
+      language: start.language,
+    });
+    return sendReply({
+      chatId: start.chatId,
+      ...consentScreen(start.language, PRIVACY_POLICY_URL),
+    }, 'consent', fields, ctx);
+  } catch (error) {
+    writeLog('onboarding_failed', {
+      ...fields,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return null;
+  }
 }
 
 async function handleLanguage(command, chatType, ctx) {
@@ -313,19 +363,116 @@ async function handlePickup(command, chatType, ctx) {
   }
 }
 
+async function handleFreeText(message, chatType, ctx) {
+  if (message?.chat?.type !== 'private' || typeof message?.text !== 'string') {
+    writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
+    return null;
+  }
+  if (!Number.isSafeInteger(message.chat.id) || !Number.isSafeInteger(message.from?.id)) {
+    writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
+    return null;
+  }
+
+  const chatId = message.chat.id;
+  const telegramUserId = message.from.id;
+  const fallbackLanguage = resolveLanguage(message.from?.language_code);
+
+  try {
+    const awaiting = await getAwaiting(telegramUserId);
+    if (awaiting?.state === 'name') {
+      const language = awaiting.language ?? fallbackLanguage;
+      const validation = validateMemberAlias(message.text);
+      if (!validation.ok) {
+        return sendReply({
+          chatId,
+          text: translate(language, validation.errorKey, translations),
+        }, 'name_invalid', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
+      const result = await redeemPendingInvitation({
+        tokenDigest: awaiting.tokenDigest,
+        householdId: awaiting.householdId,
+        buildingId: awaiting.buildingId,
+        apartmentId: awaiting.apartmentId,
+        telegramUserId,
+        privateChatId: chatId,
+        language,
+        aliasLabel: validation.value,
+        now: new Date(),
+      });
+      if (result.retry) {
+        writeLog('onboarding_retry', {
+          chat_type: chatType,
+          language,
+          outcome: 'retry',
+        });
+        return sendReply({
+          chatId,
+          text: translate(language, 'name_retry', translations),
+        }, 'name_retry', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
+      await clearAwaiting(telegramUserId);
+      await clearPendingInvitation(telegramUserId);
+      if (!result.ok) {
+        writeLog('onboarding_failed', {
+          chat_type: chatType,
+          language,
+          outcome: 'rejected',
+        });
+        return sendInvitationInvalid(chatId, language, {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
+      return sendReply({
+        chatId,
+        ...flatConfirmScreen(language, awaiting.addressLabel),
+      }, 'flat_confirm', {
+        chat_type: chatType,
+        language,
+      }, ctx);
+    }
+
+    const member = await findActiveMember(telegramUserId);
+    const language = member?.language ?? fallbackLanguage;
+    return sendReply({
+      chatId,
+      ...fallbackScreen(language),
+    }, 'fallback', {
+      chat_type: chatType,
+      language,
+    }, ctx);
+  } catch (error) {
+    writeLog('message_ignored', {
+      chat_type: chatType,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return null;
+  }
+}
+
 export default async function handleMessage(message, ctx = {}) {
   const chatType = typeof message?.chat?.type === 'string' ? message.chat.type : 'unknown';
   const start = parseStartMessage(message);
+  if (start) return handleStart(start, chatType, ctx);
 
-  if (start?.kind === 'welcome') {
-    const reply = getStartReply(message);
-    if (reply) {
-      return sendReply(reply, 'welcome', { chat_type: chatType, language: reply.language }, ctx);
-    }
+  const menu = parseMenuCommand(message);
+  if (menu) {
+    return showMainMenu(menu.chatId, menu.telegramUserId, menu.language, chatType, ctx, 'menu');
   }
 
-  if (start?.kind === 'redeem') {
-    return handleRedemption(start, chatType, ctx);
+  const cancel = parseCancelCommand(message);
+  if (cancel) {
+    return showMainMenu(cancel.chatId, cancel.telegramUserId, cancel.language, chatType, ctx, 'cancel');
   }
 
   const languageCommand = parseLanguageCommand(message);
@@ -343,6 +490,5 @@ export default async function handleMessage(message, ctx = {}) {
     return handlePickup(pickupCommand, chatType, ctx);
   }
 
-  writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
-  return null;
+  return handleFreeText(message, chatType, ctx);
 }

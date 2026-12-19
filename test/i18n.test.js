@@ -44,6 +44,25 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'language_changed',
     'language_options',
     'onboarding',
+    'consent_text',
+    'consent_privacy_button',
+    'consent_agree_button',
+    'name_text',
+    'name_error_empty',
+    'name_error_too_long',
+    'name_retry',
+    'flat_confirm_text',
+    'flat_confirm_button',
+    'main_menu_text',
+    'main_menu_text_fallback',
+    'menu_received_button',
+    'menu_mine_button',
+    'menu_household_button',
+    'menu_pickup_button',
+    'menu_account_button',
+    'menu_legal_button',
+    'fallback_text',
+    'fallback_menu_button',
     'alias_usage',
     'alias_list_empty',
     'alias_list_header',
@@ -77,6 +96,8 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     }
   }
   for (const strings of Object.values(translations)) {
+    assert.ok(strings.main_menu_text.includes('{name}'));
+    assert.ok(strings.flat_confirm_text.includes('{flat}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',

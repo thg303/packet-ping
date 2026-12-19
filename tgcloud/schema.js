@@ -46,8 +46,7 @@ export const pickupPreferences = table('pickup_preferences', {
   householdId: integer('household_id').notNull(),
   timesText: text('times_text'),
   noteText: text('note_text'),
-  availabilityText: text('availability_text').notNull().default('')
-    .deprecated('replaced by times_text and note_text (ADR-0024)'),
+  availabilityText: text('availability_text').deprecated('replaced by times_text and note_text (ADR-0024)'),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 }, (t) => ({
   householdIdx: uniqueIndex('uidx_pickup_preferences_household').on(t.householdId),
@@ -59,7 +58,7 @@ export const deliveryAliases = table('delivery_aliases', {
   memberId: integer('member_id'),
   displayLabel: text('display_label').notNull(),
   normalizedSearchLabel: text('normalized_search_label').notNull(),
-  visibility: text('visibility').notNull().deprecated('aliases are auto-published (ADR-0024)'),
+  visibility: text('visibility').deprecated('aliases are auto-published (ADR-0024)'),
   createdAt: createdAt(),
 }, (t) => ({
   householdIdx: index('idx_delivery_aliases_household').on(t.householdId),

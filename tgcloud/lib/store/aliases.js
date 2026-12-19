@@ -17,6 +17,14 @@ export async function listHouseholdAliases(householdId) {
     .all();
 }
 
+export async function getMemberAliasLabel(memberId, householdId) {
+  const own = await db.select().from(deliveryAliases).where(and(
+    eq(deliveryAliases.householdId, householdId),
+    eq(deliveryAliases.memberId, memberId),
+  )).get();
+  return own?.displayLabel ?? null;
+}
+
 export async function createAlias({
   householdId,
   memberId = null,

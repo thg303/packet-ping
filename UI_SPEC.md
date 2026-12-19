@@ -113,7 +113,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 |---|---|---|---|
 | 1 | ✅ Yes, that's my flat | `onboarding:flat:confirm` | `main_menu` |
 
-**Behaviour:** confirming finishes onboarding without changing the apartment record and shows `main_menu` as a new message.
+**Behaviour:** confirming finishes onboarding without changing the apartment record and edits the message to `main_menu`.
 
 ### main_menu
 
@@ -477,7 +477,7 @@ flowchart TD
 | Pickup times | Trim whitespace. 1 to 200 characters. | Empty: "Enter your pickup times". Too long: "Keep it under 200 characters" |
 | Note | Trim whitespace. 1 to 200 characters. Remove it with the "Remove note" button, not by sending empty text. | Empty: "Enter a note". Too long: "Keep it under 200 characters" |
 
-Errors are sent as a new message. The input state stays active so the user can retype.
+Errors are sent as a new message. The input state stays active so the user can retype. A transient invitation-lock conflict keeps the state and replies "Please try again."
 
 ## 10. Not yet designed, and open questions
 

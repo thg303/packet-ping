@@ -1,0 +1,62 @@
+const MAX_CALLBACK_BYTES = 64;
+const SIMPLE_CALLBACKS = new Set([
+  'consent:yes',
+  'menu:main',
+  'pkg:new',
+  'pkg:mine',
+  'hh:open',
+  'hh:add',
+  'hh:edit',
+  'hh:remove',
+  'times:open',
+  'times:edit',
+  'times:note',
+  'acct:open',
+  'acct:pause',
+  'acct:resume',
+  'acct:delete',
+  'legal:open',
+]);
+const ID_CALLBACKS = new Set(['pkg:for', 'pkg:picked', 'hh:edit', 'hh:rm']);
+const FLAG_CALLBACKS = new Map([
+  ['onboarding:flat', { area: 'onboarding', action: 'flat', flag: 'confirm' }],
+  ['times:note', { area: 'times', action: 'note', flag: 'rm' }],
+  ['acct:delete', { area: 'acct', action: 'delete', flag: 'confirm' }],
+]);
+const CALLBACK_PATTERN = /^([a-z]+):([a-z]+)(?::([A-Za-z0-9_-]+))?$/;
+
+function parseId(token) {
+  if (!/^[1-9][0-9]*$/.test(token)) return null;
+  const id = Number(token);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+export function parseCallbackData(data) {
+  if (typeof data !== 'string' || data.length === 0 || data.length > MAX_CALLBACK_BYTES) return null;
+  const match = CALLBACK_PATTERN.exec(data);
+  if (!match) return null;
+
+  const [, area, action, suffix] = match;
+  const base = `${area}:${action}`;
+  if (!suffix) {
+    if (!SIMPLE_CALLBACKS.has(base)) return null;
+    return { key: base, area, action };
+  }
+
+  if (ID_CALLBACKS.has(base)) {
+    const id = parseId(suffix);
+    return id === null ? null : { key: base, area, action, id };
+  }
+
+  const flag = FLAG_CALLBACKS.get(base);
+  if (flag && flag.flag === suffix) {
+    return { key: `${base}:${suffix}`, ...flag };
+  }
+  return null;
+}
+
+export function formatCallbackData(key, suffix) {
+  const data = suffix === undefined ? key : `${key}:${suffix}`;
+  if (!parseCallbackData(data)) throw new TypeError('Invalid callback data');
+  return data;
+}

@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  consentScreen,
+  fallbackScreen,
+  flatConfirmScreen,
+  invitationInvalidScreen,
+  mainMenuScreen,
+  nameScreen,
+} from '../tgcloud/lib/domain/screens.js';
+
+test('builds the consent screen with the hosted privacy policy URL and agree callback', () => {
+  assert.deepEqual(consentScreen('en', 'https://example.test/privacy'), {
+    text: 'Welcome! This bot tells your neighbours when a package for them has arrived.\n\nIt stores your name, your flat, and your Telegram ID. Neighbours can find you by name. Read the privacy policy before you continue.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🔒 Privacy policy', url: 'https://example.test/privacy' }],
+        [{ text: '✅ I agree', callback_data: 'consent:yes' }],
+      ],
+    },
+  });
+});
+
+test('builds the name screen copy', () => {
+  assert.deepEqual(nameScreen('en'), {
+    text: "What's your name?\nNeighbours find you by it, so a first name is enough. You can change it later.",
+  });
+});
+
+test('builds the flat confirmation screen from the apartment flat', () => {
+  assert.deepEqual(flatConfirmScreen('en', 'Example flat 3'), {
+    text: 'Is this your flat?\nExample flat 3\n\nIf this is wrong, contact the organizer.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "✅ Yes, that's my flat", callback_data: 'onboarding:flat:confirm' }],
+      ],
+    },
+  });
+});
+
+test('builds the main menu with the UI_SPEC actions and callback data', () => {
+  assert.deepEqual(mainMenuScreen('en', 'Ada'), {
+    text: 'Hi Ada! What would you like to do?',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '📦 I received a package', callback_data: 'pkg:new' },
+          { text: '📬 Packages for me', callback_data: 'pkg:mine' },
+        ],
+        [
+          { text: '🏠 My household', callback_data: 'hh:open' },
+          { text: '🕒 Pickup times', callback_data: 'times:open' },
+        ],
+        [
+          { text: '⚙️ Account', callback_data: 'acct:open' },
+          { text: '🔒 Privacy and legal', callback_data: 'legal:open' },
+        ],
+      ],
+    },
+  });
+  assert.equal(mainMenuScreen('en', null).text, 'Hi! What would you like to do?');
+});
+
+test('builds fallback and neutral invalid-invitation screens', () => {
+  assert.deepEqual(fallbackScreen('en'), {
+    text: "I didn't get that. Use the menu.",
+    reply_markup: {
+      inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'menu:main' }]],
+    },
+  });
+  assert.deepEqual(invitationInvalidScreen('en'), {
+    text: 'This invitation link is invalid or no longer available.',
+  });
+});

@@ -72,6 +72,7 @@ tgcloud/
       packages.js         # package creation/pickup decisions
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
+      onboarding.js       # pending invitation cache + awaiting text states
       households.js
       aliases.js          # auto-published aliases; member-backed non-deletable
       pickup.js           # pickup times and note
@@ -84,6 +85,7 @@ tgcloud/
     tokens.js             # generate + digest invitation tokens
     ratelimit.js          # cache.incr based limits
     dedupe.js             # kv.add based update de-duplication
+    config.js             # privacy policy URL + consent policy version (placeholder config)
     log.js                # redaction + structured console output
     telegram.js           # api wrapper: send/edit/photo + error classification
 ```
@@ -147,13 +149,13 @@ Notes:
 
 1. `operatorProvision` uses stable building, apartment, and mailbox keys. Identical retries no-op; conflicting immutable data fails. Buildings and apartments start active; households start pending and become active on first successful redemption. Apartments carry `address_label` (the UI flat) and `floor`.
 2. `operatorInvite` uses a per-household request ID. Ordinary retries never reissue. Explicit replacement requires a new request ID, conditionally revokes the prior bootstrap invitation, and inserts a fresh 16-byte base64url token. Only `sha256(token)` is stored. Raw tokens appear only in local marked printable stdout, never in structured logs.
-3. `/start <token>` in private chat: validate digest, expiry, revocation, unconsumed state, household eligibility, and account conflict without writing anything. Preselect language from Telegram, fall back to German. Show the `consent` screen. Invalid, expired, revoked, reused, or missing tokens all show the same neutral message and never reveal household data.
-4. Store nothing before the user taps "I agree". On agreement, record the consent timestamp and policy version and keep the verified invitation pending for onboarding. If the user abandons before completing onboarding, no member row exists; the consent record may remain.
+3. `/start <token>` in private chat: validate digest, expiry, revocation, unconsumed state, household eligibility, and account conflict without writing any database rows. Hold the verified invitation context in a short-lived volatile cache so the consent callback can resume it. Preselect language from Telegram, fall back to German. Show the `consent` screen. Invalid, expired, revoked, reused, or missing tokens all show the same neutral message and never reveal household data.
+4. Store nothing in the database before the user taps "I agree". On agreement, record the consent timestamp and policy version, move the verified invitation context into the member's `name` awaiting state, and show the name screen. If the user abandons before completing onboarding, no member row exists; the consent record may remain.
 5. On the `name` screen, consume the invitation atomically and create the active member plus the member's own non-deletable, auto-published alias:
    - `cache.add('redeem:'+digest, 1, { ttl: 30 })` acts as a short lock and throttles bursts; failure returns a neutral retry message.
    - Consume with one conditional update: `UPDATE invitations SET consumed_at=now WHERE token_digest=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>now RETURNING *`.
    - Insert the member with `consumed_invitation_id` unique and the member-backed alias. If the insert conflicts or fails, compensate by clearing `consumed_at` only when no member references the invitation; otherwise treat as already redeemed.
-6. Show `flat_confirm` prefilled with the invitation apartment's `address_label`; confirming writes nothing and sends `main_menu`. No separate flat field is stored.
+6. Show `flat_confirm` prefilled with the invitation apartment's `address_label`; confirming writes nothing and edits the screen to `main_menu`. No separate flat field is stored.
 7. Members manage non-Telegram aliases from the household screen; every alias is searchable immediately, and changes notify the other active members. Pickup times and note are set later from the pickup screen. Unregistered households are never enumerable.
 8. Duplicate updates are filtered by `dedupe` (`kv.add('upd:'+update_id, 1, { ttl: 86400 })`), and every step is idempotent.
 
