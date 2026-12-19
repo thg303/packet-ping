@@ -59,6 +59,7 @@ tgcloud/
     operatorInvite.js     # idempotent issue/reissue physical invitations
     operatorPlan.js       # store apartment plan blob from a Telegram photo
     operatorRecover.js    # organizer-issued replacement invitation
+    operatorWipe.js       # destructive isolated-test-bot storage reset
   lib/
     domain/               # pure: no sdk imports
       state.js            # awaiting state ids, package state transitions
