@@ -5,6 +5,11 @@ import {
   consentScreen,
   fallbackScreen,
   flatConfirmScreen,
+  householdAddScreen,
+  householdEditScreen,
+  householdRemoveScreen,
+  householdRenameScreen,
+  householdScreen,
   invitationInvalidScreen,
   mainMenuScreen,
   nameScreen,
@@ -60,6 +65,75 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
     },
   });
   assert.equal(mainMenuScreen('en', null).text, 'Hi! What would you like to do?');
+});
+
+test('builds the household screen with the caller marker and actions', () => {
+  const aliases = [
+    { id: 1, displayLabel: 'Ada', memberId: 7 },
+    { id: 2, displayLabel: 'Guest', memberId: null },
+  ];
+  assert.deepEqual(householdScreen('en', aliases, 7), {
+    text: 'Your household:\n\nAda (you)\nGuest\n\nNeighbours can find everyone listed here by name. Every active member receives notifications in their own chat.',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '➕ Add person', callback_data: 'hh:add' },
+          { text: '✏️ Edit name', callback_data: 'hh:edit' },
+        ],
+        [{ text: '➖ Remove person', callback_data: 'hh:remove' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('builds the household add and edit prompts', () => {
+  assert.deepEqual(householdAddScreen('en'), {
+    text: 'Who lives with you?\nEnter their name.',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'hh:open' }]],
+    },
+  });
+  assert.deepEqual(householdEditScreen('en', 'Ada'), {
+    text: 'Enter the new name for Ada.',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'hh:open' }]],
+    },
+  });
+});
+
+test('builds the household rename picker with per-alias callbacks', () => {
+  assert.deepEqual(householdRenameScreen('en', [
+    { id: 3, displayLabel: 'Ada', memberId: 7 },
+    { id: 4, displayLabel: 'Guest', memberId: null },
+  ], 7), {
+    text: 'Whose name do you want to change?',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: 'Ada (you)', callback_data: 'hh:edit:3' }],
+        [{ text: 'Guest', callback_data: 'hh:edit:4' }],
+        [{ text: '⬅️ Back', callback_data: 'hh:open' }],
+      ],
+    },
+  });
+});
+
+test('builds the household remove picker for removable aliases only', () => {
+  assert.deepEqual(householdRemoveScreen('en', [{ id: 4, displayLabel: 'Guest', memberId: null }]), {
+    text: "Who should be removed?\nTelegram members' own names can't be removed; those members leave from Account.",
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: 'Guest', callback_data: 'hh:rm:4' }],
+        [{ text: '⬅️ Back', callback_data: 'hh:open' }],
+      ],
+    },
+  });
+  assert.deepEqual(householdRemoveScreen('en', []), {
+    text: "No other names can be removed. Telegram members' names are removed by leaving from Account.",
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'hh:open' }]],
+    },
+  });
 });
 
 test('builds fallback and neutral invalid-invitation screens', () => {

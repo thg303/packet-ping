@@ -14,12 +14,14 @@ import {
   consentScreen,
   fallbackScreen,
   flatConfirmScreen,
+  householdScreen,
   invitationInvalidScreen,
   mainMenuScreen,
 } from '../lib/domain/screens.js';
 import { parseStartMessage } from '../lib/domain/start.js';
 import { PRIVACY_POLICY_URL } from '../lib/config.js';
 import { writeLog } from '../lib/log.js';
+import { notifyAliasChange } from '../lib/notify.js';
 import {
   createAlias,
   deleteAlias,
@@ -27,7 +29,7 @@ import {
   listHouseholdAliases,
   updateAliasLabel,
 } from '../lib/store/aliases.js';
-import { findActiveMember, findOtherActiveMembers, setMemberLanguage } from '../lib/store/members.js';
+import { findActiveMember, setMemberLanguage } from '../lib/store/members.js';
 import {
   clearAwaiting,
   clearPendingInvitation,
@@ -74,37 +76,44 @@ async function sendInvitationInvalid(chatId, language, fields, ctx, event = 'inv
   return sendReply({ chatId, language, ...invitationInvalidScreen(language) }, event, fields, ctx);
 }
 
-async function notifyOtherMembers(member, ctx, key, params) {
+async function clearPromptKeyboard(awaiting, ctx) {
   if (!ctx?.update) return;
-
-  let others;
+  if (!Number.isSafeInteger(awaiting?.promptChatId)
+    || !Number.isSafeInteger(awaiting?.promptMessageId)) return;
   try {
-    others = await findOtherActiveMembers(member.householdId, member.id);
+    await api.editMessageReplyMarkup({
+      chat_id: awaiting.promptChatId,
+      message_id: awaiting.promptMessageId,
+      reply_markup: { inline_keyboard: [] },
+    });
   } catch (error) {
-    writeLog('alias_notify', {
+    writeLog('prompt_keyboard_clear', {
       chat_type: 'private',
       outcome: 'failed',
       error_name: errorName(error),
     });
-    return;
   }
+}
 
-  for (const other of others) {
-    const fields = { chat_type: 'private', language: other.language };
-    try {
-      await api.sendMessage({
-        chat_id: other.privateChatId,
-        text: translate(other.language, key, translations, params),
-      });
-      writeLog('alias_notify', { ...fields, outcome: 'sent' });
-    } catch (error) {
-      writeLog('alias_notify', {
-        ...fields,
-        outcome: 'failed',
-        error_name: errorName(error),
-      });
-    }
-  }
+async function sendHouseholdUpdated({
+  chatId,
+  member,
+  language,
+  chatType,
+  ctx,
+  notificationKey,
+  label,
+}) {
+  const aliases = await listHouseholdAliases(member.householdId);
+  const reply = await sendReply({
+    chatId,
+    ...householdScreen(language, aliases, member.id),
+  }, 'household_updated', {
+    chat_type: chatType,
+    language,
+  }, ctx);
+  await notifyAliasChange(member, ctx, notificationKey, { label });
+  return reply;
 }
 
 async function showMainMenu(chatId, telegramUserId, fallbackLanguage, chatType, ctx, event) {
@@ -289,7 +298,7 @@ async function handleAlias(command, chatType, ctx) {
       language,
       text,
     }, event, fields, ctx);
-    if (notification) await notifyOtherMembers(member, ctx, notification.key, notification.params);
+    if (notification) await notifyAliasChange(member, ctx, notification.key, notification.params);
     return reply;
   } catch (error) {
     writeLog('message_ignored', {
@@ -439,6 +448,82 @@ async function handleFreeText(message, chatType, ctx) {
         chat_type: chatType,
         language,
       }, ctx);
+    }
+
+    if (awaiting?.state === 'hh_add'
+      || (typeof awaiting?.state === 'string' && awaiting.state.startsWith('hh_edit:'))) {
+      const member = await findActiveMember(telegramUserId);
+      if (!member) {
+        await clearAwaiting(telegramUserId);
+        return sendReply({
+          chatId,
+          ...fallbackScreen(fallbackLanguage),
+        }, 'fallback', {
+          chat_type: chatType,
+          language: fallbackLanguage,
+        }, ctx);
+      }
+
+      const language = member.language;
+      const validation = validateMemberAlias(message.text);
+      if (!validation.ok) {
+        return sendReply({
+          chatId,
+          text: translate(language, validation.errorKey, translations),
+        }, 'alias_invalid_name', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
+      await clearPromptKeyboard(awaiting, ctx);
+      const label = validation.value;
+      const normalizedSearchLabel = normalizeAliasLabel(label);
+
+      if (awaiting.state === 'hh_add') {
+        const created = await createAlias({
+          householdId: member.householdId,
+          displayLabel: label,
+          normalizedSearchLabel,
+        });
+        await clearAwaiting(telegramUserId);
+        return sendHouseholdUpdated({
+          chatId,
+          member,
+          language,
+          chatType,
+          ctx,
+          notificationKey: 'alias_notify_added',
+          label: created.displayLabel,
+        });
+      }
+
+      const updated = await updateAliasLabel({
+        householdId: member.householdId,
+        aliasId: awaiting.aliasId,
+        displayLabel: label,
+        normalizedSearchLabel,
+      });
+      await clearAwaiting(telegramUserId);
+      if (!updated) {
+        return sendReply({
+          chatId,
+          text: translate(language, 'alias_not_found'),
+        }, 'alias_not_found', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
+      return sendHouseholdUpdated({
+        chatId,
+        member,
+        language,
+        chatType,
+        ctx,
+        notificationKey: 'alias_notify_updated',
+        label: updated.displayLabel,
+      });
     }
 
     const member = await findActiveMember(telegramUserId);

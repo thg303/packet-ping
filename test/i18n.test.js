@@ -63,6 +63,18 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'menu_legal_button',
     'fallback_text',
     'fallback_menu_button',
+    'household_text',
+    'household_alias_you',
+    'household_add_button',
+    'household_rename_button',
+    'household_remove_button',
+    'household_back_button',
+    'household_add_text',
+    'household_cancel_button',
+    'household_rename_text',
+    'household_edit_text',
+    'household_remove_text',
+    'household_remove_empty_text',
     'alias_usage',
     'alias_list_empty',
     'alias_list_header',
@@ -98,6 +110,9 @@ test('ships aligned alias and pickup strings in all six languages', () => {
   for (const strings of Object.values(translations)) {
     assert.ok(strings.main_menu_text.includes('{name}'));
     assert.ok(strings.flat_confirm_text.includes('{flat}'));
+    assert.ok(strings.household_text.includes('{aliases}'));
+    assert.ok(strings.household_alias_you.includes('{name}'));
+    assert.ok(strings.household_edit_text.includes('{current_name}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',

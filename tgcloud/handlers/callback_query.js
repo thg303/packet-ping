@@ -1,15 +1,26 @@
 import { api } from 'sdk';
 
 import { CONSENT_POLICY_VERSION } from '../lib/config.js';
+import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
 import { resolveLanguage } from '../lib/domain/i18n.js';
 import {
+  householdAddScreen,
+  householdEditScreen,
+  householdRemoveScreen,
+  householdRenameScreen,
+  householdScreen,
   invitationInvalidScreen,
   mainMenuScreen,
   nameScreen,
 } from '../lib/domain/screens.js';
 import { writeLog } from '../lib/log.js';
-import { getMemberAliasLabel } from '../lib/store/aliases.js';
+import { notifyAliasChange } from '../lib/notify.js';
+import {
+  deleteAlias,
+  getMemberAliasLabel,
+  listHouseholdAliases,
+} from '../lib/store/aliases.js';
 import { recordConsent } from '../lib/store/consents.js';
 import { findActiveMember } from '../lib/store/members.js';
 import {
@@ -80,6 +91,83 @@ async function showMemberMenu(query, ctx, member, fallbackLanguage, fields) {
     ...fields,
     language: member.language,
   });
+}
+
+async function editHouseholdScreen(query, ctx, member, fields) {
+  const aliases = await listHouseholdAliases(member.householdId);
+  return editScreen(query, ctx, householdScreen(member.language, aliases, member.id), 'household', {
+    ...fields,
+    language: member.language,
+  });
+}
+
+async function handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const member = await findActiveMember(telegramUserId);
+  if (!member) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+
+  const language = member.language;
+  const memberFields = { ...fields, language };
+  const prompt = {
+    promptChatId: query.message.chat.id,
+    promptMessageId: query.message.message_id,
+  };
+
+  if (parsed.key === 'hh:open') {
+    return editHouseholdScreen(query, ctx, member, memberFields);
+  }
+
+  if (parsed.key === 'hh:add') {
+    await setAwaiting(telegramUserId, { state: 'hh_add', ...prompt });
+    return editScreen(query, ctx, householdAddScreen(language), 'household_add', memberFields);
+  }
+
+  if (parsed.key === 'hh:edit') {
+    const aliases = await listHouseholdAliases(member.householdId);
+    if (parsed.id !== undefined) {
+      const alias = aliases.find((candidate) => candidate.id === parsed.id);
+      if (!alias) return editHouseholdScreen(query, ctx, member, memberFields);
+      await setAwaiting(telegramUserId, {
+        state: `hh_edit:${alias.id}`,
+        aliasId: alias.id,
+        ...prompt,
+      });
+      return editScreen(query, ctx, householdEditScreen(language, alias.displayLabel), 'household_edit', memberFields);
+    }
+    return editScreen(query, ctx, householdRenameScreen(language, aliases, member.id), 'household_rename', memberFields);
+  }
+
+  if (parsed.key === 'hh:remove') {
+    const aliases = await listHouseholdAliases(member.householdId);
+    const removable = aliases.filter(canRemoveAlias);
+    return editScreen(query, ctx, householdRemoveScreen(language, removable), 'household_remove', memberFields);
+  }
+
+  if (parsed.key === 'hh:rm') {
+    const result = await deleteAlias({
+      householdId: member.householdId,
+      aliasId: parsed.id,
+    });
+    if (result.kind === 'removed') {
+      await notifyAliasChange(member, ctx, 'alias_notify_removed', {
+        label: result.alias.displayLabel,
+      });
+    } else {
+      writeLog('household_action_rejected', {
+        chat_type: 'private',
+        language,
+        outcome: result.kind === 'member_alias' ? 'member_protected' : 'not_found',
+      });
+    }
+    return editHouseholdScreen(query, ctx, member, memberFields);
+  }
+
+  writeLog('callback_unhandled', { ...memberFields, outcome: 'ignored' });
+  return ctx?.update ? null : { ignored: true };
 }
 
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
@@ -153,6 +241,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     if (parsed.key === 'onboarding:flat:confirm' || parsed.key === 'menu:main') {
       const member = await findActiveMember(telegramUserId);
       return await showMemberMenu(query, ctx, member, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'hh') {
+      return await handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
     writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });
