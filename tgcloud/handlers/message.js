@@ -31,8 +31,10 @@ import {
 } from '../lib/domain/screens.js';
 import { parseStartMessage } from '../lib/domain/start.js';
 import { PRIVACY_POLICY_URL } from '../lib/config.js';
+import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { writeLog } from '../lib/log.js';
 import { notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
+import { checkActionRateLimit } from '../lib/ratelimit.js';
 import {
   createAlias,
   deleteAlias,
@@ -157,6 +159,12 @@ async function handleStart(start, chatType, ctx) {
 
     if (!start.token) {
       writeLog('invitation_invalid', { ...fields, outcome: 'missing_token' });
+      return sendInvitationInvalid(start.chatId, start.language, fields, ctx);
+    }
+
+    const limit = await checkActionRateLimit('redeem', start.telegramUserId);
+    if (!limit.allowed) {
+      writeLog('invitation_invalid', { ...fields, outcome: 'rate_limited' });
       return sendInvitationInvalid(start.chatId, start.language, fields, ctx);
     }
 
@@ -475,6 +483,22 @@ async function handleFreeText(message, chatType, ctx) {
         }, ctx);
       }
 
+      const limit = await checkActionRateLimit('redeem', telegramUserId);
+      if (!limit.allowed) {
+        writeLog('onboarding_retry', {
+          chat_type: chatType,
+          language,
+          outcome: 'rate_limited',
+        });
+        return sendReply({
+          chatId,
+          text: translate(language, 'name_retry', translations),
+        }, 'name_retry', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
       const result = await redeemPendingInvitation({
         tokenDigest: awaiting.tokenDigest,
         householdId: awaiting.householdId,
@@ -682,6 +706,22 @@ async function handleFreeText(message, chatType, ctx) {
         }, ctx);
       }
 
+      const limit = await checkActionRateLimit('search', member.id);
+      if (!limit.allowed) {
+        writeLog('search_rate_limited', {
+          chat_type: chatType,
+          language,
+          outcome: 'rate_limited',
+        });
+        return sendReply({
+          chatId,
+          text: translate(language, 'name_retry', translations),
+        }, 'search_rate_limited', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
       await clearPromptKeyboard(awaiting, ctx);
       const activeAliases = await listActiveBuildingAliases({
         buildingId: member.buildingId,
@@ -720,6 +760,10 @@ async function handleFreeText(message, chatType, ctx) {
 
 export default async function handleMessage(message, ctx = {}) {
   const chatType = typeof message?.chat?.type === 'string' ? message.chat.type : 'unknown';
+  if (ctx?.update?.update_id !== undefined && await isDuplicateUpdate(ctx.update.update_id)) {
+    writeLog('update_duplicate', { chat_type: chatType, outcome: 'ignored' });
+    return null;
+  }
   const start = parseStartMessage(message);
   if (start) return handleStart(start, chatType, ctx);
 

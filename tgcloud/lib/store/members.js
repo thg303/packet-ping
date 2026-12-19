@@ -26,6 +26,17 @@ export async function findActiveUnpausedMembers(householdId) {
   )).orderBy(asc(members.id)).all();
 }
 
+export async function findNotifiableMember(member) {
+  if (!member || !Number.isSafeInteger(member.id)
+    || !Number.isSafeInteger(member.householdId)) return null;
+  return db.select().from(members).where(and(
+    eq(members.id, member.id),
+    eq(members.householdId, member.householdId),
+    eq(members.status, 'active'),
+    isNull(members.notificationsPausedAt),
+  )).get();
+}
+
 export async function setMemberLanguage(memberId, language) {
   const rows = await db.update(members).set({ language }).where(and(
     eq(members.id, memberId),

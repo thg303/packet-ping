@@ -2,6 +2,7 @@ import db, { and, asc, eq, inArray, isNull } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, members } from '../../schema.js';
 import { canRemoveAlias } from '../domain/aliases.js';
+import { isAliasVisible } from '../domain/auth.js';
 
 function aliasScope(aliasId, householdId) {
   return and(
@@ -42,7 +43,7 @@ export async function listActiveBuildingAliases({ buildingId, excludeHouseholdId
       .map((member) => member.id),
   );
   const visibleAliases = aliases.filter(
-    (alias) => alias.memberId === null || unpausedMemberIds.has(alias.memberId),
+    (alias) => isAliasVisible(alias, unpausedMemberIds),
   );
   if (visibleAliases.length === 0) return [];
 

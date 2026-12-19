@@ -1,6 +1,7 @@
 import { api } from 'sdk';
 
 import { CONSENT_POLICY_VERSION } from '../lib/config.js';
+import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
 import { formatReceivedTime } from '../lib/domain/format.js';
@@ -32,6 +33,7 @@ import {
   notifyPackageCancelled,
   notifyPackageWaiting,
 } from '../lib/notify.js';
+import { checkActionRateLimit } from '../lib/ratelimit.js';
 import { deleteMemberAccount } from '../lib/store/account.js';
 import {
   deleteAlias,
@@ -328,6 +330,16 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
 
   if (parsed.key === 'pkg:picked') {
     const fromMine = isMineScreenText(query.message?.text);
+    const limit = await checkActionRateLimit('packagePickup', member.id);
+    if (!limit.allowed) {
+      writeLog('package_pickup_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'rate_limited',
+      });
+      if (fromMine) return editMineScreen(query, ctx, member, fields);
+      return ctx?.update ? null : { ignored: true };
+    }
     const result = await markPackagePickedUp({
       packageId: parsed.id,
       member,
@@ -350,6 +362,15 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
   }
 
   if (parsed.key === 'pkg:for') {
+    const limit = await checkActionRateLimit('packageCreate', member.id);
+    if (!limit.allowed) {
+      writeLog('package_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'rate_limited',
+      });
+      return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
+    }
     const searchResults = await getSearchResults(telegramUserId);
     await clearSearchResults(telegramUserId);
     const resolved = await resolveRecipientAlias({
@@ -379,6 +400,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     }
 
     const created = await createPackage({
+      member,
       buildingId: member.buildingId,
       holdingHouseholdId: member.householdId,
       recipientHouseholdId: resolved.household.id,
@@ -386,6 +408,14 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       recipientLabel: resolved.alias.displayLabel,
       now: new Date(),
     });
+    if (!created) {
+      writeLog('package_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'unavailable',
+      });
+      return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
+    }
     const duplicate = searchResults.find((item) => item.id === parsed.id)?.showFlat ?? false;
     const pickup = await getPickupInfo(resolved.household.id);
     const recipients = await findActiveUnpausedMembers(resolved.household.id);
@@ -512,6 +542,10 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     : 'unknown';
   const fallbackLanguage = resolveLanguage(query?.from?.language_code);
   const fields = { chat_type: chatType, language: fallbackLanguage };
+  if (ctx?.update?.update_id !== undefined && await isDuplicateUpdate(ctx.update.update_id)) {
+    writeLog('update_duplicate', { chat_type: chatType, outcome: 'ignored' });
+    return null;
+  }
   if (query?.id !== undefined) await answerCallback(query, ctx, fields);
 
   if (chatType !== 'private') {

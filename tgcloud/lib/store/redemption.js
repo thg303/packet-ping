@@ -1,7 +1,8 @@
 import { cache } from 'sdk';
-import db, { and, eq, gt, isNull } from 'sdk/db';
+import db, { and, eq } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, invitations, members } from '../../schema.js';
+import { consumeInvitationStatement } from '../domain/concurrency.js';
 import { normalizeAliasLabel } from '../domain/normalize.js';
 import { classifyRedeemable, isValidInvitationToken } from '../domain/redemption.js';
 import { sha256Hex } from '../tokens.js';
@@ -117,13 +118,9 @@ export async function redeemPendingInvitation({
     if (existing) return { ok: false };
 
     const nowSeconds = Math.floor(now.getTime() / 1000);
-    const consumed = await db.update(invitations).set({ consumedAt: now }).where(and(
-      eq(invitations.id, invitation.id),
-      isNull(invitations.consumedAt),
-      isNull(invitations.revokedAt),
-      gt(invitations.expiresAt, nowSeconds),
-    )).returning().run();
-    if (consumed.length === 0) return { ok: false };
+    const statement = consumeInvitationStatement({ invitationId: invitation.id, now });
+    const consumed = await db.run(statement.sql, statement.params);
+    if (consumed.rowsAffected === 0) return { ok: false };
 
     let inserted;
     try {
