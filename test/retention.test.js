@@ -82,7 +82,7 @@ test('declares the cleanup task on a UTC cron schedule', () => {
   assert.equal(match[1].trim().split(/\s+/).length, 5);
 });
 
-test('deletes picked-up and cancelled packages after 30 days but keeps waiting ones', async () => {
+test('deletes picked-up and cancelled packages after 30 days on their own clock and keeps waiting ones', async () => {
   const db = await createDb();
   seedHouseholds(db);
   db.exec(`
@@ -104,7 +104,7 @@ test('deletes picked-up and cancelled packages after 30 days but keeps waiting o
 
   applyRetention(db);
 
-  assert.deepEqual(ids(db, 'packages'), [2, 4, 5, 6, 10]);
+  assert.deepEqual(ids(db, 'packages'), [2, 4, 5, 6, 8, 10]);
   db.close();
 });
 
