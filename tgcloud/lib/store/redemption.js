@@ -100,7 +100,14 @@ export async function redeemPendingInvitation({
       const alias = await db.select().from(deliveryAliases)
         .where(eq(deliveryAliases.memberId, claimed.id)).get();
       succeeded = true;
-      return { ok: true, householdId: household.id, memberId: claimed.id, aliasId: alias?.id ?? null };
+      return {
+        ok: true,
+        householdId: household.id,
+        memberId: claimed.id,
+        aliasId: alias?.id ?? null,
+        purpose: invitation.purpose,
+        created: false,
+      };
     }
 
     const decision = classifyRedeemable({ invitation, household, now });
@@ -176,7 +183,14 @@ export async function redeemPendingInvitation({
     }
 
     succeeded = true;
-    return { ok: true, householdId: household.id, memberId, aliasId: alias.id };
+    return {
+      ok: true,
+      householdId: household.id,
+      memberId,
+      aliasId: alias.id,
+      purpose: invitation.purpose,
+      created: true,
+    };
   } finally {
     if (!succeeded) await cache.delete(lockKey);
   }

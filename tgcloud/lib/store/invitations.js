@@ -1,8 +1,10 @@
 import db, { and, eq, isNull } from 'sdk/db';
 
-import { apartments, buildings, households, invitations } from '../../schema.js';
+import { apartments, buildings, households, invitations, members } from '../../schema.js';
 import {
+  canIssueDelegatedInvitation,
   classifyInvitation,
+  delegatedInvitationWindow,
   invitationWindow,
 } from '../domain/invitations.js';
 import { asOperatorError, OperatorError } from '../domain/operator-error.js';
@@ -131,6 +133,53 @@ async function insertCredential(item, options, now) {
     throw new OperatorError('INVITATION_RACE', 'Invitation was replaced before printing');
   }
   return { kind: options.replace ? 'replaced' : 'issued', token: generated.token, invitation: persisted };
+}
+
+export async function issueDelegatedInvitation({
+  member,
+  now = new Date(),
+  cryptoImpl = globalThis.crypto,
+}) {
+  if (!member || !Number.isSafeInteger(member.id) || !Number.isSafeInteger(member.householdId)) {
+    return { ok: false };
+  }
+
+  const activeMember = await db.select().from(members).where(and(
+    eq(members.id, member.id),
+    eq(members.householdId, member.householdId),
+    eq(members.status, 'active'),
+  )).get();
+  if (!activeMember) return { ok: false };
+
+  const household = await db.select().from(households)
+    .where(eq(households.id, activeMember.householdId)).get();
+  if (!canIssueDelegatedInvitation({ member: activeMember, household })) return { ok: false };
+
+  const generated = await generateInvitationToken(cryptoImpl);
+  const { createdAt, expiresAt } = delegatedInvitationWindow(now);
+  const rows = await db.insert(invitations).values({
+    householdId: household.id,
+    requestId: `delegated:${generated.digest}`,
+    tokenDigest: generated.digest,
+    purpose: 'delegated',
+    issuerMemberId: activeMember.id,
+    createdAt,
+    expiresAt,
+  }).onConflictDoNothing().returning().run();
+  if (rows.length === 0) return { ok: false };
+
+  const current = await db.select().from(households)
+    .where(eq(households.id, household.id)).get();
+  if (!current || current.status !== 'active') {
+    await db.update(invitations).set({ revokedAt: createdAt }).where(and(
+      eq(invitations.id, rows[0].id),
+      isNull(invitations.consumedAt),
+      isNull(invitations.revokedAt),
+    )).run();
+    return { ok: false };
+  }
+
+  return { ok: true, token: generated.token, invitation: rows[0] };
 }
 
 export async function processInvitation(item, options) {

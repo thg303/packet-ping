@@ -43,6 +43,7 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 | `/menu` | Show the main menu | Show `main_menu` as a new message. Also clears any pending text input. |
 | `/cancel` | Cancel text input | Clears any pending text input and shows `main_menu`. |
 | `/language` | Change language | `/language` or `/language <code>` shows the language options; a valid supported code changes the member's language. |
+| `/invite` | Invite another household member | Active member: issues a 48-hour single-use delegated invitation for the caller's household and replies with the deep link to share. Non-members are ignored. |
 
 Before the UI screens exist, `/aliases` and `/pickup` are pre-existing text commands; they are superseded by the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
 
@@ -404,9 +405,22 @@ Sent to every active member of the recipient household when a neighbour selects 
 
 After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard. Any active member of the recipient household may do this; stale copies in other members' chats stay harmless and revalidate authorization server-side.
 
+### Delegated invitation
+
+Reply to `/invite` from an active member, with a back-to-menu button:
+
+> Invite someone to your household
+>
+> Send them this link. It works once and expires in 48 hours.
+>
+> {link}
+
+If the invitation cannot be created, reply: "Couldn't create an invitation. Please try again."
+
 ### Household and package status messages
 
 Plain text messages with no keyboard, sent to affected active, unpaused members:
+- When a member joins a household: "A new member joined your household."
 - When a member leaves a household that stays active: "A member left your household."
 - When a waiting package is cancelled because a household was deactivated: "📦 A waiting package was cancelled because a household was deactivated."
 
