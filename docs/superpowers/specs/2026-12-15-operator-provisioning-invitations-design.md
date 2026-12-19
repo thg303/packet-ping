@@ -4,6 +4,8 @@ Date: 2026-12-15
 Status: approved, implemented, and passed final review
 Issue: #2, Operator provisioning and invitation issuance
 
+> **Update 2026-12-19:** UI and hybrid product decisions have been aligned to `UI_SPEC.md` and `docs/adr/0024-ui-spec-alignment.md`. The operator provisioning and invitation contracts in this spec remain unchanged; resident onboarding, aliases, pickup info, packages, and retention follow those documents.
+
 ## Scope
 
 Build two authenticated organizer entry points on Telegram Serverless:

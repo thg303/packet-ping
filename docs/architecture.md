@@ -1,8 +1,8 @@
 # PaketPing Architecture and Threat Model
 
-Status: engineering design for the pilot described in `paketping-spec.md`. Decisions in `docs/adr/` and terms in `CONTEXT.md` are authoritative; this document turns them into a runtime design. It does not re-open agreed product decisions.
+Status: engineering design for the pilot described in `paketping-spec.md`, aligned with `UI_SPEC.md` and `docs/adr/0024-ui-spec-alignment.md`. Decisions in `docs/adr/` and terms in `CONTEXT.md` are authoritative; this document turns them into a runtime design. It does not re-open agreed product decisions.
 
-Scope: one building, private Telegram chats, Telegram Serverless (tgcloud) runtime, SQLite database, background tasks, no Mini App, no public webhook.
+Scope: one building, private Telegram chats, Telegram Serverless (tgcloud) runtime, SQLite database, background tasks, no Mini App, no public webhook. The resident UI is plain Telegram messages, inline keyboards, and typed replies as specified in `UI_SPEC.md`.
 
 ## 1. System context
 
@@ -11,8 +11,8 @@ Resident (Telegram private chat)
         |
         v
 Telegram Bot API  --->  Telegram Serverless runtime (tgcloud)
-                          handlers/  callback_query, message
-                          tasks/     notification, cleanup, operator*
+                          handlers/  message, callback_query
+                          tasks/     cleanup, operator*
                           lib/       domain + adapters
                           schema.js  SQLite tables
         ^                       |
@@ -31,9 +31,9 @@ These come from the official Serverless docs (`https://core.telegram.org/bots/se
 - **Modules only.** Only `.js` files under `tgcloud/{schema.js,lib/,handlers/,endpoints/,tasks/}` deploy. No npm packages, no filesystem, no network except `fetch`, no timers (`setTimeout`). Imports are relative with the `.js` extension, or by module name.
 - **No multi-statement transactions are documented.** Design every consequential transition as a single-statement conditional write guarded by a unique constraint, or as an idempotent sequence with compensating steps. Never assume rollback across statements.
 - **No foreign keys.** `PRAGMA foreign_keys` is off and `.references()`/`foreignKey()` throw. Model relationships with plain columns, insert parents before children, delete children before parents, and sweep orphans.
-- **Tasks run at most once, with no automatic retries.** A task that throws is not restarted. Retries and continuations are self-enqueued with an attempt count in `input`. `delay`/`at` horizon is 24 hours. Only a handful of tasks can be enqueued per run; batch work and self-enqueue for the next batch.
+- **Tasks run at most once, with no automatic retries.** A task that throws is not restarted. Retries and continuations are self-enqueued with an attempt count in `input`. `delay`/`at` horizon is 24 hours. Only a handful of tasks can be enqueued per run; batch work and self-enqueue for the next batch. Notification delivery is not queued (ADR-0024).
 - **Schedules are UTC cron** declared in `tgcloud.jsonc`, run at most once per tick with no make-up, and are serialized per bot. Local time (Europe/Berlin) is computed inside the task.
-- **Telegram sends have no exactly-once guarantee.** An ambiguous response can duplicate a message. Persist work before sending and report truthful status; never promise perfect delivery.
+- **Telegram sends have no exactly-once guarantee.** An ambiguous response can duplicate a message. Direct sends can fail or be blocked; report truthful outcomes and never promise perfect delivery.
 - **Atomic key-value primitives exist.** `cache.add`, `cache.incr`, `kv.compareAndSwap` are atomic. `cache` is fast and expendable; `kv` persists but reads may lag unless `{ consistent: true }`. The database remains the source of truth for anything that must survive.
 - **Deploy and migrate are separate.** `push` is atomic and never changes data; `migrate` applies reviewed, classified schema changes (destructive ones confirmed individually). Rollback is a redeploy of the previous revision plus a forward-fix migration; there are no down migrations.
 - **Photo uploads are already downscaled by Telegram.** The Bot API exposes several sizes per photo. We store one chosen size's bytes as a `Uint8Array` blob; no image library is needed in the runtime.
@@ -51,34 +51,36 @@ Domain logic stays pure and SDK-free wherever possible so it can be tested with 
 tgcloud/
   schema.js
   handlers/
-    message.js            # /start deep link, commands, free-text routing
-    callback_query.js     # inline button actions
+    message.js            # /start deep link, commands, onboarding, free-text routing
+    callback_query.js     # inline button actions; one callback_data parser
   tasks/
-    notify.js             # deliver notification jobs in batches, self-enqueue
     cleanup.js            # retention sweep, scheduled
-    operatorProvision.js # idempotent: building/apartment/household creation
-    operatorInvite.js    # idempotent: issue/reissue physical invitations
+    operatorProvision.js  # idempotent building/apartment/household creation
+    operatorInvite.js     # idempotent issue/reissue physical invitations
     operatorPlan.js       # store apartment plan blob from a Telegram photo
     operatorRecover.js    # organizer-issued replacement invitation
   lib/
     domain/               # pure: no sdk imports
-      state.js            # report + notification state machines
+      state.js            # awaiting state ids, package state transitions
+      callbacks.js        # parse/format callback_data (area:action:id)
       normalize.js        # alias normalization (case, spaces, German diacritics)
-      i18n.js             # translation table + t(lang,key,params)
+      i18n.js             # six-language translation table keyed by screen id
       format.js           # copy builders, time formatting (Europe/Berlin)
-      validate.js         # input bounds and invariants
+      validate.js         # UI_SPEC input bounds and invariants
+      search.js           # prefix search ranking, max 5, duplicate-name flat rule
+      onboarding.js       # token/consent/name/flat validations
+      packages.js         # package creation/pickup decisions
     store/                # adapters over sdk/db
-      members.js
+      members.js          # active membership, language, pause/resume
       households.js
-      aliases.js          # household alias CRUD + per-alias visibility
-      pickup.js           # household pickup availability
+      aliases.js          # auto-published aliases; member-backed non-deletable
+      pickup.js           # pickup times and note
+      consents.js         # consent timestamp/policy version; unlink on delete
       invitations.js
-      redemption.js       # atomic invitation consumption + membership creation
-      reports.js
-      messages.js
-      notifications.js
+      redemption.js       # atomic invitation consumption + member + own alias
+      packages.js         # package CRUD and conditional waiting -> picked_up
       plans.js
-    auth.js               # requireMember / requireReportAccess
+    auth.js               # requireMember / requirePackageAccess
     tokens.js             # generate + digest invitation tokens
     ratelimit.js          # cache.incr based limits
     dedupe.js             # kv.add based update de-duplication
@@ -91,19 +93,23 @@ tgcloud/
 Each module hides its queries and invariants behind a small surface. Callers pass primitives, not ORM builders.
 
 - `auth.requireMember(telegramUserId, { buildingId }) -> Member | AuthError`
-  Loads an active member scoped to the building; returns language, household, private chat. Rejects unknown, revoked, wrong building.
-- `auth.requireReportAccess(telegramUserId, reportId, { as: 'holder' | 'recipient' }) -> { member, report }`
-  Verifies active membership, report state, and the requested side in one call. Used by every callback that touches a report.
-- `invitations.redeem(token, telegramUserId, privateChatId, lang) -> { ok, householdId } | RedeemError`
-  Validates digest, expiry, revocation, unconsumed state, household eligibility and account conflict; consumes atomically; creates membership idempotently; returns no household details on failure.
-- `reports.create(member, recipientHouseholdId, count) -> report`
-  Re-checks recipient activity, persists the report, writes notification jobs, then enqueues `notify`. Rejects self-report and unknown/inactive recipients.
-- `reports.transition(member, reportId, action) -> report`
-  Applies collect/cancel/reject only from a legal current state and only for the authorized side; terminal transitions are idempotent.
-- `messages.post(member, reportId, body) -> message`
-  Verifies report is open and member is on either side; stores the message and enqueues delivery to the other household.
-- `notifications.claimNextBatch(limit) -> jobs[]`
-  Atomically claims pending or due jobs with a single conditional update; callers send and then mark sent/retry/failed.
+  Loads an active member scoped to the building; returns language, household, private chat, pause status. Rejects unknown, revoked, wrong building.
+- `auth.requirePackageAccess(telegramUserId, packageId, { as: 'holder' | 'recipient' }) -> { member, package }`
+  Verifies active membership, package building/scope, and the requested side in one call. Used by every callback that touches a package. Only the recipient side may mark picked up.
+- `invitations.redeem(token, telegramUserId, privateChatId, lang, displayName) -> { ok, memberId, householdId } | RedeemError`
+  Validates digest, expiry, revocation, unconsumed state, household eligibility, account conflict, and recorded consent; consumes the invitation in one conditional write; creates the member and the member's own non-deletable, auto-published alias idempotently; returns no household details on failure.
+- `aliases.listForHousehold(householdId) -> Alias[]`
+  Lists member-backed and non-member aliases. `aliases.add(householdId, label)` adds a non-Telegram alias; `aliases.rename(householdId, aliasId, label)` renames any household alias; `aliases.remove(householdId, aliasId)` rejects aliases with `member_id` set.
+- `packages.create(member, recipientAliasId) -> package`
+  Resolves the selected alias to an active household in the same building, rejects self-report and inactive households, persists the package (`waiting`) with a recipient-label snapshot, then sends notifications directly to every active, unpaused recipient member. Never creates a notification job.
+- `packages.markPickedUp(member, packageId) -> { package, changed }`
+  Applies `waiting -> picked_up` only for an active member of the recipient household via a conditional update; repeated or stale callbacks are no-ops. Never lets the holder side mark picked up.
+- `pickup.get(householdId) -> { times, note }`
+  Reads pickup times/note; `setTimes`, `setNote`, `removeNote` update the household record. Shown to a holder only after a package exists.
+- `consents.record(telegramUserId, policyVersion, now) -> consentRecord`
+  Records agreement timestamp and policy version before creating a member. `unlinkTelegramUser` clears the link on account deletion.
+- `search.aliases(buildingId, query, excludeHouseholdId, limit) -> matches[]`
+  Prefix match over active aliases of active households, diacritic-folded, minimum 2 characters, capped at 5; returns flat only when duplicate displayed names need disambiguation.
 
 ## 4. Data model
 
@@ -114,88 +120,87 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `buildings` | `id`, `provisioning_key`, `status`, `created_at` | unique `(provisioning_key)` |
 | `apartments` | `id`, `building_id`, `provisioning_key`, `floor`, `address_label`, `plan_blob` (blob, nullable), `plan_file_id` (text, nullable cache), `status`, `created_at` | index `(building_id, status)`; unique `(building_id, provisioning_key)` |
 | `households` | `id`, `building_id`, `apartment_id`, `mailbox_key`, `status`, `disambiguator` (nullable), `created_at` | index `(building_id, status)`, `(apartment_id)`; unique `(building_id, mailbox_key)` |
-| `pickup_preferences` | `id`, `household_id`, `availability_text`, `updated_at` | unique `(household_id)` |
-| `delivery_aliases` | `id`, `household_id`, `display_label`, `normalized_search_label`, `visibility`, `created_at` | index `(household_id)`, `(normalized_search_label)` |
-| `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
+| `pickup_preferences` | `id`, `household_id`, `times_text`, `note_text`, `updated_at` | unique `(household_id)` |
+| `delivery_aliases` | `id`, `household_id`, `member_id` (nullable), `display_label`, `normalized_search_label`, `created_at` | index `(household_id)`, `(normalized_search_label)`; unique `(member_id) WHERE member_id IS NOT NULL` |
+| `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `notifications_paused_at` (nullable), `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
+| `consent_records` | `id`, `telegram_user_id` (nullable, unlinked on account deletion), `policy_version`, `consented_at` | index `(telegram_user_id)` |
 | `invitations` | `id`, `household_id`, `request_id`, `token_digest`, `purpose`, `issuer_member_id`, `expires_at`, `consumed_at`, `revoked_at`, `created_at` | unique `(token_digest)`; unique `(household_id, request_id)`; unique `(household_id) WHERE purpose='bootstrap' AND consumed_at IS NULL AND revoked_at IS NULL`; index `(household_id, consumed_at)` |
-| `parcel_reports` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `created_by_member_id`, `count`, `state`, `created_at`, `resolved_at` | index `(building_id, state)`, `(holding_household_id)`, `(recipient_household_id)` |
-| `report_messages` | `id`, `report_id`, `author_household_id`, `body`, `created_at` | index `(report_id, created_at)` |
-| `notification_jobs` | `id`, `report_id`, `event_type`, `target_member_id`, `state`, `attempts`, `next_attempt_at`, `deduplication_key`, `created_at` | unique `(deduplication_key)`; index `(state, next_attempt_at)` |
+| `packages` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `recipient_alias_id`, `recipient_label`, `status`, `created_at`, `picked_up_at` (nullable) | index `(building_id, status)`, `(holding_household_id)`, `(recipient_household_id)` |
 | `security_log` | `id`, `event`, `subject_hash`, `created_at` | index `(created_at)`; no raw tokens, aliases or payloads |
 
 Notes:
+- There is no `delivery_aliases.visibility`: all active household aliases are searchable automatically (ADR-0024). Member-backed aliases have `member_id` set, are created with the member, can be renamed, and cannot be removed while the member is active; non-Telegram occupant and organization aliases have `member_id` null and are removable.
+- All household members are peers; there is no owner column. Pause is per member (`notifications_paused_at`) and hides only that member's own alias from search while pausing notifications to that member.
 - `members.building_id` is denormalized from the household to make the one-active-household-per-account-per-building partial unique index possible. It is written from the household at membership creation and never trusted from client input.
-- `households.disambiguator` holds the consented floor/label context shown only when needed to distinguish matches.
-- `report_messages` has no member identity; `author_household_id` is the only attribution.
-- `notification_jobs.deduplication_key` encodes report + event + target so a retry or duplicate update cannot enqueue a second logical delivery.
+- `households.disambiguator` holds the consented floor/label context shown only when needed to distinguish matches; the UI flat is always the apartment's `address_label`.
+- `packages` has no count, reject/cancel, message thread, or notification-job rows. Status is `waiting` or `picked_up`; `cancelled` is internal only for household deactivation or last-member deletion. `recipient_label` snapshots the selected alias for stable display after rename/delete.
+- `consent_records` holds only the consent timestamp, policy version, and Telegram ID link; account deletion clears the Telegram ID (unlinks the record) while preserving the anonymous consent evidence. Nothing is stored for an onboarding user before consent.
+- `notification_jobs`, `report_messages`, and `parcel_reports` are removed. The current implemented schema predates ADR-0024; a reviewed migration must drop those tables, drop `delivery_aliases.visibility`, replace `pickup_preferences.availability_text` with `times_text`/`note_text`, add consent/pause/package fields, and create `packages`/`consent_records`.
 - Plan blobs are the source of truth; `plan_file_id` is only a cache to speed resends and may be null.
 - Plan data remains null during provisioning and is attached only by the plan-image flow.
 - Provisioning retries ignore lifecycle-controlled fields such as status, disambiguator, and plan data.
 - Invitation request IDs are non-secret idempotency keys, not bearer credentials.
-- `delivery_aliases.visibility` is `unpublished` on creation and changes to `published` only through explicit member opt-in.
 
 ## 5. Key flows
 
-### 5.1 Bootstrap and invitation redemption
+### 5.1 Bootstrap, invitation redemption, and onboarding
 
-1. `operatorProvision` uses stable building, apartment, and mailbox keys. Identical retries no-op; conflicting immutable data fails. Buildings and apartments start active; households start pending and become active on first successful redemption.
+1. `operatorProvision` uses stable building, apartment, and mailbox keys. Identical retries no-op; conflicting immutable data fails. Buildings and apartments start active; households start pending and become active on first successful redemption. Apartments carry `address_label` (the UI flat) and `floor`.
 2. `operatorInvite` uses a per-household request ID. Ordinary retries never reissue. Explicit replacement requires a new request ID, conditionally revokes the prior bootstrap invitation, and inserts a fresh 16-byte base64url token. Only `sha256(token)` is stored. Raw tokens appear only in local marked printable stdout, never in structured logs.
-3. `/start <token>` in private chat: preselect language from Telegram, fall back to German.
-4. Redemption is atomic:
+3. `/start <token>` in private chat: validate digest, expiry, revocation, unconsumed state, household eligibility, and account conflict without writing anything. Preselect language from Telegram, fall back to German. Show the `consent` screen. Invalid, expired, revoked, reused, or missing tokens all show the same neutral message and never reveal household data.
+4. Store nothing before the user taps "I agree". On agreement, record the consent timestamp and policy version and keep the verified invitation pending for onboarding. If the user abandons before completing onboarding, no member row exists; the consent record may remain.
+5. On the `name` screen, consume the invitation atomically and create the active member plus the member's own non-deletable, auto-published alias:
    - `cache.add('redeem:'+digest, 1, { ttl: 30 })` acts as a short lock and throttles bursts; failure returns a neutral retry message.
    - Consume with one conditional update: `UPDATE invitations SET consumed_at=now WHERE token_digest=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>now RETURNING *`.
-   - Insert the member with `consumed_invitation_id` unique. If the insert conflicts or fails, compensate by clearing `consumed_at` only when no member references the invitation; otherwise treat as already redeemed.
-5. On success: choose/confirm alias, optional pickup availability, explicit directory opt-in, show menu. Invalid, expired, revoked and reused tokens all return the same neutral failure; never reveal household data.
-6. Duplicate updates are filtered by `dedupe` (`kv.add('upd:'+update_id, 1, { ttl: 86400 })`), and every step is idempotent.
+   - Insert the member with `consumed_invitation_id` unique and the member-backed alias. If the insert conflicts or fails, compensate by clearing `consumed_at` only when no member references the invitation; otherwise treat as already redeemed.
+6. Show `flat_confirm` prefilled with the invitation apartment's `address_label`; confirming writes nothing and sends `main_menu`. No separate flat field is stored.
+7. Members manage non-Telegram aliases from the household screen; every alias is searchable immediately, and changes notify the other active members. Pickup times and note are set later from the pickup screen. Unregistered households are never enumerable.
+8. Duplicate updates are filtered by `dedupe` (`kv.add('upd:'+update_id, 1, { ttl: 86400 })`), and every step is idempotent.
 
 ### 5.2 Delegated invitations
 
-An active member issues a 48-hour single-use invitation for another occupant of the same household. Same token and redemption path, `purpose='delegated'`, `issuer_member_id` set. Existing members are notified. The bootstrap token is never reused. Only the organizer revokes another member.
+An active member issues a 48-hour single-use invitation for another Telegram occupant of the same household. Same token and redemption path, `purpose='delegated'`, `issuer_member_id` set. Existing members are notified. The bootstrap token is never reused. Only the organizer revokes another member. The new Telegram member also receives their own non-deletable alias on redemption.
 
-### 5.3 Reporting a parcel
+### 5.3 Searching and reporting a package
 
-1. Holder selects an opted-in alias; only active aliases in the holder's building are searchable.
-2. On confirm: re-check holder is active and recipient household is active in the same building; reject self-report; reject ambiguous match with the offline fallback.
-3. Persist `parcel_reports` first, then `notification_jobs` for each active recipient member, then enqueue `notify`. The report survives any notification failure.
-4. Notification includes holder alias, report time, apartment floor/label where needed, the recipient's stated availability verbatim (or nothing), and a collection action. Never fabricate a time.
-5. If no active recipient member exists, tell the holder delivery was not possible and keep the report open; do not reveal counts or identities.
+1. Holder chooses `📦 I received a package` and types at least 2 characters. Search auto-published aliases of active households in the same building: case-insensitive prefix with diacritic folding, excluding the caller's own household, capped at 5 results. Show `· flat {flat}` only when displayed names collide; `{flat}` is the apartment's `address_label`.
+2. On selection, re-check holder is active and recipient household is active in the same building; reject self-report. Resolve the selected alias to its recipient household; if no active recipient household can be reached, use the offline fallback and reveal no member counts or identities.
+3. Persist `packages` first with holding household, recipient household, selected alias and label snapshot, status `waiting`, created time. There is no count, reject/cancel draft, message thread, or notification job.
+4. Send the notification directly to every active, unpaused member of the recipient household in their own chat. Notification includes the selected recipient alias, the holding household's primary label and flat (`address_label`), and the `Picked up` / `Packages for me` buttons. Never include the sender identity, carrier, tracking number, or contents.
+5. Show the `sent` screen with the recipient household's pickup times and optional note; leave out blocks that are unset and never fabricate a time. Pickup info is never shown in directory search.
+6. Telegram send failures are logged redacted and do not roll back the package; there are no retry states or outbox jobs. The sender's screen follows the UI copy from `UI_SPEC.md`.
 
-### 5.4 Report messages
+### 5.4 Pickup acknowledgement
 
-Either household's active members may post free text while the report is open. Store `report_messages` with `author_household_id`, then enqueue delivery to the other household's active members. Body is relayed verbatim without Telegram identity. On resolution the thread is read-only and deleted with the report under retention.
+`pkg:mine` lists `waiting` packages for the caller's household, showing the holding household's primary alias, its flat, and the received time in Europe/Berlin. Any active member of the recipient household may press `pkg:picked:<package_id>`:
 
-### 5.5 Collection, cancellation, rejection
+- Verify active membership and recipient-household scope; reject holder-side callbacks.
+- Apply one conditional update `UPDATE packages SET status='picked_up', picked_up_at=now WHERE id=? AND status='waiting' AND recipient_household_id=?` returning the row; repeated or stale callbacks are harmless.
+- Edit the message that carried the button to "✅ Marked as picked up." and remove its keyboard. Other active members may have their own notification copy; stale buttons there revalidate server-side and stay harmless.
+- The holder is not notified (open question). There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up packages are deleted after 30 days.
 
-Terminal states: `collected`, `cancelled`, `rejected`. Only recipient members collect or reject; only holder members cancel. Each transition is a single conditional update guarded by `state='open'` and the caller's side. Repeated or stale callbacks are no-ops. On resolution, notify the other household, close the thread, and let cleanup delete after 30 days.
+### 5.5 Pause, departure, deletion, and recovery
 
-### 5.6 Notification delivery
+- Pause sets `members.notifications_paused_at`; notifications to that member stop and that member's own alias is hidden from search. Other household members, aliases, and packages are unaffected. Resume clears the value and restores both.
+- Delete/leave removes the member and their alias, notifies remaining active household members, and unlinks the consent record's Telegram ID. If it was the last member, deactivate the household, revoke unused delegated invitations, remove all household aliases, and cancel waiting packages (`status='cancelled'`) with holders notified. Picked-up packages remain under retention.
+- Conflicting claims are resolved offline by the organizer. Recovery: an existing member issues a delegated invitation; if none remain, the organizer issues a fresh physical invitation. The bot never transfers a household by name or old token.
+- Administrative changes remain idempotent CLI tasks guarded by the organizer token.
 
-`tasks/notify.js`:
-1. `notifications.claimNextBatch(n)` atomically flips due jobs to `sending` with an attempt increment.
-2. For each job, re-check target member is still active and the report still permits the event.
-3. Send via `telegram.js`. Classify `BotApiError`: `429` with `retry_after` → schedule retry; blocked/`403` → `failed`; transient → bounded retry with backoff; ambiguous → mark `unknown` and surface truthful status.
-4. Mark `sent`/`retry`/`failed`; enqueue the next batch or the next retry. No unbounded loops, no waits beyond the 24-hour horizon.
+### 5.6 Retention
 
-States: `pending -> sending -> sent | retry -> sending | failed | skipped`. `deduplication_key` prevents double delivery of the same logical event.
-
-### 5.7 Departure, deactivation, recovery
-
-Self-leave revokes the member immediately. When the last member leaves, deactivate the household, revoke unused delegated invitations, and cancel open reports with holders notified. Recovery: existing member issues a delegated invitation; if none remain, the organizer issues a fresh physical invitation. Conflicting claims are resolved offline by the organizer. The bot never transfers a household by name or old token.
-
-### 5.8 Retention
-
-A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes resolved reports and their messages after 30 days, invitations after 90 days, redacted security logs after 90 days, and notification jobs 7 days after resolution. It also sweeps orphans (children whose parent is gone) and purges expired credentials. It computes Europe/Berlin time only for display, not for retention arithmetic.
+A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and cancelled packages after 30 days, invitations after 90 days, redacted security logs after 90 days, and sweeps orphans. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
 
 ## 6. Authorization model
 
 - Default deny. Only private-chat updates are processed; group/supergroup updates are ignored.
 - Trust the Telegram user identity because the platform authenticated the update, never because of a display name or user-supplied field.
-- On every command and callback: load active membership server-side and verify building, household and resource scope. Callback payloads are untrusted identifiers, not permissions.
-- Directory search returns only active, opted-in aliases in the caller's building; floor/label context only when needed to disambiguate.
-- Report reads/writes are limited to active members of the two households while open; read-only after resolution; nothing outside the report.
+- On every command and callback: load active membership server-side and verify building, household and resource scope. Callback payloads are untrusted identifiers, not permissions; parse and format `area:action:id` in one module.
+- Directory search returns active aliases of active households in the caller's building, excludes the caller's own household, requires at least 2 characters, caps at 5 results, and shows flat only for duplicate displayed names. Each Telegram member's own alias is non-deletable; non-member aliases are removable.
+- Package reads/writes are limited to active members of the holding or recipient household. Only recipient-household active members may mark a package picked up; the holder cannot do so. No package exists outside the two households.
 - Apartment address, floor and plan are readable only by active members of the building.
-- Pickup availability is shown only inside a report to the counterpart household.
-- Notification workers re-check membership and report state before sending, so departed members receive nothing queued earlier.
+- Pickup times and note are readable only by a holding household after a package for that recipient exists; never in directory lookup and never by unrelated or departed members.
+- Notifications are sent directly only to active recipient-household members, excluding paused members, after the package is persisted; re-check membership before sending. There is no queued job that can leak to departed members.
+- Onboarding stores nothing before consent, validates the invitation without revealing household data, and records consent timestamp/policy version on agreement.
 - Administrative actions live only in operator tasks, are idempotent, and require the CLI token.
 
 ## 7. Threat model
@@ -206,17 +211,17 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes resolved report
 | T2 | Invitation replay / reuse | Re-shared or duplicated link | Extra membership | Single-use atomic consume; unique `consumed_invitation_id`; idempotent redemption | A copied unread invitation can still be redeemed once by whoever has it |
 | T3 | Invitation theft / misdelivery | Wrong mailbox, photographed letter | Household takeover | Sealed individual invitations; expiry; revocation; member notification on join; organizer recovery | Physical distribution trust is a stated limit |
 | T4 | Concurrent redemption | Two updates race | Double membership / corruption | Single-statement conditional update + unique constraint; `cache.add` lock; compensating cleanup | None expected if constraints verified |
-| T5 | Unauthorized takeover | Typing a household name | Account hijack | No name-based claim; peer/organizer recovery only; members notified | Organizer must resolve conflicting claims offline |
-| T6 | Duplicate / similar names | Aliases collide | Wrong recipient report | Normalized search without silent merging; consented disambiguator; ambiguity → offline fallback, never broadcast | Human misselection remains possible |
-| T7 | Malicious / spam reports | Repeat false reports | Noise, harassment | Per-member `cache.incr` limits; no broadcast; organizer revocation; truthful status | Proportional, not identity surveillance |
-| T8 | Former resident retains access | Stale membership | Privacy breach | Immediate revocation; worker re-checks; no new jobs to revoked members | Data already received cannot be recalled |
-| T9 | Cross-household access | Forged callback IDs | Data leak | Server-side scope checks on every call; opaque IDs; wrong building denied | None expected |
-| T10 | Stale callbacks | Old button pressed later | State corruption | Re-validate state and authorization; terminal transitions immutable and idempotent | None expected |
-| T11 | Replayed updates | Telegram retry / duplicate delivery | Duplicate reports or messages | `dedupe` by `update_id`; unique dedup keys; idempotent transitions | Dedupe TTL window (24h) is finite |
+| T5 | Unauthorized takeover | Typing a household name | Account hijack | No name-based claim; peer/organizer recovery only; members notified; no owner role | Organizer must resolve conflicting claims offline |
+| T6 | Duplicate / similar names | Aliases collide | Wrong recipient package | Normalized prefix search without silent merging; flat (apartment `address_label`) only when displayed names collide; ambiguity → offline fallback, never broadcast | Human misselection remains possible |
+| T7 | Malicious / spam packages | Repeat false packages | Noise, harassment | Per-member `cache.incr` limits; no broadcast; organizer revocation | Proportional, not identity surveillance |
+| T8 | Former resident retains access | Stale membership | Privacy breach | Immediate revocation; direct sends re-check membership; no queued jobs | Data already received cannot be recalled |
+| T9 | Cross-household access | Forged callback IDs | Data leak | Server-side scope checks on every call; opaque numeric IDs; wrong building denied | None expected |
+| T10 | Stale callbacks | Old button pressed later | State corruption | Re-validate state and authorization; conditional `waiting -> picked_up` update; repeated callbacks harmless | None expected |
+| T11 | Replayed updates | Telegram retry / duplicate delivery | Duplicate packages or messages | `dedupe` by `update_id`; unique constraints; idempotent transitions | Dedupe TTL window (24h) is finite |
 | T12 | Leaked tokens / logs | Committed secrets, verbose logs | Impersonation, privacy | `.tgcloud/` git-ignored; digest-only tokens; redacted structured logs; no raw payloads/aliases/plan refs | Infrastructure operators retain privileged access |
-| T13 | Partial notification failure | Blocked bot, 429, crash | Missed notice | Persist jobs before send; bounded retry; truthful status; never roll back a valid report | Telegram has no exactly-once send; duplicates possible |
+| T13 | Notification send failure | Blocked bot, 429, crash, network | Missed notice; duplicate or missing message | Persist package before direct send; re-check membership; redacted failure logs; package remains source of truth; no retry outbox (ADR-0024) | Higher than a durable outbox: a transient failure can leave the recipient unnotified; ambiguous response can duplicate a message |
 | T14 | Plan image exposure | Unauthorized fetch, log leak | Privacy | Blob in DB; authorized members only; no public URL; never logged | Building members can screenshot plans |
-| T15 | Enumeration | Probing errors/search | Household discovery | Generic errors; opted-in search only; rate limits | Active aliases are visible to building members by design |
+| T15 | Enumeration | Probing errors/search | Household discovery | Generic errors; all active household aliases searchable only within building; minimum 2 chars; max 5 results; rate limits | Active household aliases are visible to building members by design; an authenticated member can probe prefixes |
 | T16 | Data loss | No backups | Loss of pilot data | Accepted and documented; re-provision path | Unrecoverable loss remains possible |
 | T17 | Platform trust | Telegram / runtime access | Metadata exposure | Stated in privacy notice; not sold as E2E or anonymous | Trust in Telegram and organizer remains |
 
@@ -224,12 +229,12 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes resolved report
 
 Seams, from highest to lowest:
 
-1. **End-to-end handler checks** via `npx tgcloud run handlers/message|callback_query '<payload>'` against an isolated test bot and synthetic fixtures. This exercises routing, authorization, storage and replies at the platform seam.
-2. **Task checks** via `npx tgcloud run tasks/notify|cleanup|operator*` with synthetic input and a throwaway database. Verify retry classification, batching, retention arithmetic and idempotency.
-3. **Pure domain unit tests** with Node's built-in `node:test` for `lib/domain/*` (state machines, normalization, i18n, formatting, validation). These import no SDK, so they run locally without the platform.
-4. **Concurrency checks** for invitation redemption, job claiming and state transitions: run the conditional statements against a test database and assert that only one of two competing operations wins.
+1. **End-to-end handler checks** via `npx tgcloud run handlers/message|callback_query '<payload>'` against an isolated test bot and synthetic fixtures. This exercises onboarding, consent/name/flat, callback parsing, search, package creation, pickup, alias/pickup CRUD, pause/delete, authorization, storage, and replies at the platform seam.
+2. **Task checks** via `npx tgcloud run tasks/cleanup|operator*` with synthetic input and a throwaway database. Verify retention arithmetic, orphan sweeps, and operator idempotency. There is no notify task.
+3. **Pure domain unit tests** with Node's built-in `node:test` for `lib/domain/*` (callback parsing, search/normalization, i18n, formatting, validation, package transitions, onboarding rules). These import no SDK, so they run locally without the platform.
+4. **Concurrency checks** for invitation redemption and package pickup: run the conditional statements against a test database and assert that only one of two competing operations wins or that repeated pickup is idempotent.
 
-Rules: test external behaviour, not implementation; use only synthetic data; never place real tokens, neighbour data or plan references in fixtures, logs or the repository. `tgcloud run` does not verify platform auth, so authorization tests must also assert the code's own checks, not rely on the harness.
+Rules: test external behaviour, not implementation; use only synthetic data; never place real tokens, neighbour data, or plan references in fixtures, logs, or the repository. `tgcloud run` does not verify platform auth, so authorization tests must also assert the code's own checks, not rely on the harness. Notification tests must assert direct-send failure handling and that the package survives.
 
 ## 9. Deployment and rollback
 
@@ -237,6 +242,7 @@ Rules: test external behaviour, not implementation; use only synthetic data; nev
 - Deploy: `npx tgcloud push` (atomic code + schedules), then `npx tgcloud migrate` for reviewed schema changes. `push` never changes data.
 - Rollback: redeploy the previous revision with `push`; if a migration shipped, apply a forward-fix migration. There are no down migrations.
 - Keep `tgcloud.jsonc` schedules under version control; removing a schedule requires `"schedules": {}` or the block, not deleting the key.
+- The current schema predates ADR-0024. Align it through a reviewed migration: drop `parcel_reports`, `report_messages`, and `notification_jobs`; remove `delivery_aliases.visibility`; replace pickup `availability_text` with `times_text` and `note_text`; add `consent_records` and `packages` plus member pause and alias ownership fields. Review destructive changes with `migrate --dry-run`; no foreign keys.
 - Pilot first with synthetic households on a test bot, then a small voluntary real-building cohort. Never distribute invitations or upload real neighbour data as part of coding or automated testing.
 
 ## 10. Open spikes and decisions still owed
@@ -244,6 +250,6 @@ Rules: test external behaviour, not implementation; use only synthetic data; nev
 - Verify CSPRNG availability in the isolate and pick the token generation call.
 - Verify the per-run task-enqueue cap and database conditional-write semantics under concurrency.
 - Confirm Telegram's current photo-size set for plan storage and pick the stored size.
-- Operator/legal: GDPR basis, privacy-notice wording, deletion requests, hosting-region assessment.
-- Product polish: exact notification copy, rate-limit numbers, mailbox count.
-- Then: break the work into tracer-bullet tickets and implement.
+- Operator/legal: GDPR basis, consent policy versions, privacy-notice and terms wording, imprint/contact, deletion requests, hosting-region assessment.
+- Product polish/open questions in `UI_SPEC.md`: unpicked package reminders/expiry, holder feedback on pickup, notification send-failure copy, translations of new strings into all six languages, legacy command retirement, rate-limit numbers, mailbox count.
+- Engineering: write and execute the UI-alignment schema migration and screen tickets from `UI_SPEC.md`.

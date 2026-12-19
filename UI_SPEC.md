@@ -1,0 +1,501 @@
+# Neighbour Package Bot: UI specification
+
+Status: draft v0.2 (pilot, Berlin). Aligned with the existing domain model and hybrid decisions in `docs/adr/0024-ui-spec-alignment.md`.
+
+This file is the source of truth for the bot's UI. Code must match it. When you change the UI, update this file in the same change.
+
+## 1. Overview
+
+A Telegram bot for neighbours in one building. When a neighbour receives a package for someone else, they find that person in the bot, and the bot notifies them. The recipient then picks the package up and marks it as picked up.
+
+- One Telegram account equals one member. A household may have several Telegram members, and has no owner role; each account holds at most one active household per building.
+- Non-Telegram occupants (spouse, children, parents) and organizations are represented as delivery aliases under the household. Each Telegram member's own name is also a delivery alias that can be renamed but not removed while the member is active.
+- All active household aliases are searchable automatically. Every active household member receives notifications in their own chat.
+- Neighbours find each other by typing a name. There is no list of all residents.
+- The UI is plain Telegram: messages, inline keyboards, and typed replies. No Mini Apps, no web views, no HTML widgets.
+
+## 2. Conventions
+
+**Language:** Six interface languages: German (default and fallback), English, Russian, Ukrainian, Turkish, and Arabic. All user-facing strings live in one strings file, keyed by screen id, so every screen is translated consistently. The English copy below is the source copy; preserve meaning, placeholders, emoji, and callback_data in translations. Detect language from Telegram and let the member change it with `/language`.
+
+**Parse mode:** none (plain text). Names and notes come from users, so they must never be interpreted as HTML or Markdown.
+
+**Messages:**
+- A tap on an inline button edits the existing message (text and keyboard) instead of sending a new one.
+- A typed reply cannot be edited, so the bot sends the next screen as a new message. Remove the keyboard from the previous prompt message when the reply is accepted, so no stale buttons remain.
+- Always call `answerCallbackQuery` immediately for every callback, even when nothing changes.
+
+**callback_data:** `area:action` or `area:action:id`, at most 64 bytes. IDs are internal numeric IDs of aliases, members, or packages, never names, flats, or list positions. Reference in section 8.
+
+**Authorization:** check on the server that the user may act on the item in every callback (for example, only an active member of the recipient household may use `pkg:picked:<id>`). Never trust callback_data alone.
+
+**Emoji:** buttons use the labels below, including emoji. Do not paraphrase labels or texts; translate them faithfully in other languages.
+
+**Telegram limits:** message text up to 4096 characters, callback_data up to 64 bytes, search results capped at 5.
+
+**Placeholders** are written `{like_this}`. Optional parts are marked "if set".
+
+## 3. Commands
+
+| Command | Description | Behaviour |
+|---|---|---|
+| `/start` | Entry point | Existing member: show `main_menu`. New user with a valid invitation deep link (`/start <token>`): validate the token without storing anything, then show `consent`. A missing, invalid, expired, revoked, or used token shows the same neutral message, "This invitation link is invalid or no longer available.", and never reveals household data. |
+| `/menu` | Show the main menu | Show `main_menu` as a new message. Also clears any pending text input. |
+| `/cancel` | Cancel text input | Clears any pending text input and shows `main_menu`. |
+| `/language` | Change language | `/language` or `/language <code>` shows the language options; a valid supported code changes the member's language. |
+
+Before the UI screens exist, `/aliases` and `/pickup` are pre-existing text commands; they are superseded by the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
+
+## 4. Text input states
+
+Some screens wait for a typed reply. The bot keeps one `awaiting` state per user.
+
+| State | Set by screen | Accepts | Next |
+|---|---|---|---|
+| `name` | `name` | name | `flat_confirm` |
+| `search` | `received` | search text | `results` |
+| `hh_add` | `household_add` | name | `household` |
+| `hh_edit:<alias_id>` | `household_edit` | name | `household` |
+| `times_edit` | `pickup_times_edit` | times text | `pickup` |
+| `note_edit` | `pickup_note_edit` | note text | `pickup` |
+
+- Any button tap, `/menu`, or `/cancel` clears the state.
+- Text that arrives with no pending state gets this reply: "I didn't get that. Use the menu." with one button, `🏠 Menu` (`menu:main`).
+- Invalid input keeps the state and sends the error message from section 9.
+
+## 5. Screens
+
+### consent
+
+**Trigger:** `/start <token>` from a user with no account, after the invitation token has been validated.
+
+**Text:**
+> Welcome! This bot tells your neighbours when a package for them has arrived.
+>
+> It stores your name, your flat, and your Telegram ID. Neighbours can find you by name. Read the privacy policy before you continue.
+
+**Keyboard:**
+
+| Row | Label | Action | Leads to |
+|---|---|---|---|
+| 1 | 🔒 Privacy policy | URL button (opens the hosted policy, no callback_data) | external |
+| 2 | ✅ I agree | `consent:yes` | `name` |
+
+**Behaviour:** validate the invitation without storing anything. Store nothing before the user taps "I agree". On agreement, record the consent timestamp and policy version and keep the verified invitation context pending for onboarding. Then show `name`.
+
+### name
+
+**Trigger:** `consent:yes`.
+
+**Text:**
+> What's your name?
+> Neighbours find you by it, so a first name is enough. You can change it later.
+
+**Keyboard:** none. Sets state `name`.
+
+**Behaviour:** on a valid name, atomically consume the pending invitation, create the active Telegram member, and create that member's own delivery alias with the given name. The member's alias is auto-published and non-deletable while the member is active. Then show `flat_confirm` as a new message.
+
+### flat_confirm
+
+**Trigger:** valid name in `name`.
+
+**Text:**
+> Is this your flat?
+> {flat}
+>
+> If this is wrong, contact the organizer.
+
+`{flat}` is the apartment's `address_label` carried by the invitation. No separate flat field is stored.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | ✅ Yes, that's my flat | `onboarding:flat:confirm` | `main_menu` |
+
+**Behaviour:** confirming finishes onboarding without changing the apartment record and shows `main_menu` as a new message.
+
+### main_menu
+
+**Trigger:** `/start` or `/menu` for existing members, `onboarding:flat:confirm`, or `menu:main`.
+
+**Text:**
+> Hi {name}! What would you like to do?
+
+**Keyboard** (two columns, three rows):
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | 📦 I received a package | `pkg:new` | `received` |
+| 1 | 📬 Packages for me | `pkg:mine` | `mine` |
+| 2 | 🏠 My household | `hh:open` | `household` |
+| 2 | 🕒 Pickup times | `times:open` | `pickup` |
+| 3 | ⚙️ Account | `acct:open` | `account` |
+| 3 | 🔒 Privacy and legal | `legal:open` | `legal` |
+
+### received
+
+**Trigger:** `pkg:new`.
+
+**Text:**
+> Who is the package for?
+> Type the first letters of their name.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | ⬅️ Back | `menu:main` | `main_menu` |
+
+Sets state `search`.
+
+### results
+
+**Trigger:** valid text while in state `search`.
+
+**Text (matches found):**
+> Pick the person:
+
+**Text (no matches):**
+> No match for "{query}". Check the spelling and try again.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| one row per match, up to 5 | `{name}` or `{name} · flat {flat}` | `pkg:for:<alias_id>` | `sent` |
+| next | 🔍 Search again | `pkg:new` | `received` |
+| last | ⬅️ Back | `menu:main` | `main_menu` |
+
+**Search rules:**
+- Search all active delivery aliases of active households in the caller's building. Aliases are published automatically; there is no publish opt-in. Matches include Telegram members' own aliases and non-Telegram occupant or organization aliases.
+- Case-insensitive prefix match on the alias label. Also ignore diacritics, so "Muller" finds "Müller".
+- Never list the searcher's own household.
+- Show at most 5 results, and require at least 2 typed characters, so the whole building cannot be listed.
+- Show `· flat {flat}` only when two or more results have the same displayed name. Otherwise show the name alone. `{flat}` is the apartment's `address_label`.
+
+### sent
+
+**Trigger:** `pkg:for:<alias_id>`.
+
+**Text:**
+> {name} was notified that a package is waiting.
+>
+> Best pickup times:
+> {times}
+>
+> Note from {name}:
+> {note}
+
+Use `{name} (flat {flat})` in the first line when the name was a duplicate in the results. Leave out the "Best pickup times" block if no times are set, and the "Note" block if no note is set. Times and note come from the recipient household's pickup info.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | ⬅️ Back to menu | `menu:main` | `main_menu` |
+
+**Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6 to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household.
+
+### mine
+
+**Trigger:** `pkg:mine`.
+
+**Text (packages waiting):**
+> Packages waiting for you:
+>
+> {for each package: "Held by {holder_name} (flat {holder_flat}) · received {weekday} {HH:MM}"}
+
+**Text (none):**
+> No packages are waiting for you.
+
+`{holder_name}` is the holding household's primary alias (the earliest-created active alias; never the reporting member's identity). `{holder_flat}` is the holding household's apartment `address_label`. Time is shown in Europe/Berlin.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| one row per package | ✅ Picked up from {holder_name} | `pkg:picked:<package_id>` | `mine` (refreshed) |
+| last | ⬅️ Back | `menu:main` | `main_menu` |
+
+**Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. A package's notification message is edited to "✅ Marked as picked up." with its keyboard removed (section 6).
+
+### household
+
+**Trigger:** `hh:open`, or after any household change.
+
+**Text:**
+> Your household:
+>
+> {aliases, one per line; the caller's own alias as "{name} (you)"}
+>
+> Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | ➕ Add person | `hh:add` | `household_add` |
+| 1 | ✏️ Edit name | `hh:edit` | `household_rename` |
+| 2 | ➖ Remove person | `hh:remove` | `household_remove` |
+| 3 | ⬅️ Back | `menu:main` | `main_menu` |
+
+Alias changes notify the other active household members. All aliases are searchable immediately.
+
+### household_add
+
+**Trigger:** `hh:add`.
+
+**Text:**
+> Who lives with you?
+> Enter their name.
+
+**Keyboard:** ⬅️ Cancel (`hh:open`) on its own row. Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram occupant or organization (not a Telegram member), auto-published, and show `household` as a new message.
+
+### household_rename
+
+**Trigger:** `hh:edit`.
+
+**Text:**
+> Whose name do you want to change?
+
+**Keyboard:** one row per household alias, label `{name}` (the caller's own alias as `{name} (you)`), callback `hh:edit:<alias_id>`, leads to `household_edit`. Last row: ⬅️ Back (`hh:open`).
+
+### household_edit
+
+**Trigger:** `hh:edit:<alias_id>`.
+
+**Text:**
+> Enter the new name for {current_name}.
+
+**Keyboard:** ⬅️ Cancel (`hh:open`). Sets state `hh_edit:<alias_id>`. On a valid name, update it and show `household` as a new message. If the alias belongs to the calling member, also update the name shown in `main_menu` and in search. Any household alias can be renamed but never emptied (see validation).
+
+### household_remove
+
+**Trigger:** `hh:remove`.
+
+**Text (removable aliases exist):**
+> Who should be removed?
+> Telegram members' own names can't be removed; those members leave from Account.
+
+**Text (no removable aliases):**
+> No other names can be removed. Telegram members' names are removed by leaving from Account.
+
+**Keyboard:** one row per removable alias (non-Telegram occupant or organization; never an alias backed by a Telegram member), label `{name}`, callback `hh:rm:<alias_id>`. Removal is immediate, with no confirmation, and then shows `household`. Last row: ⬅️ Back (`hh:open`).
+
+**Rule:** aliases belonging to Telegram members are never listed here, and the server rejects `hh:rm` for them.
+
+### pickup
+
+**Trigger:** `times:open`, or after any change on this screen.
+
+**Text:**
+> Your pickup info:
+>
+> Best times:
+> {times, or "Not set yet." if empty}
+>
+> Note:
+> {note, or "No note yet." if empty}
+>
+> Neighbours holding a package for you see this.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | 🕒 Edit times | `times:edit` | `pickup_times_edit` |
+| 1 | 💬 Edit note | `times:note` | `pickup_note_edit` |
+| 2 | 🗑 Remove note (only if a note is set) | `times:note:rm` | `pickup` (refreshed) |
+| 3 | ⬅️ Back | `menu:main` | `main_menu` |
+
+Times and note are free text for the pilot. Changes apply to the household's pickup info.
+
+### pickup_times_edit
+
+**Trigger:** `times:edit`.
+
+**Text:**
+> When can you pick up packages?
+> Current: {times}
+
+Leave out the "Current" line if no times are set.
+
+**Keyboard:** ⬅️ Cancel (`times:open`). Sets state `times_edit`. On valid text, save and show `pickup` as a new message.
+
+### pickup_note_edit
+
+**Trigger:** `times:note`.
+
+**Text:**
+> Write a note for whoever holds your package.
+> Current: {note}
+>
+> Neighbours holding your package can see it. Don't include anything sensitive, like when you're away.
+
+Use "Example: Please ring twice." in place of the "Current" line if no note is set.
+
+**Keyboard:** ⬅️ Cancel (`times:open`). Sets state `note_edit`. On valid text, save and show `pickup` as a new message.
+
+### account
+
+**Trigger:** `acct:open`.
+
+**Text:**
+> Account
+
+If notifications are paused, append:
+> Notifications are paused.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | ⏸ Pause notifications (or `▶️ Resume notifications` when paused) | `acct:pause` / `acct:resume` | `account` (refreshed) |
+| 1 | 🗑 Delete my data | `acct:delete` | `account_delete_confirm` |
+| 2 | ⬅️ Back | `menu:main` | `main_menu` |
+
+**Behaviour:** pause and delete are member-level; other household members are unaffected. Pausing stops notifications to this member and hides this member's own alias from search; resuming restores both. Nothing is deleted. Delete leads to `account_delete_confirm`.
+
+### account_delete_confirm
+
+**Text:**
+> Delete your account and leave your household?
+> This removes your name alias and your access, and unlinks your Telegram ID from your consent record. If you are the last member, your household is deactivated, its aliases are removed, and waiting packages are cancelled. It can't be undone.
+
+**Keyboard:** `🗑 Yes, delete everything` (`acct:delete:confirm`), then `⬅️ Cancel` (`acct:open`).
+
+**Behaviour:** on confirm, leave the household per ADR 0009: remove the member and their alias, and notify remaining active household members. If this was the last member, deactivate the household, remove all household aliases, revoke unused delegated invitations, and cancel waiting packages with holders notified. Remove the link between the consent record and the Telegram ID. Packages already picked up stay under retention. Then show: "Your data was deleted. Send /start to join again." with no keyboard.
+
+### legal
+
+**Trigger:** `legal:open`.
+
+**Text:**
+> Privacy and legal
+
+**Keyboard:**
+
+| Row | Label | Action | Leads to |
+|---|---|---|---|
+| 1 | 🔒 Privacy policy | URL button | external |
+| 1 | 📄 Terms of use | URL button | external |
+| 2 | ⬅️ Back | `menu:main` | `main_menu` |
+
+The policy and terms are hosted pages, so these are URL buttons, not callbacks.
+
+## 6. Messages sent to other users
+
+### Package notification
+
+Sent to every active member of the recipient household when a neighbour selects an alias in `results`.
+
+**Text:**
+> 📦 A package for {person_name} is waiting at {holder_name} (flat {holder_flat}).
+
+`{person_name}` is the selected recipient alias. `{holder_name}` is the holding household's primary alias and `{holder_flat}` is the holding household's apartment `address_label`.
+
+**Keyboard:**
+
+| Row | Label | callback_data |
+|---|---|---|
+| 1 | ✅ Picked up | `pkg:picked:<package_id>` |
+| 1 | 📬 Packages for me | `pkg:mine` |
+
+After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard. Any active member of the recipient household may do this; stale copies in other members' chats stay harmless and revalidate authorization server-side.
+
+Never include the sender, the carrier, tracking numbers, or the contents of a package in any message.
+
+## 7. Navigation
+
+Every sub-screen has a way back to `main_menu` (`menu:main`, or a Cancel button to its parent screen).
+
+```mermaid
+flowchart TD
+  start(["/start <token>"]) -->|new user, valid token| consent
+  start -->|existing user| main_menu
+  consent -->|consent:yes| name
+  name -->|text| flat_confirm
+  flat_confirm -->|onboarding:flat:confirm| main_menu
+
+  main_menu -->|pkg:new| received
+  received -->|text| results
+  results -->|pkg:for:alias_id| sent
+  results -->|pkg:new| received
+
+  main_menu -->|pkg:mine| mine
+  mine -->|pkg:picked:package_id| mine
+
+  main_menu -->|hh:open| household
+  household -->|hh:add| household_add
+  household -->|hh:edit| household_rename
+  household_rename -->|hh:edit:alias_id| household_edit
+  household -->|hh:remove| household_remove
+
+  main_menu -->|times:open| pickup
+  pickup -->|times:edit| pickup_times_edit
+  pickup -->|times:note| pickup_note_edit
+
+  main_menu -->|acct:open| account
+  account -->|acct:delete| account_delete_confirm
+  main_menu -->|legal:open| legal
+```
+
+## 8. callback_data reference
+
+| callback_data | Meaning |
+|---|---|
+| `consent:yes` | User agrees to the privacy policy |
+| `onboarding:flat:confirm` | User confirms the invitation's apartment flat |
+| `menu:main` | Show the main menu |
+| `pkg:new` | Start a new "I received a package" search |
+| `pkg:for:<alias_id>` | Notify the household owning this alias |
+| `pkg:mine` | Show packages waiting for my household |
+| `pkg:picked:<package_id>` | Mark a package as picked up |
+| `hh:open` | Show the household |
+| `hh:add` | Add a non-Telegram delivery alias |
+| `hh:edit` | Choose an alias to rename |
+| `hh:edit:<alias_id>` | Rename this alias |
+| `hh:remove` | Choose a removable alias to remove |
+| `hh:rm:<alias_id>` | Remove this non-Telegram alias (never a member alias) |
+| `times:open` | Show pickup times and note |
+| `times:edit` | Edit pickup times |
+| `times:note` | Edit the note |
+| `times:note:rm` | Remove the note |
+| `acct:open` | Show the account screen |
+| `acct:pause` / `acct:resume` | Pause or resume notifications for this member |
+| `acct:delete` | Ask to delete the account |
+| `acct:delete:confirm` | Confirm deleting the account and leaving the household |
+| `legal:open` | Show privacy and legal |
+
+## 9. Validation and error messages
+
+| Input | Rule | Error message |
+|---|---|---|
+| Name (own, household alias) | Trim whitespace. 1 to 50 characters. Cannot be empty. | Empty: "Enter a name". Too long: "Name must be 1 to 50 characters" |
+| Search text | Trim whitespace. 2 to 50 characters. | Too short: "Type at least 2 letters". Too long: "Type at most 50 letters" |
+| Pickup times | Trim whitespace. 1 to 200 characters. | Empty: "Enter your pickup times". Too long: "Keep it under 200 characters" |
+| Note | Trim whitespace. 1 to 200 characters. Remove it with the "Remove note" button, not by sending empty text. | Empty: "Enter a note". Too long: "Keep it under 200 characters" |
+
+Errors are sent as a new message. The input state stays active so the user can retype.
+
+## 10. Not yet designed, and open questions
+
+1. **Unpicked packages.** No reminders or expiry are defined; waiting packages stay open (ADR 0012 amended).
+2. **Holder feedback.** The holder is not told when the package is picked up.
+3. **Notification send failures.** Notifications are sent directly with no durable outbox; the sender screen still shows the standard "was notified" message. Failure copy/logging rules beyond redacted server logs are not designed.
+4. **Imprint and contact.** The `legal` screen may need an imprint or contact link, depending on the legal check for the pilot.
+5. **Translation.** All new screens, labels, texts, and errors need German, Russian, Ukrainian, Turkish, and Arabic translations; English copy above is the source copy.
+6. **Legacy commands.** `/aliases` and `/pickup` remain temporarily until the new screens replace them; their retirement plan is not yet set.
+
+Resolved during alignment: flat is confirmed from the invitation's apartment `address_label` (no building invite links); pause/delete are member-level; deleting the last member cancels waiting packages; all household aliases are auto-published.
+
+## 11. Notes for the coding AI
+
+- Implement each screen as one handler, and keep all texts and button labels in the strings file. Do not hard-code texts in handlers.
+- Do not change texts, labels, or callback_data without changing this file first.
+- Keep the callback_data scheme in section 8, and parse it in one place.
+- Multiple Telegram members may share a household; there is no owner role. Each member's own alias can be renamed but never removed; other members are removed only by leaving/deleting their own account.
+- All household aliases are searchable; do not add publish/unpublish or visibility opt-in.
+- Package statuses are `waiting` and `picked_up`; `cancelled` is internal only for household deactivation/last-member deletion. There is no parcel count, reject/cancel user action, report message thread, or notification-job outbox.
+- Do not add Mini Apps, web views, or HTML widgets.

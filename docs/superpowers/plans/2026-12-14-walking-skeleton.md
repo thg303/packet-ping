@@ -1,5 +1,7 @@
 # PaketPing Walking Skeleton Implementation Plan
 
+> **Historical note (2026-12-19):** This plan records the completed walking skeleton. Later UI and hybrid product decisions are governed by `UI_SPEC.md` and `docs/adr/0024-ui-spec-alignment.md`. In particular, token-bearing `/start` redemption with consent/name/flat onboarding supersedes the early constraint that token-bearing starts are ignored; six-language support remains in force.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Build a deployable Telegram Serverless skeleton that replies once to private, token-free `/start` messages in one of six languages, with safe logs and the complete baseline schema.

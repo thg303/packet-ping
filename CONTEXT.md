@@ -1,6 +1,6 @@
 # PaketPing
 
-A private Telegram bot for residents of one apartment building to notify each other about parcels without exchanging contact details.
+A private Telegram bot for residents of one apartment building to notify each other about parcels without exchanging contact details. `UI_SPEC.md` is the source of truth for the bot's UI; `docs/adr/0024-ui-spec-alignment.md` records how it combines with this domain model.
 
 ## Language
 
@@ -11,16 +11,20 @@ The authorization boundary for the pilot; a building contains apartments.
 _Avoid_: complex, property, site
 
 **Apartment**:
-A physical dwelling and address within a building, shared by the households that use its mailboxes.
-_Avoid_: flat, unit, household
+A physical dwelling and address within a building, shared by the households that use its mailboxes; stores the floor, address label, and floor plan.
+_Avoid_: unit, household
+
+**Flat**:
+The user-facing flat label shown in the UI; it is the apartment's `address_label`, not a separate entity or a field on the household.
+_Avoid_: duplicate flat record
 
 **Mailbox**:
 The physical delivery point for exactly one household; an apartment may have several mailboxes.
 _Avoid_: address, letterbox
 
 **Household**:
-The delivery and authorization unit, associated with exactly one mailbox in one apartment; may contain multiple people or surnames.
-_Avoid_: family, flat, apartment
+The delivery and authorization unit, associated with exactly one mailbox in one apartment; may contain several Telegram members, surnames, and delivery aliases.
+_Avoid_: family, apartment
 
 **Floor plan**:
 A photo of an apartment's layout, used by visitors to locate the unit.
@@ -33,43 +37,47 @@ The trusted person who provisions apartments and households, prints invitations 
 _Avoid_: admin, operator, owner
 
 **Delivery alias**:
-A consented label — a person, surname or organization name — shown to other active members for routing parcels; not a legal identity claim.
-_Avoid_: real name, username, display name, account name
+A searchable label — a Telegram member's own name, a non-Telegram occupant, surname, or organization name — shown to active members of the same building for routing parcels; not a legal identity claim. Every active household alias is searchable; each Telegram member's own alias can be renamed but not removed while the member is active.
+_Avoid_: real name, username, display name, account name, person record
 
 **Member**:
-A Telegram user with active authorization for exactly one household within a building; a household may have several members.
+A Telegram user with active authorization for exactly one household within a building; a household may have several Telegram members and has no owner role.
 _Avoid_: user, resident, account
+
+**Consent record**:
+The timestamp and policy version recorded when a resident accepts the privacy policy; its link to a Telegram ID is removed when the account is deleted.
+_Avoid_: shadow directory
 
 **Invitation**:
 A short-lived, single-use bearer credential delivered physically to a mailbox.
 _Avoid_: code, link, token
 
 **Delegated invitation**:
-A short-lived, single-use invitation created by an active household member for another occupant of the same household; delegated authorization, not independent mailbox verification.
+A short-lived, single-use invitation created by an active household member for another Telegram occupant of the same household; delegated authorization, not independent mailbox verification.
 _Avoid_: member invite, referral
 
-### Parcels
+### Packages and pickup
 
-**Parcel report**:
-A claim that one household is holding a parcel for another household.
-_Avoid_: delivery, package, order
+**Package**:
+A record that one household is holding a package for another household, with a holding household, recipient household, selected recipient alias, status `waiting` or `picked_up` (or internal `cancelled` on household deactivation), and created time.
+_Avoid_: parcel report, delivery, order
 
 **Holding household**:
-The household whose member reports holding a parcel for another household.
+The household whose active member creates a package record for another household; shown to the recipient by a household-level label, not the reporting member.
 _Avoid_: sender, holder
 
 **Recipient household**:
-The household a parcel is reported for, which can acknowledge its collection.
+The household a package is reported for, whose active members receive the notification and can mark it picked up.
 _Avoid_: receiver, target household
 
 **Collection**:
-The recipient household's acknowledgement that a parcel was picked up.
+The recipient household's acknowledgement that a package was picked up; stored as status `picked_up`.
 _Avoid_: pickup, handover, receipt
 
-**Pickup availability**:
-A recipient household's free-text declaration of preferred days and times for handing over parcels.
+**Pickup times**:
+A recipient household's free-text preferred days and times for handing over packages.
 _Avoid_: schedule, hours
 
-**Report message**:
-A free-text message from either household in the thread attached to a parcel report, relayed by the bot without exposing member identity.
-_Avoid_: chat, DM, comment
+**Pickup note**:
+An optional free-text note from a recipient household for whoever is holding its package; removed with the dedicated remove action, not empty text.
+_Avoid_: instructions, schedule

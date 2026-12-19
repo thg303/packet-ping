@@ -1,3 +1,5 @@
 # Parcel reports carry a relayed message thread
 
+Status: superseded by ADR-0024 (simple package model has no message thread).
+
 A parcel report carries a free-text message thread between the holding and recipient households. Any active member of either household can send any number of messages while the report is open; the bot relays each message to the other household's active members without exposing Telegram identifiers, usernames or member-level identity, and attributes messages to the household rather than to a person. Messages inherit the report's authorization and are delivered through the same notification job path with bounded retries. When the report reaches a terminal state the thread becomes read-only and is deleted with the report under the 30-day resolved-data retention. We rejected canned-only messages because they cannot cover real handover coordination, a message cap because it arbitrarily interrupts a conversation, direct username or group contact because it breaks the no-contact-details promise, and a separate chat channel because it detaches messaging from the report's authorization and lifecycle.

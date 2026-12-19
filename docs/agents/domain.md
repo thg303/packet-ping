@@ -5,7 +5,8 @@ How the engineering skills should consume this repo's domain documentation when 
 ## Before exploring, read these
 
 - **`CONTEXT.md`** at the repo root: the domain glossary (legacy filename; if it is later renamed, read `GLOSSARY.md` instead).
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. This is a single-context repo, so there are no per-context ADR folders.
+- **`docs/adr/`**: read ADRs that touch the area you're about to work in. This is a single-context repo, so there are no per-context ADR folders. ADR-0024 records the hybrid alignment with `UI_SPEC.md`.
+- **`UI_SPEC.md`**: source of truth for resident UI screens, strings, callback data, validation, and navigation when working on bot UI.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill creates them lazily when terms or decisions actually get resolved.
 

@@ -1,5 +1,7 @@
 # Operator Provisioning and Invitations Implementation Plan
 
+> **Historical note (2026-12-19):** Operator provisioning and invitation issuance contracts remain valid, but resident onboarding now follows `UI_SPEC.md` and `docs/adr/0024-ui-spec-alignment.md` (token validation, consent, name, flat confirmation; auto-published household aliases; simple packages; six languages). This plan remains a record of the completed operator implementation.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build idempotent organizer tasks for building, apartment, and household provisioning, plus digest-only bootstrap invitation issuance and explicit replacement for pending households.

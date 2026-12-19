@@ -1,6 +1,6 @@
 # PaketPing — Agent Notes
 
-A private Telegram bot for one apartment building, built on Telegram Serverless. Product and engineering context lives in `paketping-spec.md`; architecture and threat model in `docs/architecture.md`; domain terms in `CONTEXT.md`; decisions in `docs/adr/`.
+A private Telegram bot for one apartment building, built on Telegram Serverless. Product and engineering context lives in `paketping-spec.md`; UI source of truth is `UI_SPEC.md`; architecture and threat model in `docs/architecture.md`; domain terms in `CONTEXT.md`; decisions in `docs/adr/` (hybrid UI alignment is ADR-0024).
 
 ## Agent skills
 
@@ -32,4 +32,4 @@ Single-context: glossary in `CONTEXT.md`, decisions in `docs/adr/`. See `docs/ag
 - Runtime modules live under `tgcloud/`; pure tests live under `test/` and run with `npm test`.
 - `handlers/message.js` handles private `/start`, token-bearing `/start <token>` invitation redemption, `/language`, `/aliases`, `/alias add|edit|remove|publish|unpublish`, and `/pickup` commands. Alias changes notify other active household members. Groups are ignored. Synthetic `tgcloud run` calls without `ctx.update` return the reply without sending outbound Bot API messages.
 - `tasks/operatorProvision.js` and `tasks/operatorInvite.js` are idempotent organizer tasks.
-- The complete pilot tables are declared in `tgcloud/schema.js`; no foreign keys are allowed.
+- `tgcloud/schema.js` declares the pre-UI-alignment pilot tables; no foreign keys are allowed. ADR-0024 UI alignment (consent/name/flat onboarding, auto-published aliases, simple packages, member pause/delete, six-language UI strings) is not yet implemented; follow `UI_SPEC.md` and the migration notes in `docs/architecture.md` for new work.
