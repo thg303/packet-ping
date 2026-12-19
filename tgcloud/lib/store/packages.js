@@ -1,6 +1,13 @@
 import db, { and, asc, eq } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, members, packages } from '../../schema.js';
+import { requireMember, requirePackageAccess } from '../auth.js';
+import { canSelectRecipientAlias, isAliasVisible } from '../domain/auth.js';
+import { pickUpPackageStatement } from '../domain/concurrency.js';
+import {
+  authorizePackageCreation,
+  classifyPackagePickup,
+} from '../domain/packages.js';
 
 export async function resolveRecipientAlias({ buildingId, aliasId }) {
   const alias = await db.select().from(deliveryAliases)
@@ -9,19 +16,20 @@ export async function resolveRecipientAlias({ buildingId, aliasId }) {
 
   const household = await db.select().from(households)
     .where(eq(households.id, alias.householdId)).get();
-  if (!household || household.buildingId !== buildingId || household.status !== 'active') {
-    return null;
-  }
 
+  let member = null;
   if (alias.memberId !== null) {
-    const member = await db.select().from(members)
-      .where(eq(members.id, alias.memberId)).get();
-    if (!member || member.status !== 'active' || member.notificationsPausedAt !== null) {
-      return null;
-    }
+    member = await db.select().from(members).where(and(
+      eq(members.id, alias.memberId),
+      eq(members.householdId, alias.householdId),
+    )).get();
   }
+  if (!canSelectRecipientAlias({ buildingId, alias, household, member })) return null;
 
-  const apartment = await db.select().from(apartments)
+  const apartment = await db.select({
+    id: apartments.id,
+    addressLabel: apartments.addressLabel,
+  }).from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
   if (!apartment) return null;
 
@@ -35,7 +43,10 @@ export async function getHoldingContext({ buildingId, householdId }) {
     return null;
   }
 
-  const apartment = await db.select().from(apartments)
+  const apartment = await db.select({
+    id: apartments.id,
+    addressLabel: apartments.addressLabel,
+  }).from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
   if (!apartment) return null;
 
@@ -52,9 +63,7 @@ export async function getHoldingContext({ buildingId, householdId }) {
       .filter((member) => member.notificationsPausedAt === null)
       .map((member) => member.id),
   );
-  const primaryAlias = aliases.find(
-    (alias) => alias.memberId === null || unpausedMemberIds.has(alias.memberId),
-  );
+  const primaryAlias = aliases.find((alias) => isAliasVisible(alias, unpausedMemberIds));
   return {
     household,
     holderName: primaryAlias?.displayLabel ?? apartment.addressLabel,
@@ -82,47 +91,59 @@ export async function listWaitingPackagesForHousehold(householdId) {
   return result;
 }
 
-export async function markPackagePickedUp({ packageId, member, now = new Date() }) {
-  const pickedUpAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
-  const updated = await db.update(packages).set({
-    status: 'picked_up',
-    pickedUpAt,
-  }).where(and(
-    eq(packages.id, packageId),
-    eq(packages.buildingId, member.buildingId),
-    eq(packages.recipientHouseholdId, member.householdId),
-    eq(packages.status, 'waiting'),
-  )).returning().run();
-  if (updated.length > 0) return { kind: 'picked_up', package: updated[0], changed: true };
+export async function markPackagePickedUp({ packageId, telegramUserId, now = new Date() }) {
+  const access = await requirePackageAccess(telegramUserId, packageId, { as: 'recipient' });
+  if (!access.ok) return { kind: access.reason };
+
+  const statement = pickUpPackageStatement({
+    packageId,
+    buildingId: access.member.buildingId,
+    householdId: access.member.householdId,
+    now,
+  });
+  const updated = await db.run(statement.sql, statement.params);
+  if (updated.rowsAffected > 0) {
+    const packageRow = await db.select().from(packages)
+      .where(eq(packages.id, packageId)).get();
+    return { kind: 'picked_up', package: packageRow, changed: true };
+  }
 
   const existing = await db.select().from(packages)
     .where(eq(packages.id, packageId)).get();
-  if (!existing) return { kind: 'not_found' };
-  if (existing.buildingId !== member.buildingId
-    || existing.recipientHouseholdId !== member.householdId) {
-    return { kind: 'forbidden' };
-  }
-  if (existing.status === 'picked_up') {
-    return { kind: 'picked_up', package: existing, changed: false };
-  }
-  return { kind: 'forbidden' };
+  return classifyPackagePickup({ member: access.member, packageRow: existing });
 }
 
-export async function createPackage({
-  buildingId,
-  holdingHouseholdId,
-  recipientHouseholdId,
-  recipientAliasId,
-  recipientLabel,
-  now = new Date(),
-}) {
+export async function createPackage(member, recipientAliasId, { now = new Date() } = {}) {
+  const auth = await requireMember(member?.telegramUserId);
+  if (!auth.ok) return null;
+  const activeMember = auth.member;
+
+  const resolved = await resolveRecipientAlias({
+    buildingId: activeMember.buildingId,
+    aliasId: recipientAliasId,
+  });
+  if (!resolved) return null;
+
+  const decision = authorizePackageCreation({
+    member: activeMember,
+    buildingId: activeMember.buildingId,
+    holdingHouseholdId: activeMember.householdId,
+    recipientHouseholdId: resolved.household.id,
+  });
+  if (!decision.ok) return null;
+
+  const holdingHousehold = await db.select().from(households)
+    .where(eq(households.id, activeMember.householdId)).get();
+  if (!holdingHousehold || holdingHousehold.buildingId !== activeMember.buildingId
+    || holdingHousehold.status !== 'active') return null;
+
   const createdAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
   const rows = await db.insert(packages).values({
-    buildingId,
-    holdingHouseholdId,
-    recipientHouseholdId,
-    recipientAliasId,
-    recipientLabel,
+    buildingId: activeMember.buildingId,
+    holdingHouseholdId: activeMember.householdId,
+    recipientHouseholdId: resolved.household.id,
+    recipientAliasId: resolved.alias.id,
+    recipientLabel: resolved.alias.displayLabel,
     status: 'waiting',
     createdAt,
   }).returning().run();

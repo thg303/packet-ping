@@ -58,6 +58,7 @@ tgcloud/
     operatorProvision.js  # idempotent building/apartment/household creation
     operatorInvite.js     # idempotent issue/reissue physical invitations
     operatorPlan.js       # store apartment plan blob from a Telegram photo
+    operatorRevoke.js     # organizer revokes another member idempotently
     operatorRecover.js    # organizer-issued replacement invitation
     operatorWipe.js       # destructive isolated-test-bot storage reset
   lib/
@@ -71,6 +72,7 @@ tgcloud/
       search.js           # prefix search ranking, max 5, duplicate-name flat rule
       onboarding.js       # token/consent/name/flat validations
       packages.js         # package creation/pickup decisions
+      auth.js             # pure membership/package/alias predicates
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
       account.js          # member leave/deletion and last-member cleanup
@@ -97,9 +99,9 @@ tgcloud/
 
 Each module hides its queries and invariants behind a small surface. Callers pass primitives, not ORM builders.
 
-- `auth.requireMember(telegramUserId, { buildingId }) -> Member | AuthError`
+- `auth.requireMember(telegramUserId, { buildingId }) -> { ok: true, member } | { ok: false, reason }`
   Loads an active member scoped to the building; returns language, household, private chat, pause status. Rejects unknown, revoked, wrong building.
-- `auth.requirePackageAccess(telegramUserId, packageId, { as: 'holder' | 'recipient' }) -> { member, package }`
+- `auth.requirePackageAccess(telegramUserId, packageId, { as: 'holder' | 'recipient' }) -> { ok: true, member, package } | { ok: false, reason }`
   Verifies active membership, package building/scope, and the requested side in one call. Used by every callback that touches a package. Only the recipient side may mark picked up.
 - `invitations.redeem(token, telegramUserId, privateChatId, lang, displayName) -> { ok, memberId, householdId } | RedeemError`
   Validates digest, expiry, revocation, unconsumed state, household eligibility, account conflict, and recorded consent; consumes the invitation in one conditional write; creates the member and the member's own non-deletable, auto-published alias idempotently; returns no household details on failure.
@@ -130,7 +132,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `notifications_paused_at` (nullable), `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
 | `consent_records` | `id`, `telegram_user_id` (nullable, unlinked on account deletion), `policy_version`, `consented_at` | index `(telegram_user_id)` |
 | `invitations` | `id`, `household_id`, `request_id`, `token_digest`, `purpose`, `issuer_member_id`, `expires_at`, `consumed_at`, `revoked_at`, `created_at` | unique `(token_digest)`; unique `(household_id, request_id)`; unique `(household_id) WHERE purpose='bootstrap' AND consumed_at IS NULL AND revoked_at IS NULL`; index `(household_id, consumed_at)` |
-| `packages` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `recipient_alias_id`, `recipient_label`, `status`, `created_at`, `picked_up_at` (nullable) | index `(building_id, status)`, `(holding_household_id)`, `(recipient_household_id)` |
+| `packages` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `recipient_alias_id`, `recipient_label`, `status`, `created_at`, `picked_up_at` (nullable), `cancelled_at` (nullable) | index `(building_id, status)`, `(holding_household_id)`, `(recipient_household_id)` |
 | `security_log` | `id`, `event`, `subject_hash`, `created_at` | index `(created_at)`; no raw tokens, aliases or payloads |
 
 Notes:
@@ -138,7 +140,7 @@ Notes:
 - All household members are peers; there is no owner column. Pause is per member (`notifications_paused_at`) and hides only that member's own alias from search while pausing notifications to that member.
 - `members.building_id` is denormalized from the household to make the one-active-household-per-account-per-building partial unique index possible. It is written from the household at membership creation and never trusted from client input.
 - `households.disambiguator` holds the consented floor/label context shown only when needed to distinguish matches; the UI flat is always the apartment's `address_label`.
-- `packages` has no count, reject/cancel, message thread, or notification-job rows. Status is `waiting` or `picked_up`; `cancelled` is internal only for household deactivation or last-member deletion. `recipient_label` snapshots the selected alias for stable display after rename/delete.
+- `packages` has no count, reject/cancel, message thread, or notification-job rows. Status is `waiting` or `picked_up`; `cancelled` is internal only for household deactivation or last-member deletion, and `picked_up_at`/`cancelled_at` record the terminal timestamp used by retention. `recipient_label` snapshots the selected alias for stable display after rename/delete.
 - `consent_records` holds only the consent timestamp, policy version, and Telegram ID link; account deletion clears the Telegram ID (unlinks the record) while preserving the anonymous consent evidence. Nothing is stored for an onboarding user before consent.
 - `notification_jobs`, `report_messages`, and `parcel_reports` are removed. The current implemented schema predates ADR-0024; a reviewed migration must drop those tables, drop `delivery_aliases.visibility`, replace `pickup_preferences.availability_text` with `times_text`/`note_text`, add consent/pause/package fields, and create `packages`/`consent_records`.
 - Plan blobs are the source of truth; `plan_file_id` is only a cache to speed resends and may be null.
@@ -182,18 +184,19 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 - Verify active membership and recipient-household scope; reject holder-side callbacks.
 - Apply one conditional update `UPDATE packages SET status='picked_up', picked_up_at=now WHERE id=? AND status='waiting' AND recipient_household_id=?` returning the row; repeated or stale callbacks are harmless.
 - Edit the message that carried the button to "✅ Marked as picked up." and remove its keyboard. Other active members may have their own notification copy; stale buttons there revalidate server-side and stay harmless.
-- The holder is not notified (open question). There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up packages are deleted after 30 days.
+- The holder is not notified (open question). There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up packages use `picked_up_at` and cancelled packages use `cancelled_at` as their 30-day retention clock, never `created_at`.
 
 ### 5.5 Pause, departure, deletion, and recovery
 
 - Pause sets `members.notifications_paused_at`; notifications to that member stop and that member's own alias is hidden from search. Other household members, aliases, and packages are unaffected. Resume clears the value and restores both.
 - Delete/leave removes the member and their alias, notifies remaining active household members, and unlinks the consent record's Telegram ID. If it was the last member, deactivate the household, revoke unused delegated invitations, remove all household aliases, and cancel waiting packages (`status='cancelled'`) with holders notified. Picked-up packages remain under retention.
 - Conflicting claims are resolved offline by the organizer. Recovery: an existing member issues a delegated invitation; if none remain, the organizer issues a fresh physical invitation. The bot never transfers a household by name or old token.
+- Organizer revocation runs as an idempotent CLI task keyed by building, mailbox, and Telegram user: it marks the member revoked (invalidating access), removes their member-backed alias, revokes unused delegated invitations they issued, and notifies remaining active household members. When it removes the last active member, it deactivates the household consistently with account deletion.
 - Administrative changes remain idempotent CLI tasks guarded by the organizer token.
 
 ### 5.6 Retention
 
-A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and cancelled packages after 30 days, invitations after 90 days, redacted security logs after 90 days, and sweeps orphans. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
+A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and cancelled packages after 30 days based on `picked_up_at` or `cancelled_at`, invitations after 90 days, redacted security logs after 90 days, and sweeps orphans. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
 
 ## 6. Authorization model
 
@@ -202,7 +205,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and c
 - On every command and callback: load active membership server-side and verify building, household and resource scope. Callback payloads are untrusted identifiers, not permissions; parse and format `area:action:id` in one module.
 - Directory search returns active aliases of active households in the caller's building, excludes the caller's own household, requires at least 2 characters, caps at 5 results, and shows flat only for duplicate displayed names. Each Telegram member's own alias is non-deletable; non-member aliases are removable.
 - Package reads/writes are limited to active members of the holding or recipient household. Only recipient-household active members may mark a package picked up; the holder cannot do so. No package exists outside the two households.
-- Apartment address, floor and plan are readable only by active members of the building.
+- Apartment address and floor are readable only by active members of the building. A floor plan is readable only by active members of the holding household from package context (the `sent` screen and its `pkg:plan:<id>` callback, repeatable for every active holding member), never in search results, notifications, or logs.
 - Pickup times and note are readable only by a holding household after a package for that recipient exists; never in directory lookup and never by unrelated or departed members.
 - Notifications are sent directly only to active recipient-household members, excluding paused members, after the package is persisted; re-check membership before sending. There is no queued job that can leak to departed members.
 - Onboarding stores nothing before consent, validates the invitation without revealing household data, and records consent timestamp/policy version on agreement.

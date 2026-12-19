@@ -97,6 +97,13 @@ test('formats pickup info with UI_SPEC copy and fallbacks', () => {
   );
 });
 
+test('isolates mixed-direction pickup values in Arabic', () => {
+  assert.equal(
+    formatPickupInfo('ar', { times: 'Mo-Fr 18:00', note: 'Ring twice' }),
+    'معلومات الاستلام الخاصة بك:\n\nأفضل الأوقات:\n\u2068Mo-Fr 18:00\u2069\n\nملاحظة:\n\u2068Ring twice\u2069\n\nالجيران الذين يحتفظون بطرودك يرون هذا.',
+  );
+});
+
 test('validates pickup times and notes with UI_SPEC bounds and error keys', () => {
   assert.deepEqual(validatePickupTimes('  Mon-Fri 18:00  '), { ok: true, value: 'Mon-Fri 18:00' });
   assert.deepEqual(validatePickupTimes('x'.repeat(200)), { ok: true, value: 'x'.repeat(200) });

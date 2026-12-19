@@ -1,5 +1,5 @@
 import { formatCallbackData } from './callbacks.js';
-import { translate, translations } from './i18n.js';
+import { isolateMixedDirection, translate, translations } from './i18n.js';
 import { formatPickupInfo } from './pickup.js';
 
 function button(language, key, callbackData) {
@@ -10,7 +10,7 @@ function householdAliasLabel(language, alias, currentMemberId) {
   if (alias.memberId === currentMemberId) {
     return translate(language, 'household_alias_you', translations, { name: alias.displayLabel });
   }
-  return alias.displayLabel;
+  return isolateMixedDirection(language, alias.displayLabel);
 }
 
 function keyboard(rows) {
@@ -59,6 +59,15 @@ export function mainMenuScreen(language, name) {
         button(language, 'menu_account_button', 'acct:open'),
         button(language, 'menu_legal_button', 'legal:open'),
       ],
+    ]),
+  };
+}
+
+export function inviteScreen(language, link) {
+  return {
+    text: translate(language, 'invite_text', translations, { link }),
+    reply_markup: keyboard([
+      [button(language, 'sent_back_button', 'menu:main')],
     ]),
   };
 }
@@ -190,7 +199,7 @@ export function searchResultsScreen(language, query, matches) {
         name: match.displayLabel,
         flat: match.flat,
       })
-      : match.displayLabel,
+      : isolateMixedDirection(language, match.displayLabel),
     callback_data: formatCallbackData('pkg:for', match.id),
   }]);
   rows.push([button(language, 'results_search_again_button', 'pkg:new')]);
@@ -198,22 +207,39 @@ export function searchResultsScreen(language, query, matches) {
   return { text, reply_markup: keyboard(rows) };
 }
 
-export function sentScreen(language, { name, flat = null, times = null, note = null }) {
+export function sentScreen(language, {
+  name,
+  flat = null,
+  times = null,
+  note = null,
+  planPackageId = null,
+}) {
   const nameWithFlat = flat
     ? translate(language, 'sent_name_with_flat', translations, { name, flat })
     : name;
   const paragraphs = [translate(language, 'sent_notified_text', translations, { name: nameWithFlat })];
   if (times) {
-    paragraphs.push(`${translate(language, 'sent_times_heading', translations)}\n${times}`);
+    paragraphs.push(
+      `${translate(language, 'sent_times_heading', translations)}\n${isolateMixedDirection(language, times)}`,
+    );
   }
   if (note) {
-    paragraphs.push(`${translate(language, 'sent_note_heading', translations, { name })}\n${note}`);
+    paragraphs.push(
+      `${translate(language, 'sent_note_heading', translations, { name })}\n${isolateMixedDirection(language, note)}`,
+    );
   }
+  const rows = [];
+  if (planPackageId !== null) {
+    rows.push([button(
+      language,
+      'sent_plan_button',
+      formatCallbackData('pkg:plan', planPackageId),
+    )]);
+  }
+  rows.push([button(language, 'sent_back_button', 'menu:main')]);
   return {
     text: paragraphs.join('\n\n'),
-    reply_markup: keyboard([
-      [button(language, 'sent_back_button', 'menu:main')],
-    ]),
+    reply_markup: keyboard(rows),
   };
 }
 
@@ -312,7 +338,7 @@ export function householdRemoveScreen(language, removableAliases) {
     text: translate(language, textKey, translations),
     reply_markup: keyboard([
       ...removableAliases.map((alias) => [{
-        text: alias.displayLabel,
+        text: isolateMixedDirection(language, alias.displayLabel),
         callback_data: formatCallbackData('hh:rm', alias.id),
       }]),
       [button(language, 'household_back_button', 'hh:open')],

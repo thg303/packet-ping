@@ -1,0 +1,226 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+
+import { schemaDdl } from './helpers/schemaDdl.js';
+import {
+  PACKAGE_RETENTION_SECONDS,
+  INVITATION_RETENTION_SECONDS,
+  SECURITY_LOG_RETENTION_SECONDS,
+  retentionCutoffs,
+  retentionStatements,
+} from '../tgcloud/lib/domain/retention.js';
+
+const NOW = new Date('2026-06-01T00:00:00Z');
+const NOW_SECONDS = Math.floor(NOW.getTime() / 1000);
+const DAY = 24 * 60 * 60;
+const ago = (days) => NOW_SECONDS - days * DAY;
+
+async function createDb() {
+  const db = new DatabaseSync(':memory:');
+  db.exec(await schemaDdl());
+  return db;
+}
+
+function applyRetention(db, now = NOW) {
+  return retentionStatements(retentionCutoffs(now)).map((statement) => (
+    db.prepare(statement.sql).run(statement.params ?? {})
+  ));
+}
+
+function ids(db, table) {
+  return db.prepare(`SELECT id FROM ${table} ORDER BY id`).all().map((row) => row.id);
+}
+
+function seedHouseholds(db) {
+  db.exec(`
+    INSERT INTO buildings (id, provisioning_key, status, created_at)
+      VALUES (1, 'building-1', 'active', ${ago(100)});
+    INSERT INTO apartments
+      (id, building_id, provisioning_key, floor, address_label, status, created_at)
+      VALUES (1, 1, 'apt-1', 'EG', 'Hauptstr. 1', 'active', ${ago(100)});
+    INSERT INTO households (id, building_id, apartment_id, mailbox_key, status, created_at) VALUES
+      (1, 1, 1, 'mailbox-1', 'active', ${ago(100)}),
+      (2, 1, 1, 'mailbox-2', 'active', ${ago(100)});
+  `);
+}
+
+test('computes UTC retention cutoffs from the Unix epoch', () => {
+  const now = new Date('2026-10-25T01:30:00.999Z');
+  const nowSeconds = Math.floor(now.getTime() / 1000);
+  assert.deepEqual(retentionCutoffs(now), {
+    packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
+    invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
+    securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
+  });
+  assert.equal(PACKAGE_RETENTION_SECONDS, 30 * 24 * 60 * 60);
+  assert.equal(INVITATION_RETENTION_SECONDS, 90 * 24 * 60 * 60);
+  assert.equal(SECURITY_LOG_RETENTION_SECONDS, 90 * 24 * 60 * 60);
+});
+
+test('uses UTC arithmetic across a Europe/Berlin DST change', () => {
+  const beforeDst = new Date('2026-03-29T00:59:59.999Z');
+  const afterDst = new Date('2026-03-29T01:00:00.000Z');
+  const first = retentionCutoffs(beforeDst);
+  const second = retentionCutoffs(afterDst);
+  assert.equal(second.packagesBefore - first.packagesBefore, 1);
+  assert.equal(second.invitationsBefore - first.invitationsBefore, 1);
+  assert.equal(second.securityLogsBefore - first.securityLogsBefore, 1);
+});
+
+test('rejects an invalid clock reading', () => {
+  assert.throws(() => retentionCutoffs(new Date('invalid')), /clock/);
+  assert.throws(() => retentionCutoffs(null), /clock/);
+});
+
+test('declares the cleanup task on a UTC cron schedule', () => {
+  const config = readFileSync(new URL('../tgcloud.jsonc', import.meta.url), 'utf8');
+  assert.match(config, /"schedules"\s*:\s*\{/);
+  const match = config.match(/"cleanup"\s*:\s*\{[^}]*"task"\s*:\s*"cleanup"[^}]*"cron"\s*:\s*"([^"]+)"/);
+  assert.ok(match);
+  assert.equal(match[1].trim().split(/\s+/).length, 5);
+});
+
+test('deletes picked-up and cancelled packages after 30 days on their own clock and keeps waiting ones', async () => {
+  const db = await createDb();
+  seedHouseholds(db);
+  db.exec(`
+    INSERT INTO packages
+      (id, building_id, holding_household_id, recipient_household_id,
+       recipient_alias_id, recipient_label, status, created_at, picked_up_at, cancelled_at)
+    VALUES
+      (1, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(40)}, ${ago(31)}, NULL),
+      (2, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(40)}, ${ago(29)}, NULL),
+      (3, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(40)}, NULL, ${ago(31)}),
+      (4, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(40)}, NULL, ${ago(29)}),
+      (5, 1, 1, 2, 1, 'Ada', 'waiting', ${ago(100)}, NULL, NULL),
+      (6, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(100)}, NULL, NULL),
+      (7, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(40)}, ${NOW_SECONDS - PACKAGE_RETENTION_SECONDS}, NULL),
+      (8, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(100)}, NULL, NULL),
+      (9, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(40)}, NULL, ${NOW_SECONDS - PACKAGE_RETENTION_SECONDS}),
+      (10, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(10)}, NULL, NULL);
+  `);
+
+  applyRetention(db);
+
+  assert.deepEqual(ids(db, 'packages'), [2, 4, 5, 6, 8, 10]);
+  db.close();
+});
+
+test('deletes old invitations and redacted security logs after 90 days', async () => {
+  const db = await createDb();
+  seedHouseholds(db);
+  db.exec(`
+    INSERT INTO households (id, building_id, apartment_id, mailbox_key, status, created_at) VALUES
+      (3, 1, 1, 'mailbox-3', 'inactive', ${ago(100)}),
+      (4, 1, 1, 'mailbox-4', 'active', ${ago(100)}),
+      (5, 1, 1, 'mailbox-5', 'active', ${ago(100)});
+    INSERT INTO invitations
+      (id, household_id, request_id, token_digest, purpose, expires_at,
+       consumed_at, revoked_at, created_at)
+    VALUES
+      (1, 1, 'r1', 'd1', 'bootstrap', ${ago(91)}, NULL, NULL, ${ago(100)}),
+      (2, 2, 'r2', 'd2', 'bootstrap', ${ago(89)}, NULL, NULL, ${ago(100)}),
+      (3, 4, 'r3', 'd3', 'bootstrap', ${NOW_SECONDS - INVITATION_RETENTION_SECONDS}, NULL, NULL, ${ago(100)}),
+      (4, 1, 'r4', 'd4', 'delegated', ${ago(78)}, ${ago(91)}, NULL, ${ago(92)}),
+      (5, 1, 'r5', 'd5', 'delegated', ${ago(78)}, ${ago(89)}, NULL, ${ago(92)}),
+      (6, 1, 'r6', 'd6', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, ${ago(91)}, ${ago(92)}),
+      (7, 1, 'r7', 'd7', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, ${ago(89)}, ${ago(90)}),
+      (8, 5, 'r8', 'd8', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
+      (9, 3, 'r9', 'd9', 'delegated', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
+      (10, 3, 'r10', 'd10', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)});
+    INSERT INTO security_log (id, event, created_at) VALUES
+      (1, 'old', ${ago(91)}),
+      (2, 'recent', ${ago(89)}),
+      (3, 'boundary', ${NOW_SECONDS - SECURITY_LOG_RETENTION_SECONDS});
+    INSERT INTO consent_records (id, telegram_user_id, policy_version, consented_at) VALUES
+      (1, NULL, 'v1', ${ago(200)}),
+      (2, 42, 'v1', ${ago(200)});
+  `);
+
+  applyRetention(db);
+
+  assert.deepEqual(ids(db, 'invitations'), [2, 5, 7, 8, 10]);
+  assert.deepEqual(ids(db, 'security_log'), [2]);
+  assert.deepEqual(ids(db, 'consent_records'), [1, 2]);
+  assert.equal(
+    db.prepare('SELECT telegram_user_id FROM consent_records WHERE id = 1').get().telegram_user_id,
+    null,
+  );
+  db.close();
+});
+
+test('sweeps orphans, stale aliases and deactivated-household invitations', async () => {
+  const db = await createDb();
+  db.exec(`
+    INSERT INTO buildings (id, provisioning_key, status, created_at) VALUES
+      (1, 'building-1', 'active', ${ago(100)});
+    INSERT INTO apartments
+      (id, building_id, provisioning_key, floor, address_label, status, created_at)
+    VALUES
+      (1, 1, 'apt-1', 'EG', 'Hauptstr. 1', 'active', ${ago(100)}),
+      (2, 999, 'apt-2', 'EG', 'Hauptstr. 2', 'active', ${ago(100)});
+    INSERT INTO households (id, building_id, apartment_id, mailbox_key, status, created_at)
+    VALUES
+      (1, 1, 1, 'mailbox-1', 'active', ${ago(100)}),
+      (2, 1, 999, 'mailbox-2', 'active', ${ago(100)}),
+      (3, 999, 1, 'mailbox-3', 'active', ${ago(100)}),
+      (4, 1, 2, 'mailbox-4', 'active', ${ago(100)}),
+      (5, 1, 1, 'mailbox-5', 'inactive', ${ago(50)});
+    INSERT INTO members
+      (id, telegram_user_id, private_chat_id, household_id, building_id, status,
+       language, consumed_invitation_id, joined_at)
+    VALUES
+      (1, 101, 101, 1, 1, 'active', 'de', 1, ${ago(100)}),
+      (2, 102, 102, 999, 1, 'active', 'de', NULL, ${ago(100)}),
+      (3, 103, 103, 1, 999, 'active', 'de', NULL, ${ago(100)}),
+      (4, 104, 104, 1, 1, 'active', 'de', NULL, ${ago(100)});
+    INSERT INTO delivery_aliases
+      (id, household_id, member_id, display_label, normalized_search_label, created_at)
+    VALUES
+      (1, 1, NULL, 'Occupant', 'occupant', ${ago(10)}),
+      (2, 1, 1, 'Member', 'member', ${ago(10)}),
+      (3, 2, NULL, 'Orphan household', 'orphan household', ${ago(10)}),
+      (4, 1, 999, 'Missing member', 'missing member', ${ago(10)}),
+      (5, 5, NULL, 'Deactivated household', 'deactivated household', ${ago(10)}),
+      (6, 1, 3, 'Orphaned member', 'orphaned member', ${ago(10)});
+    INSERT INTO pickup_preferences (id, household_id, updated_at) VALUES
+      (1, 1, ${ago(10)}),
+      (2, 999, ${ago(10)});
+    INSERT INTO packages
+      (id, building_id, holding_household_id, recipient_household_id,
+       recipient_alias_id, recipient_label, status, created_at, picked_up_at)
+    VALUES
+      (1, 1, 1, 1, 1, 'Occupant', 'waiting', ${ago(100)}, NULL),
+      (2, 999, 1, 1, 1, 'Occupant', 'waiting', ${ago(10)}, NULL),
+      (3, 1, 999, 1, 1, 'Occupant', 'waiting', ${ago(10)}, NULL),
+      (4, 1, 1, 999, 1, 'Occupant', 'waiting', ${ago(10)}, NULL);
+    INSERT INTO invitations
+      (id, household_id, request_id, token_digest, purpose, expires_at,
+       consumed_at, revoked_at, created_at)
+    VALUES
+      (1, 1, 'r1', 'd1', 'bootstrap', ${ago(91)}, NULL, NULL, ${ago(100)}),
+      (2, 999, 'r2', 'd2', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
+      (3, 5, 'r3', 'd3', 'delegated', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)});
+    INSERT INTO consent_records (id, telegram_user_id, policy_version, consented_at) VALUES
+      (1, NULL, 'v1', ${ago(200)}),
+      (2, 42, 'v1', ${ago(200)});
+  `);
+
+  applyRetention(db);
+
+  assert.deepEqual(ids(db, 'apartments'), [1]);
+  assert.deepEqual(ids(db, 'households'), [1, 5]);
+  assert.deepEqual(ids(db, 'members'), [1, 4]);
+  assert.deepEqual(ids(db, 'delivery_aliases'), [1, 2]);
+  assert.deepEqual(ids(db, 'pickup_preferences'), [1]);
+  assert.deepEqual(ids(db, 'packages'), [1]);
+  assert.deepEqual(ids(db, 'invitations'), []);
+  assert.deepEqual(ids(db, 'consent_records'), [1, 2]);
+  assert.equal(
+    db.prepare('SELECT consumed_invitation_id FROM members WHERE id = 1').get().consumed_invitation_id,
+    null,
+  );
+  db.close();
+});

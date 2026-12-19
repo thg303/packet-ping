@@ -43,6 +43,7 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 | `/menu` | Show the main menu | Show `main_menu` as a new message. Also clears any pending text input. |
 | `/cancel` | Cancel text input | Clears any pending text input and shows `main_menu`. |
 | `/language` | Change language | `/language` or `/language <code>` shows the language options; a valid supported code changes the member's language. |
+| `/invite` | Invite another household member | Active member: issues a 48-hour single-use delegated invitation for the caller's household and replies with the deep link to share. Non-members are ignored. |
 
 Before the UI screens exist, `/aliases` and `/pickup` are pre-existing text commands; they are superseded by the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
 
@@ -193,9 +194,10 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
-| 1 | ⬅️ Back to menu | `menu:main` | `main_menu` |
+| 1 | 🏠 View floor plan (only when the recipient's apartment has a plan) | `pkg:plan:<package_id>` | sends the plan photo |
+| 2 | ⬅️ Back to menu | `menu:main` | `main_menu` |
 
-**Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6 to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household.
+**Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6 to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household. The floor plan is the recipient apartment's plan and is available only from this package context: any active member of the holding household is authorized to view it, repeated taps resend the photo, and the plan never appears in search results, notifications, or logs.
 
 ### mine
 
@@ -404,10 +406,24 @@ Sent to every active member of the recipient household when a neighbour selects 
 
 After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard. Any active member of the recipient household may do this; stale copies in other members' chats stay harmless and revalidate authorization server-side.
 
+### Delegated invitation
+
+Reply to `/invite` from an active member, with a back-to-menu button:
+
+> Invite someone to your household
+>
+> Send them this link. It works once and expires in 48 hours.
+>
+> {link}
+
+If the invitation cannot be created, reply: "Couldn't create an invitation. Please try again."
+
 ### Household and package status messages
 
 Plain text messages with no keyboard, sent to affected active, unpaused members:
+- When a member joins a household: "A new member joined your household."
 - When a member leaves a household that stays active: "A member left your household."
+- When the organizer revokes a member from a household that stays active: "A member was removed from your household."
 - When a waiting package is cancelled because a household was deactivated: "📦 A waiting package was cancelled because a household was deactivated."
 
 Never include the sender, the carrier, tracking numbers, or the contents of a package in any message.
@@ -458,6 +474,7 @@ flowchart TD
 | `pkg:for:<alias_id>` | Notify the household owning this alias |
 | `pkg:mine` | Show packages waiting for my household |
 | `pkg:picked:<package_id>` | Mark a package as picked up |
+| `pkg:plan:<package_id>` | Send the recipient apartment floor plan in package context |
 | `hh:open` | Show the household |
 | `hh:add` | Add a non-Telegram delivery alias |
 | `hh:edit` | Choose an alias to rename |
@@ -483,7 +500,7 @@ flowchart TD
 | Pickup times | Trim whitespace. 1 to 200 characters. | Empty: "Enter your pickup times". Too long: "Keep it under 200 characters" |
 | Note | Trim whitespace. 1 to 200 characters. Remove it with the "Remove note" button, not by sending empty text. | Empty: "Enter a note". Too long: "Keep it under 200 characters" |
 
-Errors are sent as a new message. The input state stays active so the user can retype. A transient invitation-lock conflict keeps the state and replies "Please try again."
+Errors are sent as a new message. The input state stays active so the user can retype. A transient invitation-lock conflict keeps the state and replies "Please try again." A rate-limited search keeps the state and replies "Too many searches. Please try again later."
 
 ## 10. Not yet designed, and open questions
 

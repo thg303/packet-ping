@@ -1,0 +1,122 @@
+const DAY_SECONDS = 24 * 60 * 60;
+
+export const PACKAGE_RETENTION_SECONDS = 30 * DAY_SECONDS;
+export const INVITATION_RETENTION_SECONDS = 90 * DAY_SECONDS;
+export const SECURITY_LOG_RETENTION_SECONDS = 90 * DAY_SECONDS;
+
+export function retentionCutoffs(now = new Date()) {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+    throw new TypeError('Invalid clock reading');
+  }
+  const nowSeconds = Math.floor(now.getTime() / 1000);
+  return {
+    packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
+    invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
+    securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
+  };
+}
+
+export function retentionStatements(cutoffs) {
+  return [
+    {
+      name: 'orphanApartments',
+      sql: `DELETE FROM apartments
+        WHERE NOT EXISTS (
+          SELECT 1 FROM buildings WHERE buildings.id = apartments.building_id
+        )`,
+    },
+    {
+      name: 'orphanHouseholds',
+      sql: `DELETE FROM households
+        WHERE NOT EXISTS (
+          SELECT 1 FROM buildings WHERE buildings.id = households.building_id
+        ) OR NOT EXISTS (
+          SELECT 1 FROM apartments WHERE apartments.id = households.apartment_id
+        )`,
+    },
+    {
+      name: 'orphanMembers',
+      sql: `DELETE FROM members
+        WHERE NOT EXISTS (
+          SELECT 1 FROM households WHERE households.id = members.household_id
+        ) OR NOT EXISTS (
+          SELECT 1 FROM buildings WHERE buildings.id = members.building_id
+        )`,
+    },
+    {
+      name: 'staleAliases',
+      sql: `DELETE FROM delivery_aliases
+        WHERE NOT EXISTS (
+          SELECT 1 FROM households
+          WHERE households.id = delivery_aliases.household_id
+            AND households.status = 'active'
+        ) OR (
+          delivery_aliases.member_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM members
+            WHERE members.id = delivery_aliases.member_id
+              AND members.household_id = delivery_aliases.household_id
+              AND members.status = 'active'
+          )
+        )`,
+    },
+    {
+      name: 'orphanPickupPreferences',
+      sql: `DELETE FROM pickup_preferences
+        WHERE NOT EXISTS (
+          SELECT 1 FROM households WHERE households.id = pickup_preferences.household_id
+        )`,
+    },
+    {
+      name: 'orphanPackages',
+      sql: `DELETE FROM packages
+        WHERE NOT EXISTS (
+          SELECT 1 FROM buildings WHERE buildings.id = packages.building_id
+        ) OR NOT EXISTS (
+          SELECT 1 FROM households WHERE households.id = packages.holding_household_id
+        ) OR NOT EXISTS (
+          SELECT 1 FROM households WHERE households.id = packages.recipient_household_id
+        )`,
+    },
+    {
+      name: 'expiredPackages',
+      sql: `DELETE FROM packages
+        WHERE (status = 'picked_up' AND picked_up_at <= :packagesBefore)
+          OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_at <= :packagesBefore)`,
+      params: { ':packagesBefore': cutoffs.packagesBefore },
+    },
+    {
+      name: 'staleInvitations',
+      sql: `DELETE FROM invitations
+        WHERE NOT EXISTS (
+          SELECT 1 FROM households WHERE households.id = invitations.household_id
+        ) OR (
+          invitations.purpose = 'delegated'
+          AND NOT EXISTS (
+            SELECT 1 FROM households
+            WHERE households.id = invitations.household_id
+              AND households.status = 'active'
+          )
+        ) OR MIN(
+          invitations.expires_at,
+          COALESCE(invitations.consumed_at, invitations.expires_at),
+          COALESCE(invitations.revoked_at, invitations.expires_at)
+        ) <= :invitationsBefore`,
+      params: { ':invitationsBefore': cutoffs.invitationsBefore },
+    },
+    {
+      name: 'clearedMemberInvitationLinks',
+      sql: `UPDATE members
+        SET consumed_invitation_id = NULL
+        WHERE consumed_invitation_id IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM invitations WHERE invitations.id = members.consumed_invitation_id
+          )`,
+    },
+    {
+      name: 'expiredSecurityLogs',
+      sql: `DELETE FROM security_log WHERE created_at <= :securityLogsBefore`,
+      params: { ':securityLogsBefore': cutoffs.securityLogsBefore },
+    },
+  ];
+}

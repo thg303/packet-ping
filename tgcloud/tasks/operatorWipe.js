@@ -15,7 +15,7 @@ async function tableNames() {
 
 async function clearStateKeys() {
   let deleted = 0;
-  for (const prefix of ['awaiting:', 'onboarding:', 'search:']) {
+  for (const prefix of ['awaiting:', 'onboarding:', 'search:', 'upd:']) {
     let cursor = null;
     do {
       const page = await kv.entries({
