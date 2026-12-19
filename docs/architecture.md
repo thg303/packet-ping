@@ -72,6 +72,7 @@ tgcloud/
       search.js           # prefix search ranking, max 5, duplicate-name flat rule
       onboarding.js       # token/consent/name/flat validations
       packages.js         # package creation/pickup decisions
+      auth.js             # pure membership/package/alias predicates
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
       account.js          # member leave/deletion and last-member cleanup
@@ -98,9 +99,9 @@ tgcloud/
 
 Each module hides its queries and invariants behind a small surface. Callers pass primitives, not ORM builders.
 
-- `auth.requireMember(telegramUserId, { buildingId }) -> Member | AuthError`
+- `auth.requireMember(telegramUserId, { buildingId }) -> { ok: true, member } | { ok: false, reason }`
   Loads an active member scoped to the building; returns language, household, private chat, pause status. Rejects unknown, revoked, wrong building.
-- `auth.requirePackageAccess(telegramUserId, packageId, { as: 'holder' | 'recipient' }) -> { member, package }`
+- `auth.requirePackageAccess(telegramUserId, packageId, { as: 'holder' | 'recipient' }) -> { ok: true, member, package } | { ok: false, reason }`
   Verifies active membership, package building/scope, and the requested side in one call. Used by every callback that touches a package. Only the recipient side may mark picked up.
 - `invitations.redeem(token, telegramUserId, privateChatId, lang, displayName) -> { ok, memberId, householdId } | RedeemError`
   Validates digest, expiry, revocation, unconsumed state, household eligibility, account conflict, and recorded consent; consumes the invitation in one conditional write; creates the member and the member's own non-deletable, auto-published alias idempotently; returns no household details on failure.

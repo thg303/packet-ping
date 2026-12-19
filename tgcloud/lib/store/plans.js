@@ -1,9 +1,9 @@
 import db, { and, eq, isNotNull } from 'sdk/db';
 
-import { apartments, buildings, households, packages } from '../../schema.js';
+import { apartments, buildings, households } from '../../schema.js';
+import { requirePackageAccess } from '../auth.js';
 import { OperatorError } from '../domain/operator-error.js';
 import { authorizePlanAccess, toBytes } from '../domain/plans.js';
-import { findActiveMember, revalidateActiveMember } from './members.js';
 
 function sameBytes(left, right) {
   const a = toBytes(left);
@@ -56,25 +56,10 @@ export async function setPlanFileId({ apartmentId, fileId }) {
   return updated.rowsAffected > 0;
 }
 
-export async function getPlanForPackage({ telegramUserId, member, packageId }) {
-  const userId = Number.isSafeInteger(telegramUserId)
-    ? telegramUserId
-    : member?.telegramUserId;
-  if (!Number.isSafeInteger(userId) || !Number.isSafeInteger(packageId) || packageId < 1) {
-    return { kind: 'forbidden' };
-  }
-
-  let activeMember;
-  if (member && Number.isSafeInteger(member.id)) {
-    activeMember = await revalidateActiveMember({ id: member.id, telegramUserId: userId });
-  } else {
-    activeMember = await findActiveMember(userId);
-  }
-  if (!activeMember) return { kind: 'not_member' };
-
-  const packageRow = await db.select().from(packages)
-    .where(eq(packages.id, packageId)).get();
-  if (!packageRow) return { kind: 'not_found' };
+export async function getPlanForPackage({ telegramUserId, packageId }) {
+  const access = await requirePackageAccess(telegramUserId, packageId, { as: 'holder' });
+  if (!access.ok) return { kind: access.reason };
+  const { member: activeMember, package: packageRow } = access;
 
   const recipientHousehold = await db.select().from(households)
     .where(eq(households.id, packageRow.recipientHouseholdId)).get();

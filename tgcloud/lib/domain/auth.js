@@ -44,10 +44,3 @@ export function canSelectRecipientAlias({ buildingId, alias, household, member }
     && member.buildingId === household.buildingId
     && (member.notificationsPausedAt === null || member.notificationsPausedAt === undefined);
 }
-
-export function authorizeAliasAccess({ member, alias } = {}) {
-  if (!isActiveMember(member)) return { ok: false, reason: 'not_member' };
-  if (!alias) return { ok: false, reason: 'not_found' };
-  if (alias.householdId !== member.householdId) return { ok: false, reason: 'forbidden' };
-  return { ok: true };
-}

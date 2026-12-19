@@ -2,6 +2,7 @@ import { cache } from 'sdk';
 import db, { and, eq } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, invitations, members } from '../../schema.js';
+import { requireMember } from '../auth.js';
 import { consumeInvitationStatement } from '../domain/concurrency.js';
 import { normalizeAliasLabel } from '../domain/normalize.js';
 import { classifyRedeemable, isValidInvitationToken } from '../domain/redemption.js';
@@ -15,14 +16,6 @@ async function releaseInvitation(invitationId, nowSeconds) {
     eq(invitations.id, invitationId),
     eq(invitations.consumedAt, nowSeconds),
   )).run();
-}
-
-async function activeMemberForBuilding(telegramUserId, buildingId) {
-  return db.select().from(members).where(and(
-    eq(members.telegramUserId, telegramUserId),
-    eq(members.buildingId, buildingId),
-    eq(members.status, 'active'),
-  )).get();
 }
 
 export async function validateInvitation({
@@ -43,8 +36,8 @@ export async function validateInvitation({
   const decision = classifyRedeemable({ invitation, household, now });
   if (!decision.ok) return { ok: false };
 
-  const existing = await activeMemberForBuilding(telegramUserId, household.buildingId);
-  if (existing) return { ok: false };
+  const existing = await requireMember(telegramUserId, { buildingId: household.buildingId });
+  if (existing.ok) return { ok: false };
 
   const apartment = await db.select().from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
@@ -114,8 +107,8 @@ export async function redeemPendingInvitation({
     const decision = classifyRedeemable({ invitation, household, now });
     if (!decision.ok) return { ok: false };
 
-    const existing = await activeMemberForBuilding(telegramUserId, buildingId);
-    if (existing) return { ok: false };
+    const existing = await requireMember(telegramUserId, { buildingId });
+    if (existing.ok) return { ok: false };
 
     const nowSeconds = Math.floor(now.getTime() / 1000);
     const statement = consumeInvitationStatement({ invitationId: invitation.id, now });

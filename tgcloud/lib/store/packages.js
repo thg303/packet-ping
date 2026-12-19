@@ -1,13 +1,13 @@
 import db, { and, asc, eq } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, members, packages } from '../../schema.js';
+import { requireMember, requirePackageAccess } from '../auth.js';
 import { canSelectRecipientAlias, isAliasVisible } from '../domain/auth.js';
 import { pickUpPackageStatement } from '../domain/concurrency.js';
 import {
   authorizePackageCreation,
   classifyPackagePickup,
 } from '../domain/packages.js';
-import { revalidateActiveMember } from './members.js';
 
 export async function resolveRecipientAlias({ buildingId, aliasId }) {
   const alias = await db.select().from(deliveryAliases)
@@ -91,15 +91,14 @@ export async function listWaitingPackagesForHousehold(householdId) {
   return result;
 }
 
-export async function markPackagePickedUp({ packageId, member, now = new Date() }) {
-  if (!Number.isSafeInteger(packageId) || packageId < 1) return { kind: 'not_found' };
-  const activeMember = await revalidateActiveMember(member);
-  if (!activeMember) return { kind: 'not_member' };
+export async function markPackagePickedUp({ packageId, telegramUserId, now = new Date() }) {
+  const access = await requirePackageAccess(telegramUserId, packageId, { as: 'recipient' });
+  if (!access.ok) return { kind: access.reason };
 
   const statement = pickUpPackageStatement({
     packageId,
-    buildingId: activeMember.buildingId,
-    householdId: activeMember.householdId,
+    buildingId: access.member.buildingId,
+    householdId: access.member.householdId,
     now,
   });
   const updated = await db.run(statement.sql, statement.params);
@@ -111,53 +110,40 @@ export async function markPackagePickedUp({ packageId, member, now = new Date() 
 
   const existing = await db.select().from(packages)
     .where(eq(packages.id, packageId)).get();
-  return classifyPackagePickup({ member: activeMember, packageRow: existing });
+  return classifyPackagePickup({ member: access.member, packageRow: existing });
 }
 
-export async function createPackage({
-  member,
-  buildingId,
-  holdingHouseholdId,
-  recipientHouseholdId,
-  recipientAliasId,
-  recipientLabel,
-  now = new Date(),
-}) {
-  const activeMember = await revalidateActiveMember(member);
+export async function createPackage(member, recipientAliasId, { now = new Date() } = {}) {
+  const auth = await requireMember(member?.telegramUserId);
+  if (!auth.ok) return null;
+  const activeMember = auth.member;
+
+  const resolved = await resolveRecipientAlias({
+    buildingId: activeMember.buildingId,
+    aliasId: recipientAliasId,
+  });
+  if (!resolved) return null;
+
   const decision = authorizePackageCreation({
     member: activeMember,
-    buildingId,
-    holdingHouseholdId,
-    recipientHouseholdId,
+    buildingId: activeMember.buildingId,
+    holdingHouseholdId: activeMember.householdId,
+    recipientHouseholdId: resolved.household.id,
   });
   if (!decision.ok) return null;
 
   const holdingHousehold = await db.select().from(households)
-    .where(eq(households.id, holdingHouseholdId)).get();
-  if (!holdingHousehold || holdingHousehold.buildingId !== buildingId
+    .where(eq(households.id, activeMember.householdId)).get();
+  if (!holdingHousehold || holdingHousehold.buildingId !== activeMember.buildingId
     || holdingHousehold.status !== 'active') return null;
-
-  const household = await db.select().from(households)
-    .where(eq(households.id, recipientHouseholdId)).get();
-  const alias = await db.select().from(deliveryAliases)
-    .where(eq(deliveryAliases.id, recipientAliasId)).get();
-  let aliasMember = null;
-  if (alias?.memberId !== null && alias?.memberId !== undefined) {
-    aliasMember = await db.select().from(members)
-      .where(eq(members.id, alias.memberId)).get();
-  }
-  if (!canSelectRecipientAlias({ buildingId, alias, household, member: aliasMember })) {
-    return null;
-  }
-  if (alias.displayLabel !== recipientLabel) return null;
 
   const createdAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
   const rows = await db.insert(packages).values({
-    buildingId,
-    holdingHouseholdId,
-    recipientHouseholdId,
-    recipientAliasId,
-    recipientLabel,
+    buildingId: activeMember.buildingId,
+    holdingHouseholdId: activeMember.householdId,
+    recipientHouseholdId: resolved.household.id,
+    recipientAliasId: resolved.alias.id,
+    recipientLabel: resolved.alias.displayLabel,
     status: 'waiting',
     createdAt,
   }).returning().run();
