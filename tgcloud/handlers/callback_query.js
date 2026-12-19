@@ -3,6 +3,7 @@ import { api } from 'sdk';
 import { CONSENT_POLICY_VERSION } from '../lib/config.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
+import { formatReceivedTime } from '../lib/domain/format.js';
 import { resolveLanguage } from '../lib/domain/i18n.js';
 import {
   householdAddScreen,
@@ -11,8 +12,11 @@ import {
   householdRenameScreen,
   householdScreen,
   invitationInvalidScreen,
+  isMineScreenText,
   mainMenuScreen,
+  mineScreen,
   nameScreen,
+  packageMarkedScreen,
   pickupNoteEditScreen,
   pickupScreen,
   pickupTimesEditScreen,
@@ -31,6 +35,8 @@ import { findActiveMember, findActiveUnpausedMembers } from '../lib/store/member
 import {
   createPackage,
   getHoldingContext,
+  listWaitingPackagesForHousehold,
+  markPackagePickedUp,
   resolveRecipientAlias,
 } from '../lib/store/packages.js';
 import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
@@ -228,6 +234,20 @@ async function handlePickupCallback(parsed, query, ctx, telegramUserId, fallback
   return ctx?.update ? null : { ignored: true };
 }
 
+async function editMineScreen(query, ctx, member, fields) {
+  const waiting = await listWaitingPackagesForHousehold(member.householdId);
+  const screen = mineScreen(member.language, waiting.map((pkg) => ({
+    id: pkg.id,
+    holderName: pkg.holderName,
+    holderFlat: pkg.holderFlat,
+    receivedTime: formatReceivedTime(member.language, pkg.createdAt),
+  })));
+  return editScreen(query, ctx, screen, 'mine', {
+    ...fields,
+    language: member.language,
+  });
+}
+
 async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields) {
   await setAwaiting(telegramUserId, {
     state: 'search',
@@ -252,6 +272,33 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
   if (parsed.key === 'pkg:new') {
     await clearSearchResults(telegramUserId);
     return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
+  }
+
+  if (parsed.key === 'pkg:mine') {
+    return editMineScreen(query, ctx, member, fields);
+  }
+
+  if (parsed.key === 'pkg:picked') {
+    const fromMine = isMineScreenText(query.message?.text);
+    const result = await markPackagePickedUp({
+      packageId: parsed.id,
+      member,
+      now: new Date(),
+    });
+    if (result.kind !== 'picked_up') {
+      writeLog('package_pickup_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: result.kind,
+      });
+      if (fromMine) return editMineScreen(query, ctx, member, fields);
+      return ctx?.update ? null : { ignored: true };
+    }
+    if (fromMine) return editMineScreen(query, ctx, member, fields);
+    return editScreen(query, ctx, packageMarkedScreen(member.language), 'package_marked', {
+      ...fields,
+      language: member.language,
+    });
   }
 
   if (parsed.key === 'pkg:for') {

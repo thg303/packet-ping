@@ -62,6 +62,52 @@ export async function getHoldingContext({ buildingId, householdId }) {
   };
 }
 
+export async function listWaitingPackagesForHousehold(householdId) {
+  const rows = await db.select().from(packages).where(and(
+    eq(packages.recipientHouseholdId, householdId),
+    eq(packages.status, 'waiting'),
+  )).orderBy(asc(packages.createdAt), asc(packages.id)).all();
+  const result = [];
+  for (const row of rows) {
+    const holding = await getHoldingContext({
+      buildingId: row.buildingId,
+      householdId: row.holdingHouseholdId,
+    });
+    result.push({
+      ...row,
+      holderName: holding?.holderName ?? '',
+      holderFlat: holding?.holderFlat ?? '',
+    });
+  }
+  return result;
+}
+
+export async function markPackagePickedUp({ packageId, member, now = new Date() }) {
+  const pickedUpAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
+  const updated = await db.update(packages).set({
+    status: 'picked_up',
+    pickedUpAt,
+  }).where(and(
+    eq(packages.id, packageId),
+    eq(packages.buildingId, member.buildingId),
+    eq(packages.recipientHouseholdId, member.householdId),
+    eq(packages.status, 'waiting'),
+  )).returning().run();
+  if (updated.length > 0) return { kind: 'picked_up', package: updated[0], changed: true };
+
+  const existing = await db.select().from(packages)
+    .where(eq(packages.id, packageId)).get();
+  if (!existing) return { kind: 'not_found' };
+  if (existing.buildingId !== member.buildingId
+    || existing.recipientHouseholdId !== member.householdId) {
+    return { kind: 'forbidden' };
+  }
+  if (existing.status === 'picked_up') {
+    return { kind: 'picked_up', package: existing, changed: false };
+  }
+  return { kind: 'forbidden' };
+}
+
 export async function createPackage({
   buildingId,
   holdingHouseholdId,

@@ -90,6 +90,12 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'package_notification_text',
     'package_picked_up_button',
     'package_mine_button',
+    'package_marked_text',
+    'mine_header',
+    'mine_package_line',
+    'mine_empty_text',
+    'picked_up_from_button',
+    'mine_back_button',
     'search_too_short',
     'search_too_long',
     'alias_usage',
@@ -156,6 +162,10 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.package_notification_text.includes('{person_name}'));
     assert.ok(strings.package_notification_text.includes('{holder_name}'));
     assert.ok(strings.package_notification_text.includes('{holder_flat}'));
+    assert.ok(strings.mine_package_line.includes('{holder_name}'));
+    assert.ok(strings.mine_package_line.includes('{holder_flat}'));
+    assert.ok(strings.mine_package_line.includes('{time}'));
+    assert.ok(strings.picked_up_from_button.includes('{holder_name}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',

@@ -11,8 +11,11 @@ import {
   householdRenameScreen,
   householdScreen,
   invitationInvalidScreen,
+  isMineScreenText,
   mainMenuScreen,
+  mineScreen,
   nameScreen,
+  packageMarkedScreen,
   packageNotificationScreen,
   pickupNoteEditScreen,
   pickupScreen,
@@ -265,6 +268,37 @@ test('builds the package notification message and buttons', () => {
       ]],
     },
   });
+});
+
+test('builds the mine screen with waiting packages and an empty state', () => {
+  const populated = mineScreen('en', [{
+    id: 42,
+    holderName: 'Ada',
+    holderFlat: 'Flat 1',
+    receivedTime: 'Mon 18:05',
+  }]);
+  assert.deepEqual(populated, {
+    text: 'Packages waiting for you:\n\nHeld by Ada (flat Flat 1) · received Mon 18:05',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '✅ Picked up from Ada', callback_data: 'pkg:picked:42' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+  assert.equal(isMineScreenText(populated.text), true);
+  assert.deepEqual(mineScreen('en', []), {
+    text: 'No packages are waiting for you.',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'menu:main' }]],
+    },
+  });
+  assert.equal(isMineScreenText('No packages are waiting for you.'), true);
+  assert.equal(isMineScreenText('📦 A package for Ada is waiting.'), false);
+});
+
+test('builds the marked-as-picked-up notification text', () => {
+  assert.deepEqual(packageMarkedScreen('en'), { text: '✅ Marked as picked up.' });
 });
 
 test('builds fallback and neutral invalid-invitation screens', () => {

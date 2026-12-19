@@ -239,6 +239,37 @@ export function packageNotificationScreen(language, {
   };
 }
 
+export function mineScreen(language, packages) {
+  const text = packages.length > 0
+    ? `${translate(language, 'mine_header', translations)}\n\n${packages
+      .map((pkg) => translate(language, 'mine_package_line', translations, {
+        holder_name: pkg.holderName,
+        holder_flat: pkg.holderFlat,
+        time: pkg.receivedTime,
+      }))
+      .join('\n')}`
+    : translate(language, 'mine_empty_text', translations);
+  const rows = packages.map((pkg) => [{
+    text: translate(language, 'picked_up_from_button', translations, {
+      holder_name: pkg.holderName,
+    }),
+    callback_data: formatCallbackData('pkg:picked', pkg.id),
+  }]);
+  rows.push([button(language, 'mine_back_button', 'menu:main')]);
+  return { text, reply_markup: keyboard(rows) };
+}
+
+export function isMineScreenText(text) {
+  if (typeof text !== 'string') return false;
+  return Object.values(translations).some((strings) => (
+    text.startsWith(strings.mine_header) || text === strings.mine_empty_text
+  ));
+}
+
+export function packageMarkedScreen(language) {
+  return { text: translate(language, 'package_marked_text', translations) };
+}
+
 export function householdRemoveScreen(language, removableAliases) {
   const textKey = removableAliases.length > 0
     ? 'household_remove_text'
