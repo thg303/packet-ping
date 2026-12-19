@@ -6,6 +6,9 @@ import { parseCallbackData } from '../lib/domain/callbacks.js';
 import { formatReceivedTime } from '../lib/domain/format.js';
 import { resolveLanguage } from '../lib/domain/i18n.js';
 import {
+  accountDeleteConfirmScreen,
+  accountDeletedScreen,
+  accountScreen,
   householdAddScreen,
   householdEditScreen,
   householdRemoveScreen,
@@ -24,14 +27,23 @@ import {
   sentScreen,
 } from '../lib/domain/screens.js';
 import { writeLog } from '../lib/log.js';
-import { notifyAliasChange, notifyPackageWaiting } from '../lib/notify.js';
+import {
+  notifyAliasChange,
+  notifyPackageCancelled,
+  notifyPackageWaiting,
+} from '../lib/notify.js';
+import { deleteMemberAccount } from '../lib/store/account.js';
 import {
   deleteAlias,
   getMemberAliasLabel,
   listHouseholdAliases,
 } from '../lib/store/aliases.js';
 import { recordConsent } from '../lib/store/consents.js';
-import { findActiveMember, findActiveUnpausedMembers } from '../lib/store/members.js';
+import {
+  findActiveMember,
+  findActiveUnpausedMembers,
+  setMemberNotificationsPaused,
+} from '../lib/store/members.js';
 import {
   createPackage,
   getHoldingContext,
@@ -43,6 +55,7 @@ import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
 import { clearSearchResults, getSearchResults } from '../lib/store/searchContext.js';
 import {
   clearAwaiting,
+  clearPendingInvitation,
   getPendingInvitation,
   setAwaiting,
 } from '../lib/store/onboarding.js';
@@ -364,6 +377,62 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
   return ctx?.update ? null : { ignored: true };
 }
 
+async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const member = await findActiveMember(telegramUserId);
+
+  if (parsed.key === 'acct:delete:confirm') {
+    if (!member) {
+      return editScreen(query, ctx, accountDeletedScreen(fallbackLanguage), 'account_deleted', {
+        ...fields,
+        language: fallbackLanguage,
+      });
+    }
+    const language = member.language;
+    const result = await deleteMemberAccount({ member, now: new Date() });
+    await clearAwaiting(telegramUserId);
+    await clearPendingInvitation(telegramUserId);
+    await clearSearchResults(telegramUserId);
+    if (result.householdDeactivated) {
+      await notifyPackageCancelled(result.cancellationNotifyMembers, ctx);
+    } else {
+      await notifyAliasChange(member, ctx, 'member_left_notify', {});
+    }
+    return editScreen(query, ctx, accountDeletedScreen(language), 'account_deleted', {
+      ...fields,
+      language,
+    });
+  }
+
+  if (!member) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+
+  const language = member.language;
+  const memberFields = { ...fields, language };
+  if (parsed.key === 'acct:open') {
+    return editScreen(query, ctx, accountScreen(language, {
+      paused: member.notificationsPausedAt !== null,
+    }), 'account', memberFields);
+  }
+  if (parsed.key === 'acct:pause' || parsed.key === 'acct:resume') {
+    const shouldPause = parsed.key === 'acct:pause';
+    const updated = await setMemberNotificationsPaused(member.id, shouldPause, new Date());
+    const paused = updated
+      ? updated.notificationsPausedAt !== null
+      : member.notificationsPausedAt !== null;
+    return editScreen(query, ctx, accountScreen(language, { paused }), 'account', memberFields);
+  }
+  if (parsed.key === 'acct:delete') {
+    return editScreen(query, ctx, accountDeleteConfirmScreen(language), 'account_delete_confirm', memberFields);
+  }
+
+  writeLog('callback_unhandled', { ...memberFields, outcome: 'ignored' });
+  return ctx?.update ? null : { ignored: true };
+}
+
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
   const member = await findActiveMember(telegramUserId);
   if (member) return showMemberMenu(query, ctx, member, fallbackLanguage, fields);
@@ -444,6 +513,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'pkg') {
       return await handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'acct') {
+      return await handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
     writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });

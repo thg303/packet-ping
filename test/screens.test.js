@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  accountDeleteConfirmScreen,
+  accountDeletedScreen,
+  accountScreen,
   consentScreen,
   fallbackScreen,
   flatConfirmScreen,
@@ -299,6 +302,48 @@ test('builds the mine screen with waiting packages and an empty state', () => {
 
 test('builds the marked-as-picked-up notification text', () => {
   assert.deepEqual(packageMarkedScreen('en'), { text: '✅ Marked as picked up.' });
+});
+
+test('builds the account screen with pause and resume states', () => {
+  assert.deepEqual(accountScreen('en', { paused: false }), {
+    text: 'Account',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '⏸ Pause notifications', callback_data: 'acct:pause' },
+          { text: '🗑 Delete my data', callback_data: 'acct:delete' },
+        ],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+  assert.deepEqual(accountScreen('en', { paused: true }), {
+    text: 'Account\n\nNotifications are paused.',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '▶️ Resume notifications', callback_data: 'acct:resume' },
+          { text: '🗑 Delete my data', callback_data: 'acct:delete' },
+        ],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('builds the delete confirmation and deleted confirmation screens', () => {
+  assert.deepEqual(accountDeleteConfirmScreen('en'), {
+    text: "Delete your account and leave your household?\nThis removes your name alias and your access, and unlinks your Telegram ID from your consent record. If you are the last member, your household is deactivated, its aliases are removed, and waiting packages are cancelled. It can't be undone.",
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🗑 Yes, delete everything', callback_data: 'acct:delete:confirm' }],
+        [{ text: '⬅️ Cancel', callback_data: 'acct:open' }],
+      ],
+    },
+  });
+  assert.deepEqual(accountDeletedScreen('en'), {
+    text: 'Your data was deleted. Send /start to join again.',
+  });
 });
 
 test('builds fallback and neutral invalid-invitation screens', () => {

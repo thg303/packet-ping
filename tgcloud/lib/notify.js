@@ -44,6 +44,27 @@ export async function notifyPackageWaiting({
   }
 }
 
+export async function notifyPackageCancelled(members, ctx) {
+  if (!ctx?.update) return;
+
+  for (const member of members) {
+    const fields = { chat_type: 'private', language: member.language };
+    try {
+      await api.sendMessage({
+        chat_id: member.privateChatId,
+        text: translate(member.language, 'package_cancelled_text', translations),
+      });
+      writeLog('package_cancelled_notify', { ...fields, outcome: 'sent' });
+    } catch (error) {
+      writeLog('package_cancelled_notify', {
+        ...fields,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+  }
+}
+
 export async function notifyAliasChange(member, ctx, key, params) {
   if (!ctx?.update) return;
 

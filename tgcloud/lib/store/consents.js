@@ -2,6 +2,12 @@ import db, { and, eq } from 'sdk/db';
 
 import { consentRecords } from '../../schema.js';
 
+export async function unlinkTelegramUser(telegramUserId) {
+  await db.update(consentRecords).set({ telegramUserId: null }).where(
+    eq(consentRecords.telegramUserId, telegramUserId),
+  ).run();
+}
+
 export async function recordConsent({ telegramUserId, policyVersion, now = new Date() }) {
   const existing = await db.select().from(consentRecords).where(and(
     eq(consentRecords.telegramUserId, telegramUserId),

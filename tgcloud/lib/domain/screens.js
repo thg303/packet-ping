@@ -270,6 +270,40 @@ export function packageMarkedScreen(language) {
   return { text: translate(language, 'package_marked_text', translations) };
 }
 
+export function accountScreen(language, { paused = false } = {}) {
+  const text = paused
+    ? `${translate(language, 'account_text', translations)}\n\n${translate(language, 'account_paused_text', translations)}`
+    : translate(language, 'account_text', translations);
+  return {
+    text,
+    reply_markup: keyboard([
+      [
+        button(
+          language,
+          paused ? 'account_resume_button' : 'account_pause_button',
+          paused ? 'acct:resume' : 'acct:pause',
+        ),
+        button(language, 'account_delete_button', 'acct:delete'),
+      ],
+      [button(language, 'account_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function accountDeleteConfirmScreen(language) {
+  return {
+    text: translate(language, 'account_delete_confirm_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'account_delete_confirm_button', 'acct:delete:confirm')],
+      [button(language, 'account_cancel_button', 'acct:open')],
+    ]),
+  };
+}
+
+export function accountDeletedScreen(language) {
+  return { text: translate(language, 'account_deleted_text', translations) };
+}
+
 export function householdRemoveScreen(language, removableAliases) {
   const textKey = removableAliases.length > 0
     ? 'household_remove_text'

@@ -404,6 +404,12 @@ Sent to every active member of the recipient household when a neighbour selects 
 
 After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard. Any active member of the recipient household may do this; stale copies in other members' chats stay harmless and revalidate authorization server-side.
 
+### Household and package status messages
+
+Plain text messages with no keyboard, sent to affected active, unpaused members:
+- When a member leaves a household that stays active: "A member left your household."
+- When a waiting package is cancelled because a household was deactivated: "📦 A waiting package was cancelled because a household was deactivated."
+
 Never include the sender, the carrier, tracking numbers, or the contents of a package in any message.
 
 ## 7. Navigation

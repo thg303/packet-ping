@@ -33,3 +33,14 @@ export async function setMemberLanguage(memberId, language) {
   )).returning().run();
   return rows.length > 0;
 }
+
+export async function setMemberNotificationsPaused(memberId, paused, now = new Date()) {
+  const pausedAt = paused ? new Date(Math.floor(now.getTime() / 1000) * 1000) : null;
+  const rows = await db.update(members).set({
+    notificationsPausedAt: pausedAt,
+  }).where(and(
+    eq(members.id, memberId),
+    eq(members.status, 'active'),
+  )).returning().run();
+  return rows[0] ?? null;
+}

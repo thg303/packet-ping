@@ -73,6 +73,7 @@ tgcloud/
       packages.js         # package creation/pickup decisions
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
+      account.js          # member leave/deletion and last-member cleanup
       onboarding.js       # pending invitation state + awaiting text states (KV)
       searchContext.js    # short-lived search result context for duplicate-name flat
       households.js
