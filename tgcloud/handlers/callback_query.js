@@ -1,6 +1,6 @@
 import { api } from 'sdk';
 
-import { CONSENT_POLICY_VERSION } from '../lib/config.js';
+import { CONSENT_POLICY_VERSION, PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
@@ -17,6 +17,7 @@ import {
   householdScreen,
   invitationInvalidScreen,
   isMineScreenText,
+  legalScreen,
   mainMenuScreen,
   mineScreen,
   nameScreen,
@@ -503,6 +504,23 @@ async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbac
   return ctx?.update ? null : { ignored: true };
 }
 
+async function handleLegalCallback(query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const member = await findActiveMember(telegramUserId);
+  if (!member) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+  return editScreen(
+    query,
+    ctx,
+    legalScreen(member.language, PRIVACY_POLICY_URL, TERMS_OF_USE_URL),
+    'legal',
+    { ...fields, language: member.language },
+  );
+}
+
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
   const member = await findActiveMember(telegramUserId);
   if (member) return showMemberMenu(query, ctx, member, fallbackLanguage, fields);
@@ -590,6 +608,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'acct') {
       return await handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'legal') {
+      return await handleLegalCallback(query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
     writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });

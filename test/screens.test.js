@@ -16,6 +16,7 @@ import {
   invitationInvalidScreen,
   inviteScreen,
   isMineScreenText,
+  legalScreen,
   mainMenuScreen,
   mineScreen,
   nameScreen,
@@ -301,6 +302,79 @@ test('builds the mine screen with waiting packages and an empty state', () => {
   assert.equal(isMineScreenText('📦 A package for Ada is waiting.'), false);
 });
 
+test('isolates mixed-direction Arabic labels, numbers, and buttons while preserving callbacks', () => {
+  const results = searchResultsScreen('ar', 'Ada', [
+    { id: 1, displayLabel: 'Müller', showFlat: true, flat: '3B' },
+    { id: 4, displayLabel: 'ليلى', showFlat: false, flat: '4' },
+  ]);
+  assert.equal(results.text, 'اختر الشخص:');
+  assert.deepEqual(results.reply_markup.inline_keyboard[0], [
+    { text: '\u2068Müller\u2069 · شقة \u20683B\u2069', callback_data: 'pkg:for:1' },
+  ]);
+  assert.deepEqual(results.reply_markup.inline_keyboard[1], [
+    { text: '\u2068ليلى\u2069', callback_data: 'pkg:for:4' },
+  ]);
+
+  const mine = mineScreen('ar', [{
+    id: 42,
+    holderName: 'Ada',
+    holderFlat: '3B',
+    receivedTime: 'الاثنين 18:05',
+  }]);
+  assert.ok(mine.text.includes('\u2068Ada\u2069'));
+  assert.ok(mine.text.includes('\u20683B\u2069'));
+  assert.ok(mine.text.includes('\u2068الاثنين 18:05\u2069'));
+  assert.deepEqual(mine.reply_markup.inline_keyboard[0], [
+    { text: '✅ تم الاستلام من \u2068Ada\u2069', callback_data: 'pkg:picked:42' },
+  ]);
+
+  const notification = packageNotificationScreen('ar', {
+    personName: 'Müller',
+    holderName: 'Ada',
+    holderFlat: '3B',
+    packageId: 42,
+  });
+  assert.ok(notification.text.includes('\u2068Müller\u2069'));
+  assert.ok(notification.text.includes('\u2068Ada\u2069'));
+  assert.ok(notification.text.includes('\u20683B\u2069'));
+  assert.deepEqual(notification.reply_markup.inline_keyboard[0], [
+    { text: '✅ تم الاستلام', callback_data: 'pkg:picked:42' },
+    { text: '📬 طرودي', callback_data: 'pkg:mine' },
+  ]);
+
+  const rename = householdRenameScreen('ar', [
+    { id: 3, displayLabel: 'Ada', memberId: 7 },
+    { id: 4, displayLabel: 'ضيف', memberId: null },
+  ], 7);
+  assert.deepEqual(rename.reply_markup.inline_keyboard[0], [
+    { text: '\u2068Ada\u2069 (أنت)', callback_data: 'hh:edit:3' },
+  ]);
+  assert.deepEqual(rename.reply_markup.inline_keyboard[1], [
+    { text: '\u2068ضيف\u2069', callback_data: 'hh:edit:4' },
+  ]);
+
+  const remove = householdRemoveScreen('ar', [{ id: 4, displayLabel: 'ضيف', memberId: null }]);
+  assert.deepEqual(remove.reply_markup.inline_keyboard[0], [
+    { text: '\u2068ضيف\u2069', callback_data: 'hh:rm:4' },
+  ]);
+});
+
+test('isolates mixed-direction Arabic sent pickup blocks and keeps callbacks', () => {
+  const sent = sentScreen('ar', {
+    name: 'Ada',
+    flat: '3B',
+    times: 'Mo-Fr 18:00',
+    note: 'Ring twice',
+  });
+  assert.ok(sent.text.includes('\u2068Ada\u2069'));
+  assert.ok(sent.text.includes('\u20683B\u2069'));
+  assert.ok(sent.text.includes('\u2068Mo-Fr 18:00\u2069'));
+  assert.ok(sent.text.includes('\u2068Ring twice\u2069'));
+  assert.deepEqual(sent.reply_markup.inline_keyboard, [[
+    { text: '⬅️ رجوع إلى القائمة', callback_data: 'menu:main' },
+  ]]);
+});
+
 test('builds the marked-as-picked-up notification text', () => {
   assert.deepEqual(packageMarkedScreen('en'), { text: '✅ Marked as picked up.' });
 });
@@ -354,6 +428,100 @@ test('builds the delegated invitation reply with a deep link and back button', (
       inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
     },
   });
+});
+
+test('builds the legal screen with hosted privacy and terms URL buttons', () => {
+  assert.deepEqual(legalScreen(
+    'en',
+    'https://example.test/privacy',
+    'https://example.test/terms',
+  ), {
+    text: 'Privacy and legal',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '🔒 Privacy policy', url: 'https://example.test/privacy' },
+          { text: '📄 Terms of use', url: 'https://example.test/terms' },
+        ],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('preserves screen callbacks, URLs, and short button labels across all six languages', () => {
+  const languages = ['de', 'en', 'ru', 'uk', 'tr', 'ar'];
+  const buildScreens = (language) => {
+    const aliases = [
+      { id: 1, displayLabel: 'Ada', memberId: 7 },
+      { id: 2, displayLabel: 'Guest', memberId: null },
+    ];
+    const matches = [
+      { id: 1, displayLabel: 'Müller', showFlat: true, flat: '3B' },
+      { id: 4, displayLabel: 'Ada', showFlat: false, flat: '4' },
+    ];
+    return [
+      consentScreen(language, 'https://example.test/privacy'),
+      flatConfirmScreen(language, 'Flat 3'),
+      mainMenuScreen(language, 'Ada'),
+      inviteScreen(language, 'https://t.me/example_bot?start=abc'),
+      fallbackScreen(language),
+      householdScreen(language, aliases, 7),
+      householdAddScreen(language),
+      householdRenameScreen(language, aliases, 7),
+      householdEditScreen(language, 'Ada'),
+      householdRemoveScreen(language, [{ id: 4, displayLabel: 'Guest', memberId: null }]),
+      pickupScreen(language, { times: 'Mon-Fri 18:00', note: 'Ring twice' }),
+      pickupTimesEditScreen(language, 'Mon-Fri 18:00'),
+      pickupNoteEditScreen(language, 'Ring twice'),
+      receivedScreen(language),
+      searchResultsScreen(language, 'Ada', matches),
+      sentScreen(language, { name: 'Ada', flat: 'Flat 1', times: 'Mon', note: 'Note' }),
+      packageNotificationScreen(language, {
+        personName: 'Müller',
+        holderName: 'Ada',
+        holderFlat: '3B',
+        packageId: 42,
+      }),
+      mineScreen(language, [{
+        id: 42,
+        holderName: 'Ada',
+        holderFlat: '3B',
+        receivedTime: 'Mon 18:05',
+      }]),
+      packageMarkedScreen(language),
+      accountScreen(language, { paused: false }),
+      accountScreen(language, { paused: true }),
+      accountDeleteConfirmScreen(language),
+      accountDeletedScreen(language),
+      legalScreen(language, 'https://example.test/privacy', 'https://example.test/terms'),
+    ];
+  };
+  const callbacks = (screen) => {
+    if (!screen.reply_markup) return [];
+    return screen.reply_markup.inline_keyboard.flat().map((item) => (
+      item.callback_data ?? item.url
+    ));
+  };
+  const baseline = buildScreens('en').map(callbacks);
+  for (const language of languages) {
+    const screens = buildScreens(language);
+    assert.equal(screens.length, baseline.length);
+    screens.forEach((screen, index) => {
+      assert.ok(screen.text.length > 0, `${language} screen ${index}`);
+      assert.deepEqual(callbacks(screen), baseline[index], `${language} screen ${index} controls`);
+      if (!screen.reply_markup) return;
+      for (const row of screen.reply_markup.inline_keyboard) {
+        for (const item of row) {
+          assert.equal(item.text.includes('\n'), false, `${language} ${item.text}`);
+          assert.ok([...item.text].length <= 40, `${language} ${item.text}`);
+          if (item.callback_data !== undefined) {
+            assert.ok(Buffer.byteLength(item.callback_data, 'utf8') <= 64);
+          }
+        }
+      }
+    });
+  }
 });
 
 test('builds fallback and neutral invalid-invitation screens', () => {

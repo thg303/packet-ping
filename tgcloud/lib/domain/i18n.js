@@ -25,6 +25,10 @@ export const translations = {
     menu_pickup_button: '🕒 Abholzeiten',
     menu_account_button: '⚙️ Konto',
     menu_legal_button: '🔒 Datenschutz und Rechtliches',
+    legal_text: 'Datenschutz und Rechtliches',
+    legal_privacy_button: '🔒 Datenschutzhinweise',
+    legal_terms_button: '📄 Nutzungsbedingungen',
+    legal_back_button: '⬅️ Zurück',
     fallback_text: 'Das habe ich nicht verstanden. Nutze bitte das Menü.',
     fallback_menu_button: '🏠 Menü',
     household_text: 'Dein Haushalt:\n\n{aliases}\n\nNachbarn können alle hier aufgeführten Personen über ihren Namen finden. Alle aktiven Mitglieder erhalten Benachrichtigungen in ihrem eigenen Chat.',
@@ -141,6 +145,10 @@ export const translations = {
     menu_pickup_button: '🕒 Pickup times',
     menu_account_button: '⚙️ Account',
     menu_legal_button: '🔒 Privacy and legal',
+    legal_text: 'Privacy and legal',
+    legal_privacy_button: '🔒 Privacy policy',
+    legal_terms_button: '📄 Terms of use',
+    legal_back_button: '⬅️ Back',
     fallback_text: "I didn't get that. Use the menu.",
     fallback_menu_button: '🏠 Menu',
     household_text: 'Your household:\n\n{aliases}\n\nNeighbours can find everyone listed here by name. Every active member receives notifications in their own chat.',
@@ -257,6 +265,10 @@ export const translations = {
     menu_pickup_button: '🕒 Время выдачи',
     menu_account_button: '⚙️ Аккаунт',
     menu_legal_button: '🔒 Конфиденциальность и право',
+    legal_text: 'Конфиденциальность и право',
+    legal_privacy_button: '🔒 Политика конфиденциальности',
+    legal_terms_button: '📄 Условия использования',
+    legal_back_button: '⬅️ Назад',
     fallback_text: 'Я этого не понял. Используйте меню.',
     fallback_menu_button: '🏠 Меню',
     household_text: 'Ваше домохозяйство:\n\n{aliases}\n\nСоседи могут найти всех перечисленных здесь по имени. Каждый активный участник получает уведомления в свой чат.',
@@ -373,6 +385,10 @@ export const translations = {
     menu_pickup_button: '🕒 Час видачі',
     menu_account_button: '⚙️ Акаунт',
     menu_legal_button: '🔒 Конфіденційність і право',
+    legal_text: 'Конфіденційність і право',
+    legal_privacy_button: '🔒 Політика конфіденційності',
+    legal_terms_button: '📄 Умови використання',
+    legal_back_button: '⬅️ Назад',
     fallback_text: 'Я цього не зрозумів. Скористайтеся меню.',
     fallback_menu_button: '🏠 Меню',
     household_text: 'Ваше домогосподарство:\n\n{aliases}\n\nСусіди можуть знайти всіх перелічених тут за іменем. Кожен активний учасник отримує сповіщення у свій чат.',
@@ -489,6 +505,10 @@ export const translations = {
     menu_pickup_button: '🕒 Teslim saatleri',
     menu_account_button: '⚙️ Hesap',
     menu_legal_button: '🔒 Gizlilik ve yasal',
+    legal_text: 'Gizlilik ve yasal',
+    legal_privacy_button: '🔒 Gizlilik politikası',
+    legal_terms_button: '📄 Kullanım koşulları',
+    legal_back_button: '⬅️ Geri',
     fallback_text: 'Bunu anlamadım. Menüyü kullanın.',
     fallback_menu_button: '🏠 Menü',
     household_text: 'Haneniz:\n\n{aliases}\n\nKomşular burada listelenen herkesi adıyla bulabilir. Her aktif üye bildirimleri kendi sohbetinde alır.',
@@ -605,6 +625,10 @@ export const translations = {
     menu_pickup_button: '🕒 أوقات الاستلام',
     menu_account_button: '⚙️ الحساب',
     menu_legal_button: '🔒 الخصوصية والقانونية',
+    legal_text: 'الخصوصية والقانونية',
+    legal_privacy_button: '🔒 سياسة الخصوصية',
+    legal_terms_button: '📄 شروط الاستخدام',
+    legal_back_button: '⬅️ رجوع',
     fallback_text: 'لم أفهم ذلك. استخدم القائمة.',
     fallback_menu_button: '🏠 القائمة',
     household_text: 'أسرتك:\n\n{aliases}\n\nيمكن للجيران العثور على كل من هو مدرج هنا بالاسم. يتلقى كل عضو نشط الإشعارات في محادثته الخاصة.',
@@ -713,11 +737,23 @@ export function resolveLanguage(languageCode) {
   return isSupportedLanguage(base) ? base : DEFAULT_LANGUAGE;
 }
 
+const RTL_LANGUAGES = new Set(['ar']);
+
+export function isRtlLanguage(languageCode) {
+  return RTL_LANGUAGES.has(resolveLanguage(languageCode));
+}
+
+export function isolateMixedDirection(languageCode, value) {
+  const text = String(value);
+  if (!isRtlLanguage(languageCode)) return text;
+  return `\u2068${text}\u2069`;
+}
+
 export function translate(languageCode, key, table = translations, params) {
   const language = resolveLanguage(languageCode);
   const template = table[language]?.[key] ?? table[DEFAULT_LANGUAGE]?.[key] ?? key;
   if (!params || typeof template !== 'string') return template;
   return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name) => (
-    Object.hasOwn(params, name) ? String(params[name]) : match
+    Object.hasOwn(params, name) ? isolateMixedDirection(language, params[name]) : match
   ));
 }
