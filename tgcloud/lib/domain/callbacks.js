@@ -17,7 +17,7 @@ const SIMPLE_CALLBACKS = new Set([
   'acct:delete',
   'legal:open',
 ]);
-const ID_CALLBACKS = new Set(['pkg:for', 'pkg:picked', 'hh:edit', 'hh:rm']);
+const ID_CALLBACKS = new Set(['pkg:for', 'pkg:picked', 'pkg:plan', 'hh:edit', 'hh:rm']);
 const FLAG_CALLBACKS = new Map([
   ['onboarding:flat', { area: 'onboarding', action: 'flat', flag: 'confirm' }],
   ['times:note', { area: 'times', action: 'note', flag: 'rm' }],

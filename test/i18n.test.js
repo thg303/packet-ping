@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { isSupportedLanguage, resolveLanguage, translate, translations } from '../tgcloud/lib/domain/i18n.js';
+import {
+  isRtlLanguage,
+  isSupportedLanguage,
+  isolateMixedDirection,
+  resolveLanguage,
+  translate,
+  translations,
+} from '../tgcloud/lib/domain/i18n.js';
 
 const welcome = {
   de: 'Willkommen bei PaketPing!',
@@ -51,6 +58,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'name_error_empty',
     'name_error_too_long',
     'name_retry',
+    'search_rate_limited',
     'flat_confirm_text',
     'flat_confirm_button',
     'main_menu_text',
@@ -61,6 +69,10 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'menu_pickup_button',
     'menu_account_button',
     'menu_legal_button',
+    'legal_text',
+    'legal_privacy_button',
+    'legal_terms_button',
+    'legal_back_button',
     'fallback_text',
     'fallback_menu_button',
     'household_text',
@@ -75,6 +87,8 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'household_edit_text',
     'household_remove_text',
     'household_remove_empty_text',
+    'invite_text',
+    'invite_failed',
     'received_text',
     'received_back_button',
     'results_pick_text',
@@ -86,6 +100,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'sent_name_with_flat',
     'sent_times_heading',
     'sent_note_heading',
+    'sent_plan_button',
     'sent_back_button',
     'package_notification_text',
     'package_picked_up_button',
@@ -107,6 +122,8 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'account_cancel_button',
     'account_deleted_text',
     'member_left_notify',
+    'member_joined_notify',
+    'member_revoked_notify',
     'package_cancelled_text',
     'search_too_short',
     'search_too_long',
@@ -178,6 +195,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.mine_package_line.includes('{holder_flat}'));
     assert.ok(strings.mine_package_line.includes('{time}'));
     assert.ok(strings.picked_up_from_button.includes('{holder_name}'));
+    assert.ok(strings.invite_text.includes('{link}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',
@@ -195,6 +213,63 @@ test('ships aligned alias and pickup strings in all six languages', () => {
   }
 });
 
+test('ships the same complete key set in all six languages with preserved placeholders and emoji', () => {
+  const languages = ['de', 'en', 'ru', 'uk', 'tr', 'ar'];
+  assert.deepEqual(Object.keys(translations).sort(), [...languages].sort());
+  const keys = Object.keys(translations.en).sort();
+  const placeholders = (value) => [...value.matchAll(/\{[A-Za-z0-9_]+\}/g)]
+    .map((match) => match[0])
+    .sort();
+  const emoji = (value) => [...value.matchAll(/\p{Extended_Pictographic}\uFE0F?/gu)]
+    .map((match) => match[0])
+    .sort();
+  for (const language of languages) {
+    assert.deepEqual(Object.keys(translations[language]).sort(), keys, `${language} keys`);
+    for (const key of keys) {
+      const value = translations[language][key];
+      assert.equal(typeof value, 'string', `${language}.${key}`);
+      assert.ok(value.length > 0, `${language}.${key}`);
+      assert.deepEqual(placeholders(value), placeholders(translations.en[key]), `${language}.${key} placeholders`);
+      assert.deepEqual(emoji(value), emoji(translations.en[key]), `${language}.${key} emoji`);
+    }
+  }
+});
+
+test('keeps button labels short and single-line across all six languages', () => {
+  for (const [language, strings] of Object.entries(translations)) {
+    for (const [key, template] of Object.entries(strings)) {
+      if (!key.endsWith('_button')) continue;
+      assert.equal(template.includes('\n'), false, `${language}.${key}`);
+      const label = template.replace(/\{[A-Za-z0-9_]+\}/g, 'X');
+      assert.ok([...label].length <= 32, `${language}.${key} is ${[...label].length}`);
+    }
+  }
+});
+
+test('keeps legacy alias and pickup copy aligned without publication state', () => {
+  for (const [language, strings] of Object.entries(translations)) {
+    for (const key of [
+      'alias_usage',
+      'alias_list_empty',
+      'alias_list_header',
+      'alias_list_item',
+      'alias_notify_added',
+      'alias_notify_updated',
+      'alias_notify_removed',
+      'pickup_usage',
+      'pickup_header',
+      'pickup_times_label',
+      'pickup_note_label',
+      'pickup_times_unset',
+      'pickup_note_unset',
+    ]) {
+      assert.ok(strings[key].length > 0, `${language}.${key}`);
+    }
+    assert.doesNotMatch(strings.alias_usage, /publish/i, language);
+    assert.doesNotMatch(strings.pickup_usage, /publish/i, language);
+  }
+});
+
 test('interpolates named parameters while preserving fallback behavior', () => {
   assert.equal(
     translate('en', 'alias_added', undefined, { id: 4, label: 'ACME' }),
@@ -203,6 +278,28 @@ test('interpolates named parameters while preserving fallback behavior', () => {
   assert.equal(
     translate('de', 'missing_key', { de: {}, en: {} }),
     'missing_key',
+  );
+});
+
+test('isolates mixed-direction values for Arabic while leaving other languages unchanged', () => {
+  assert.equal(isRtlLanguage('ar'), true);
+  assert.equal(isRtlLanguage('ar-EG'), true);
+  for (const language of ['de', 'en', 'ru', 'uk', 'tr', 'pt-BR', undefined]) {
+    assert.equal(isRtlLanguage(language), false);
+  }
+  assert.equal(isolateMixedDirection('en', 'Ada'), 'Ada');
+  assert.equal(isolateMixedDirection('ar', 'Ada'), '\u2068Ada\u2069');
+  assert.equal(
+    translate('ar', 'main_menu_text', undefined, { name: 'Ada' }),
+    'مرحبًا \u2068Ada\u2069! ماذا تريد أن تفعل؟',
+  );
+  assert.equal(
+    translate('ar', 'results_label_with_flat', undefined, { name: 'Müller', flat: '3B' }),
+    '\u2068Müller\u2069 · شقة \u20683B\u2069',
+  );
+  assert.equal(
+    translate('en', 'main_menu_text', undefined, { name: 'Ada' }),
+    'Hi Ada! What would you like to do?',
   );
 });
 
