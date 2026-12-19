@@ -7,6 +7,7 @@ import {
   authorizePackageCreation,
   classifyPackagePickup,
 } from '../domain/packages.js';
+import { revalidateActiveMember } from './members.js';
 
 export async function resolveRecipientAlias({ buildingId, aliasId }) {
   const alias = await db.select().from(deliveryAliases)
@@ -90,19 +91,9 @@ export async function listWaitingPackagesForHousehold(householdId) {
   return result;
 }
 
-async function activeMemberRow(member) {
-  if (!member || !Number.isSafeInteger(member.id)
-    || !Number.isSafeInteger(member.telegramUserId)) return null;
-  return db.select().from(members).where(and(
-    eq(members.id, member.id),
-    eq(members.telegramUserId, member.telegramUserId),
-    eq(members.status, 'active'),
-  )).get();
-}
-
 export async function markPackagePickedUp({ packageId, member, now = new Date() }) {
   if (!Number.isSafeInteger(packageId) || packageId < 1) return { kind: 'not_found' };
-  const activeMember = await activeMemberRow(member);
+  const activeMember = await revalidateActiveMember(member);
   if (!activeMember) return { kind: 'not_member' };
 
   const statement = pickUpPackageStatement({
@@ -132,7 +123,7 @@ export async function createPackage({
   recipientLabel,
   now = new Date(),
 }) {
-  const activeMember = await activeMemberRow(member);
+  const activeMember = await revalidateActiveMember(member);
   const decision = authorizePackageCreation({
     member: activeMember,
     buildingId,

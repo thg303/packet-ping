@@ -124,6 +124,7 @@ export const packages = table('packages', {
   status: text('status').notNull(),
   createdAt: createdAt(),
   pickedUpAt: integer('picked_up_at', { mode: 'timestamp' }),
+  cancelledAt: integer('cancelled_at', { mode: 'timestamp' }),
 }, (t) => ({
   buildingStatusIdx: index('idx_packages_building_status').on(t.buildingId, t.status),
   holdingHouseholdIdx: index('idx_packages_holding_household').on(t.holdingHouseholdId),

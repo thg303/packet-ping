@@ -57,8 +57,7 @@ export async function notifyPackageWaiting({
   });
 }
 
-export async function notifyPackageCancelled(members, ctx) {
-  if (!ctx?.update) return [];
+export async function notifyPackageCancelledMembers(members) {
   return deliverNotifications({
     recipients: members,
     isEligible: isStillNotifiable,
@@ -69,6 +68,30 @@ export async function notifyPackageCancelled(members, ctx) {
       });
     },
     onOutcome: notifyOutcomeLogger('package_cancelled_notify'),
+  });
+}
+
+export async function notifyPackageCancelled(members, ctx) {
+  if (!ctx?.update) return [];
+  return notifyPackageCancelledMembers(members);
+}
+
+export async function notifyMembersWithKey({
+  members,
+  key,
+  params,
+  event = 'member_notify',
+}) {
+  return deliverNotifications({
+    recipients: members,
+    isEligible: isStillNotifiable,
+    send: async (member) => {
+      await api.sendMessage({
+        chat_id: member.privateChatId,
+        text: translate(member.language, key, translations, params),
+      });
+    },
+    onOutcome: notifyOutcomeLogger(event),
   });
 }
 
@@ -113,15 +136,10 @@ export async function notifyAliasChange(member, ctx, key, params) {
     return [];
   }
 
-  return deliverNotifications({
-    recipients: others,
-    isEligible: isStillNotifiable,
-    send: async (other) => {
-      await api.sendMessage({
-        chat_id: other.privateChatId,
-        text: translate(other.language, key, translations, params),
-      });
-    },
-    onOutcome: notifyOutcomeLogger('alias_notify'),
+  return notifyMembersWithKey({
+    members: others,
+    key,
+    params,
+    event: 'alias_notify',
   });
 }

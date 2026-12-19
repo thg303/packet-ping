@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 
+import { schemaDdl } from './helpers/schemaDdl.js';
+
 const {
   consumeInvitationStatement,
   pickUpPackageStatement,
@@ -11,47 +13,9 @@ const NOW = new Date('2026-06-01T12:00:00Z');
 const LATER = new Date('2026-06-01T12:05:00Z');
 const NOW_SECONDS = Math.floor(NOW.getTime() / 1000);
 
-function createDb() {
+async function createDb() {
   const db = new DatabaseSync(':memory:');
-  db.exec(`
-    CREATE TABLE invitations (
-      id INTEGER PRIMARY KEY,
-      household_id INTEGER NOT NULL,
-      token_digest TEXT NOT NULL UNIQUE,
-      purpose TEXT NOT NULL,
-      expires_at INTEGER NOT NULL,
-      consumed_at INTEGER,
-      revoked_at INTEGER
-    );
-    CREATE TABLE members (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      telegram_user_id INTEGER NOT NULL,
-      private_chat_id INTEGER NOT NULL,
-      household_id INTEGER NOT NULL,
-      building_id INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      language TEXT NOT NULL,
-      joined_at INTEGER NOT NULL,
-      consumed_invitation_id INTEGER UNIQUE
-    );
-    CREATE TABLE delivery_aliases (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      household_id INTEGER NOT NULL,
-      member_id INTEGER,
-      display_label TEXT NOT NULL,
-      normalized_search_label TEXT NOT NULL
-    );
-    CREATE UNIQUE INDEX uidx_member_alias ON delivery_aliases(member_id)
-      WHERE member_id IS NOT NULL;
-    CREATE TABLE packages (
-      id INTEGER PRIMARY KEY,
-      building_id INTEGER NOT NULL,
-      holding_household_id INTEGER NOT NULL,
-      recipient_household_id INTEGER NOT NULL,
-      status TEXT NOT NULL,
-      picked_up_at INTEGER
-    );
-  `);
+  db.exec(await schemaDdl());
   return db;
 }
 
@@ -59,11 +23,12 @@ function runStatement(db, statement) {
   return db.prepare(statement.sql).run(statement.params);
 }
 
-test('concurrent invitation redemption has a single member winner', () => {
-  const db = createDb();
+test('concurrent invitation redemption has a single member winner', async () => {
+  const db = await createDb();
   db.prepare(`
-    INSERT INTO invitations (id, household_id, token_digest, purpose, expires_at)
-    VALUES (1, 20, 'digest', 'bootstrap', ${NOW_SECONDS + 3600})
+    INSERT INTO invitations
+      (id, household_id, request_id, token_digest, purpose, expires_at)
+    VALUES (1, 20, 'bootstrap-1', 'digest', 'bootstrap', ${NOW_SECONDS + 3600})
   `).run();
 
   const first = runStatement(db, consumeInvitationStatement({
@@ -98,14 +63,15 @@ test('concurrent invitation redemption has a single member winner', () => {
   db.close();
 });
 
-test('invitation consumption rejects expired, revoked, and already-consumed invitations', () => {
-  const db = createDb();
+test('invitation consumption rejects expired, revoked, and already-consumed invitations', async () => {
+  const db = await createDb();
   db.exec(`
-    INSERT INTO invitations (id, household_id, token_digest, purpose, expires_at, consumed_at, revoked_at)
+    INSERT INTO invitations
+      (id, household_id, request_id, token_digest, purpose, expires_at, consumed_at, revoked_at)
     VALUES
-      (1, 20, 'expired', 'bootstrap', ${NOW_SECONDS}, NULL, NULL),
-      (2, 20, 'revoked', 'bootstrap', ${NOW_SECONDS + 3600}, NULL, ${NOW_SECONDS}),
-      (3, 20, 'consumed', 'bootstrap', ${NOW_SECONDS + 3600}, ${NOW_SECONDS}, NULL);
+      (1, 20, 'expired', 'expired', 'bootstrap', ${NOW_SECONDS}, NULL, NULL),
+      (2, 20, 'revoked', 'revoked', 'bootstrap', ${NOW_SECONDS + 3600}, NULL, ${NOW_SECONDS}),
+      (3, 20, 'consumed', 'consumed', 'bootstrap', ${NOW_SECONDS + 3600}, ${NOW_SECONDS}, NULL);
   `);
   for (const invitationId of [1, 2, 3]) {
     const result = runStatement(db, consumeInvitationStatement({ invitationId, now: NOW }));
@@ -114,15 +80,16 @@ test('invitation consumption rejects expired, revoked, and already-consumed invi
   db.close();
 });
 
-test('concurrent package pickup has one winner and repeated pickup is idempotent', () => {
-  const db = createDb();
+test('concurrent package pickup has one winner and repeated pickup is idempotent', async () => {
+  const db = await createDb();
   db.exec(`
     INSERT INTO packages
-      (id, building_id, holding_household_id, recipient_household_id, status, picked_up_at)
+      (id, building_id, holding_household_id, recipient_household_id,
+       recipient_alias_id, recipient_label, status, picked_up_at)
     VALUES
-      (1, 5, 20, 30, 'waiting', NULL),
-      (2, 5, 20, 30, 'waiting', NULL),
-      (3, 5, 20, 30, 'cancelled', NULL);
+      (1, 5, 20, 30, 1, 'Ada', 'waiting', NULL),
+      (2, 5, 20, 30, 1, 'Ada', 'waiting', NULL),
+      (3, 5, 20, 30, 1, 'Ada', 'cancelled', NULL);
   `);
 
   const first = runStatement(db, pickUpPackageStatement({

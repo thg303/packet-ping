@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   authorizePlanAccess,
   selectPhotoSize,
+  toBytes,
   validatePlanInput,
 } from '../tgcloud/lib/domain/plans.js';
 
@@ -73,6 +74,14 @@ test('rejects malformed operator plan input with safe field paths', () => {
   }
 });
 
+test('coerces plan blobs from supported byte containers only', () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  assert.equal(toBytes(bytes), bytes);
+  assert.deepEqual([...toBytes(bytes.buffer)], [1, 2, 3]);
+  assert.equal(toBytes('not bytes'), null);
+  assert.equal(toBytes(null), null);
+});
+
 test('allows only an active holding household member to access a package plan', () => {
   const member = {
     id: 1,
@@ -92,6 +101,14 @@ test('allows only an active holding household member to access a package plan', 
 
   assert.deepEqual(
     authorizePlanAccess({ member, packageRow, recipientHousehold }),
+    { ok: true },
+  );
+  assert.deepEqual(
+    authorizePlanAccess({
+      member: { ...member, id: 2, telegramUserId: 11 },
+      packageRow,
+      recipientHousehold,
+    }),
     { ok: true },
   );
   assert.deepEqual(

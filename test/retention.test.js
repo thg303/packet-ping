@@ -49,7 +49,7 @@ function createDb() {
     CREATE TABLE packages (
       id INTEGER PRIMARY KEY, building_id INTEGER, holding_household_id INTEGER,
       recipient_household_id INTEGER, status TEXT, created_at INTEGER,
-      picked_up_at INTEGER
+      picked_up_at INTEGER, cancelled_at INTEGER
     );
     CREATE TABLE security_log (
       id INTEGER PRIMARY KEY, event TEXT, created_at INTEGER
@@ -121,20 +121,22 @@ test('deletes picked-up and cancelled packages after 30 days but keeps waiting o
   db.exec(`
     INSERT INTO packages
       (id, building_id, holding_household_id, recipient_household_id, status,
-       created_at, picked_up_at)
+       created_at, picked_up_at, cancelled_at)
     VALUES
-      (1, 1, 1, 2, 'picked_up', ${ago(40)}, ${ago(31)}),
-      (2, 1, 1, 2, 'picked_up', ${ago(40)}, ${ago(29)}),
-      (3, 1, 1, 2, 'cancelled', ${ago(31)}, NULL),
-      (4, 1, 1, 2, 'cancelled', ${ago(29)}, NULL),
-      (5, 1, 1, 2, 'waiting', ${ago(100)}, NULL),
-      (6, 1, 1, 2, 'picked_up', ${ago(31)}, NULL),
-      (7, 1, 1, 2, 'picked_up', ${ago(40)}, ${NOW_SECONDS - PACKAGE_RETENTION_SECONDS});
+      (1, 1, 1, 2, 'picked_up', ${ago(40)}, ${ago(31)}, NULL),
+      (2, 1, 1, 2, 'picked_up', ${ago(40)}, ${ago(29)}, NULL),
+      (3, 1, 1, 2, 'cancelled', ${ago(40)}, NULL, ${ago(31)}),
+      (4, 1, 1, 2, 'cancelled', ${ago(40)}, NULL, ${ago(29)}),
+      (5, 1, 1, 2, 'waiting', ${ago(100)}, NULL, NULL),
+      (6, 1, 1, 2, 'picked_up', ${ago(100)}, NULL, NULL),
+      (7, 1, 1, 2, 'picked_up', ${ago(40)}, ${NOW_SECONDS - PACKAGE_RETENTION_SECONDS}, NULL),
+      (8, 1, 1, 2, 'cancelled', ${ago(100)}, NULL, NULL),
+      (9, 1, 1, 2, 'cancelled', ${ago(40)}, NULL, ${NOW_SECONDS - PACKAGE_RETENTION_SECONDS});
   `);
 
   applyRetention(db);
 
-  assert.deepEqual(ids(db, 'packages'), [2, 4, 5]);
+  assert.deepEqual(ids(db, 'packages'), [2, 4, 5, 6, 8]);
   db.close();
 });
 

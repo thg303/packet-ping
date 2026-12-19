@@ -40,6 +40,12 @@ test('parses callbacks carrying a numeric id', () => {
     action: 'picked',
     id: 7,
   });
+  assert.deepEqual(parseCallbackData('pkg:plan:7'), {
+    key: 'pkg:plan',
+    area: 'pkg',
+    action: 'plan',
+    id: 7,
+  });
   assert.deepEqual(parseCallbackData('hh:edit:12'), {
     key: 'hh:edit',
     area: 'hh',
