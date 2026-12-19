@@ -13,21 +13,23 @@ async function tableNames() {
   return rows.map((row) => row.name);
 }
 
-async function clearAwaitingStates() {
+async function clearStateKeys() {
   let deleted = 0;
-  let cursor = null;
-  do {
-    const page = await kv.entries({
-      prefix: 'awaiting:',
-      limit: 100,
-      ...(cursor ? { cursor } : {}),
-    });
-    for (const [key] of page.entries) {
-      await kv.delete(key);
-      deleted += 1;
-    }
-    cursor = page.cursor;
-  } while (cursor);
+  for (const prefix of ['awaiting:', 'onboarding:']) {
+    let cursor = null;
+    do {
+      const page = await kv.entries({
+        prefix,
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const [key] of page.entries) {
+        await kv.delete(key);
+        deleted += 1;
+      }
+      cursor = page.cursor;
+    } while (cursor);
+  }
   return deleted;
 }
 
@@ -41,7 +43,7 @@ export default async function operatorWipe() {
     try {
       await db.run('DELETE FROM sqlite_sequence');
     } catch {}
-    const keys = await clearAwaitingStates();
+    const keys = await clearStateKeys();
     writeLog('operator.wipe', { operation: 'wipe', outcome: 'completed' });
     return { tables: tables.length, keys };
   } catch (error) {

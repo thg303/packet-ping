@@ -73,7 +73,7 @@ tgcloud/
       packages.js         # package creation/pickup decisions
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
-      onboarding.js       # pending invitation cache + awaiting text states
+      onboarding.js       # pending invitation state + awaiting text states (KV)
       households.js
       aliases.js          # auto-published aliases; member-backed non-deletable
       pickup.js           # pickup times and note
@@ -150,7 +150,7 @@ Notes:
 
 1. `operatorProvision` uses stable building, apartment, and mailbox keys. Identical retries no-op; conflicting immutable data fails. Buildings and apartments start active; households start pending and become active on first successful redemption. Apartments carry `address_label` (the UI flat) and `floor`.
 2. `operatorInvite` uses a per-household request ID. Ordinary retries never reissue. Explicit replacement requires a new request ID, conditionally revokes the prior bootstrap invitation, and inserts a fresh 16-byte base64url token. Only `sha256(token)` is stored. Raw tokens appear only in local marked printable stdout, never in structured logs.
-3. `/start <token>` in private chat: validate digest, expiry, revocation, unconsumed state, household eligibility, and account conflict without writing any database rows. Hold the verified invitation context in a short-lived volatile cache so the consent callback can resume it. Preselect language from Telegram, fall back to German. Show the `consent` screen. Invalid, expired, revoked, reused, or missing tokens all show the same neutral message and never reveal household data.
+3. `/start <token>` in private chat: validate digest, expiry, revocation, unconsumed state, household eligibility, and account conflict without writing any database rows. Hold the verified invitation context in a short-lived KV entry with TTL so the consent callback can resume it and `operatorWipe` can clear it. Preselect language from Telegram, fall back to German. Show the `consent` screen. Invalid, expired, revoked, reused, or missing tokens all show the same neutral message and never reveal household data.
 4. Store nothing in the database before the user taps "I agree". On agreement, record the consent timestamp and policy version, move the verified invitation context into the member's `name` awaiting state, and show the name screen. If the user abandons before completing onboarding, no member row exists; the consent record may remain.
 5. On the `name` screen, consume the invitation atomically and create the active member plus the member's own non-deletable, auto-published alias:
    - `cache.add('redeem:'+digest, 1, { ttl: 30 })` acts as a short lock and throttles bursts; failure returns a neutral retry message.
