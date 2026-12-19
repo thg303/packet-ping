@@ -63,6 +63,15 @@ export function mainMenuScreen(language, name) {
   };
 }
 
+export function inviteScreen(language, link) {
+  return {
+    text: translate(language, 'invite_text', translations, { link }),
+    reply_markup: keyboard([
+      [button(language, 'sent_back_button', 'menu:main')],
+    ]),
+  };
+}
+
 export function fallbackScreen(language) {
   return {
     text: translate(language, 'fallback_text', translations),

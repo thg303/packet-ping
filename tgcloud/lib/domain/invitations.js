@@ -2,6 +2,7 @@ import { invalidInput } from './operator-error.js';
 import { key, list, object, text } from './operator-input.js';
 
 export const INVITATION_LIFETIME_SECONDS = 14 * 24 * 60 * 60;
+export const DELEGATED_INVITATION_LIFETIME_SECONDS = 48 * 60 * 60;
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{5,64}$/;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 const INVALID_URL_CHARACTERS = /[\s\u0000-\u001f\u007f-\u009f\\]/;
@@ -53,6 +54,20 @@ export function invitationWindow(now) {
   const createdAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
   const expiresAt = new Date(createdAt.getTime() + INVITATION_LIFETIME_SECONDS * 1000);
   return { createdAt, expiresAt };
+}
+
+export function delegatedInvitationWindow(now) {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new TypeError('Invalid clock reading');
+  const createdAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
+  const expiresAt = new Date(createdAt.getTime() + DELEGATED_INVITATION_LIFETIME_SECONDS * 1000);
+  return { createdAt, expiresAt };
+}
+
+export function canIssueDelegatedInvitation({ member, household }) {
+  if (!member || !household) return false;
+  if (member.status !== 'active' || household.status !== 'active') return false;
+  if (member.householdId !== household.id) return false;
+  return household.buildingId === member.buildingId;
 }
 
 export function buildDeepLink(botUsername, token) {

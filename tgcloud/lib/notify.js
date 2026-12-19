@@ -65,6 +65,39 @@ export async function notifyPackageCancelled(members, ctx) {
   }
 }
 
+export async function notifyMemberJoined(householdId, memberId, ctx) {
+  if (!ctx?.update) return;
+
+  let others;
+  try {
+    others = await findOtherActiveMembers(householdId, memberId);
+  } catch (error) {
+    writeLog('member_joined_notify', {
+      chat_type: 'private',
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return;
+  }
+
+  for (const other of others) {
+    const fields = { chat_type: 'private', language: other.language };
+    try {
+      await api.sendMessage({
+        chat_id: other.privateChatId,
+        text: translate(other.language, 'member_joined_notify', translations),
+      });
+      writeLog('member_joined_notify', { ...fields, outcome: 'sent' });
+    } catch (error) {
+      writeLog('member_joined_notify', {
+        ...fields,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+  }
+}
+
 export async function notifyAliasChange(member, ctx, key, params) {
   if (!ctx?.update) return;
 

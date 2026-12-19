@@ -14,6 +14,7 @@ import {
   householdRenameScreen,
   householdScreen,
   invitationInvalidScreen,
+  inviteScreen,
   isMineScreenText,
   mainMenuScreen,
   mineScreen,
@@ -343,6 +344,15 @@ test('builds the delete confirmation and deleted confirmation screens', () => {
   });
   assert.deepEqual(accountDeletedScreen('en'), {
     text: 'Your data was deleted. Send /start to join again.',
+  });
+});
+
+test('builds the delegated invitation reply with a deep link and back button', () => {
+  assert.deepEqual(inviteScreen('en', 'https://t.me/example_bot?start=abc'), {
+    text: 'Invite someone to your household\n\nSend them this link. It works once and expires in 48 hours.\n\nhttps://t.me/example_bot?start=abc',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
+    },
   });
 });
 

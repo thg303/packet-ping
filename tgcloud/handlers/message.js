@@ -5,6 +5,8 @@ import {
   parseAliasCommand,
 } from '../lib/domain/aliases.js';
 import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
+import { buildDeepLink } from '../lib/domain/invitations.js';
+import { parseInviteCommand } from '../lib/domain/invite.js';
 import { parseLanguageCommand } from '../lib/domain/language.js';
 import { parseCancelCommand, parseMenuCommand } from '../lib/domain/navigation.js';
 import { normalizeAliasLabel } from '../lib/domain/normalize.js';
@@ -22,6 +24,7 @@ import {
   flatConfirmScreen,
   householdScreen,
   invitationInvalidScreen,
+  inviteScreen,
   mainMenuScreen,
   pickupScreen,
   searchResultsScreen,
@@ -29,7 +32,7 @@ import {
 import { parseStartMessage } from '../lib/domain/start.js';
 import { PRIVACY_POLICY_URL } from '../lib/config.js';
 import { writeLog } from '../lib/log.js';
-import { notifyAliasChange } from '../lib/notify.js';
+import { notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
 import {
   createAlias,
   deleteAlias,
@@ -38,6 +41,7 @@ import {
   listHouseholdAliases,
   updateAliasLabel,
 } from '../lib/store/aliases.js';
+import { issueDelegatedInvitation } from '../lib/store/invitations.js';
 import { findActiveMember, setMemberLanguage } from '../lib/store/members.js';
 import {
   clearAwaiting,
@@ -181,6 +185,66 @@ async function handleStart(start, chatType, ctx) {
   } catch (error) {
     writeLog('onboarding_failed', {
       ...fields,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return null;
+  }
+}
+
+async function botUsername() {
+  const me = await api.getMe();
+  if (typeof me?.username !== 'string' || !/^[A-Za-z0-9_]{5,64}$/.test(me.username)) {
+    throw new Error('Missing bot username');
+  }
+  return me.username;
+}
+
+async function handleInvite(command, chatType, ctx) {
+  const fields = { chat_type: chatType };
+  try {
+    const member = await findActiveMember(command.telegramUserId);
+    if (!member) {
+      writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
+      return null;
+    }
+
+    const language = member.language;
+    fields.language = language;
+    let username;
+    try {
+      username = await botUsername();
+    } catch (error) {
+      writeLog('invite_failed', {
+        ...fields,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+      return sendReply({
+        chatId: command.chatId,
+        language,
+        text: translate(language, 'invite_failed', translations),
+      }, 'invite_failed', fields, ctx);
+    }
+
+    const issued = await issueDelegatedInvitation({ member, now: new Date() });
+    if (!issued.ok) {
+      writeLog('invite_failed', { ...fields, outcome: 'rejected' });
+      return sendReply({
+        chatId: command.chatId,
+        language,
+        text: translate(language, 'invite_failed', translations),
+      }, 'invite_failed', fields, ctx);
+    }
+
+    const link = buildDeepLink(username, issued.token);
+    return sendReply({
+      chatId: command.chatId,
+      ...inviteScreen(language, link),
+    }, 'invite', fields, ctx);
+  } catch (error) {
+    writeLog('invite_failed', {
+      chat_type: chatType,
       outcome: 'failed',
       error_name: errorName(error),
     });
@@ -451,13 +515,17 @@ async function handleFreeText(message, chatType, ctx) {
         }, ctx);
       }
 
-      return sendReply({
+      const reply = await sendReply({
         chatId,
         ...flatConfirmScreen(language, awaiting.addressLabel),
       }, 'flat_confirm', {
         chat_type: chatType,
         language,
       }, ctx);
+      if (result.created) {
+        await notifyMemberJoined(awaiting.householdId, result.memberId, ctx);
+      }
+      return reply;
     }
 
     if (awaiting?.state === 'hh_add'
@@ -668,6 +736,11 @@ export default async function handleMessage(message, ctx = {}) {
   const languageCommand = parseLanguageCommand(message);
   if (languageCommand) {
     return handleLanguage(languageCommand, chatType, ctx);
+  }
+
+  const inviteCommand = parseInviteCommand(message);
+  if (inviteCommand) {
+    return handleInvite(inviteCommand, chatType, ctx);
   }
 
   const aliasCommand = parseAliasCommand(message);

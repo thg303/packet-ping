@@ -75,6 +75,8 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'household_edit_text',
     'household_remove_text',
     'household_remove_empty_text',
+    'invite_text',
+    'invite_failed',
     'received_text',
     'received_back_button',
     'results_pick_text',
@@ -107,6 +109,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'account_cancel_button',
     'account_deleted_text',
     'member_left_notify',
+    'member_joined_notify',
     'package_cancelled_text',
     'search_too_short',
     'search_too_long',
@@ -178,6 +181,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.mine_package_line.includes('{holder_flat}'));
     assert.ok(strings.mine_package_line.includes('{time}'));
     assert.ok(strings.picked_up_from_button.includes('{holder_name}'));
+    assert.ok(strings.invite_text.includes('{link}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',

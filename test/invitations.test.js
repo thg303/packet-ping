@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 
 import { OperatorError } from '../tgcloud/lib/domain/operator-error.js';
 import {
+  DELEGATED_INVITATION_LIFETIME_SECONDS,
   INVITATION_LIFETIME_SECONDS,
   buildDeepLink,
+  canIssueDelegatedInvitation,
   classifyInvitation,
+  delegatedInvitationWindow,
   formatBerlinExpiry,
   formatPrintableInvitation,
   invitationWindow,
@@ -73,6 +76,31 @@ test('uses one UTC timestamp and exactly fourteen days', () => {
   assert.equal(createdAt.toISOString(), '2026-01-01T00:00:00.000Z');
   assert.equal((expiresAt - createdAt) / 1000, INVITATION_LIFETIME_SECONDS);
   assert.equal(INVITATION_LIFETIME_SECONDS, 1209600);
+});
+
+test('uses one UTC timestamp and exactly forty-eight hours for delegated invitations', () => {
+  const now = new Date('2026-01-01T12:34:56.789Z');
+  const { createdAt, expiresAt } = delegatedInvitationWindow(now);
+  assert.equal(createdAt.toISOString(), '2026-01-01T12:34:56.000Z');
+  assert.equal((expiresAt - createdAt) / 1000, DELEGATED_INVITATION_LIFETIME_SECONDS);
+  assert.equal(DELEGATED_INVITATION_LIFETIME_SECONDS, 172800);
+});
+
+test('allows only an active member of an active household to issue delegated invitations', () => {
+  const member = { id: 3, householdId: 7, buildingId: 2, status: 'active' };
+  const household = { id: 7, buildingId: 2, status: 'active' };
+  assert.equal(canIssueDelegatedInvitation({ member, household }), true);
+  for (const candidate of [
+    { member: null, household },
+    { member, household: null },
+    { member: { ...member, status: 'revoked' }, household },
+    { member, household: { ...household, status: 'pending' } },
+    { member, household: { ...household, status: 'inactive' } },
+    { member, household: { ...household, id: 8 } },
+    { member, household: { ...household, buildingId: 3 } },
+  ]) {
+    assert.equal(canIssueDelegatedInvitation(candidate), false);
+  }
 });
 
 test('builds the Telegram deep link and formats every printable field', () => {

@@ -79,3 +79,14 @@ test('rejects unknown purposes and household states that do not match the purpos
     { ok: false },
   );
 });
+
+test('rejects expired, revoked, consumed, and unknown delegated invitations identically', () => {
+  const household = { id: 7, status: 'active' };
+  for (const candidate of [
+    invitation({ purpose: 'delegated', expiresAt: now }),
+    invitation({ purpose: 'delegated', revokedAt: new Date('2025-12-31T00:00:00Z') }),
+    invitation({ purpose: 'delegated', consumedAt: new Date('2025-12-31T00:00:00Z') }),
+  ]) {
+    assert.deepEqual(classifyRedeemable({ invitation: candidate, household, now }), { ok: false });
+  }
+});
