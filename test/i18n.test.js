@@ -37,7 +37,7 @@ test('uses the German value for a missing localized key', () => {
   assert.equal(translate('en', 'welcome', table), 'Hallo');
 });
 
-test('ships redemption, language, alias, and pickup strings in all six languages', () => {
+test('ships aligned alias and pickup strings in all six languages', () => {
   const keys = [
     'invitation_invalid',
     'joined',
@@ -48,25 +48,25 @@ test('ships redemption, language, alias, and pickup strings in all six languages
     'alias_list_empty',
     'alias_list_header',
     'alias_list_item',
-    'visibility_published',
-    'visibility_unpublished',
     'alias_added',
     'alias_updated',
     'alias_removed',
-    'alias_published',
-    'alias_unpublished',
     'alias_not_found',
+    'alias_member_protected',
     'alias_invalid',
     'alias_notify_added',
     'alias_notify_updated',
     'alias_notify_removed',
-    'alias_notify_published',
-    'alias_notify_unpublished',
     'pickup_usage',
-    'pickup_unset',
-    'pickup_current',
-    'pickup_set',
-    'pickup_cleared',
+    'pickup_header',
+    'pickup_times_label',
+    'pickup_note_label',
+    'pickup_times_unset',
+    'pickup_note_unset',
+    'pickup_times_set',
+    'pickup_times_cleared',
+    'pickup_note_set',
+    'pickup_note_removed',
     'pickup_invalid',
   ];
   for (const [language, strings] of Object.entries(translations)) {
@@ -76,12 +76,28 @@ test('ships redemption, language, alias, and pickup strings in all six languages
       assert.equal(strings[key], translate(language, key));
     }
   }
+  for (const strings of Object.values(translations)) {
+    for (const removed of [
+      'visibility_published',
+      'visibility_unpublished',
+      'alias_published',
+      'alias_unpublished',
+      'alias_notify_published',
+      'alias_notify_unpublished',
+      'pickup_unset',
+      'pickup_current',
+      'pickup_set',
+      'pickup_cleared',
+    ]) {
+      assert.equal(removed in strings, false, removed);
+    }
+  }
 });
 
 test('interpolates named parameters while preserving fallback behavior', () => {
   assert.equal(
     translate('en', 'alias_added', undefined, { id: 4, label: 'ACME' }),
-    'Alias #4 added: ACME (unpublished).',
+    'Alias #4 added: ACME.',
   );
   assert.equal(
     translate('de', 'missing_key', { de: {}, en: {} }),

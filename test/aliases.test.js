@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  ALIAS_VISIBILITY_PUBLISHED,
-  ALIAS_VISIBILITY_UNPUBLISHED,
+  canRemoveAlias,
   cleanAliasLabel,
   formatAliasList,
   parseAliasCommand,
@@ -32,7 +31,7 @@ test('parses alias add with trimmed and collapsed label text', () => {
   );
 });
 
-test('parses alias edit, remove, publish, and unpublish with optional hash ids', () => {
+test('parses alias edit and remove with optional hash ids', () => {
   const base = { chatId: 123, telegramUserId: 456 };
   assert.deepEqual(
     parseAliasCommand(message({ text: '/alias edit 3 Familie Müller' })),
@@ -46,14 +45,12 @@ test('parses alias edit, remove, publish, and unpublish with optional hash ids',
     parseAliasCommand(message({ text: '/alias remove #7' })),
     { kind: 'remove', id: 7, ...base },
   );
-  assert.deepEqual(
-    parseAliasCommand(message({ text: '/alias publish 2' })),
-    { kind: 'publish', id: 2, ...base },
-  );
-  assert.deepEqual(
-    parseAliasCommand(message({ text: '/alias unpublish #9' })),
-    { kind: 'unpublish', id: 9, ...base },
-  );
+});
+
+test('removes publish and unpublish commands because aliases are auto-published', () => {
+  const base = { chatId: 123, telegramUserId: 456 };
+  assert.deepEqual(parseAliasCommand(message({ text: '/alias publish 2' })), { kind: 'usage', ...base });
+  assert.deepEqual(parseAliasCommand(message({ text: '/alias unpublish #9' })), { kind: 'usage', ...base });
 });
 
 test('rejects malformed alias actions with usage or invalid descriptors', () => {
@@ -63,7 +60,7 @@ test('rejects malformed alias actions with usage or invalid descriptors', () => 
   assert.deepEqual(parseAliasCommand(message({ text: '/alias add' })), { kind: 'invalid', ...base });
   assert.deepEqual(parseAliasCommand(message({ text: '/alias add    ' })), { kind: 'invalid', ...base });
   assert.deepEqual(
-    parseAliasCommand(message({ text: `/alias add ${'x'.repeat(81)}` })),
+    parseAliasCommand(message({ text: `/alias add ${'x'.repeat(51)}` })),
     { kind: 'invalid', ...base },
   );
   for (const text of [
@@ -72,8 +69,8 @@ test('rejects malformed alias actions with usage or invalid descriptors', () => 
     '/alias edit 3',
     '/alias edit 3    ',
     '/alias remove 3 extra',
-    '/alias publish -1',
-    '/alias unpublish #0',
+    '/alias remove -1',
+    '/alias remove #0',
     '/alias remove 999999999999999999999',
   ]) {
     assert.deepEqual(parseAliasCommand(message({ text })), { kind: 'invalid', ...base }, text);
@@ -97,10 +94,10 @@ test('ignores groups, bot-suffixed aliases, unrelated commands, and malformed sh
   }
 });
 
-test('cleans alias labels within bounds', () => {
+test('cleans alias labels within the UI_SPEC name bound', () => {
   assert.equal(cleanAliasLabel('  Familie\t\nMüller  '), 'Familie Müller');
-  assert.equal(cleanAliasLabel('x'.repeat(80)), 'x'.repeat(80));
-  assert.equal(cleanAliasLabel('x'.repeat(81)), null);
+  assert.equal(cleanAliasLabel('x'.repeat(50)), 'x'.repeat(50));
+  assert.equal(cleanAliasLabel('x'.repeat(51)), null);
   assert.equal(cleanAliasLabel('   '), null);
   assert.equal(cleanAliasLabel(42), null);
 });
@@ -114,19 +111,24 @@ test('normalizes alias search labels for case, spaces, and German diacritics', (
   assert.equal(normalizeAliasLabel(null), '');
 });
 
-test('formats household alias lists with explicit visibility labels', () => {
-  assert.equal(ALIAS_VISIBILITY_PUBLISHED, 'published');
-  assert.equal(ALIAS_VISIBILITY_UNPUBLISHED, 'unpublished');
+test('protects aliases backed by Telegram members from removal', () => {
+  assert.equal(canRemoveAlias({ id: 1, memberId: null }), true);
+  assert.equal(canRemoveAlias({ id: 2 }), true);
+  assert.equal(canRemoveAlias({ id: 3, memberId: 4 }), false);
+  assert.equal(canRemoveAlias(null), false);
+});
+
+test('formats household alias lists without publication state', () => {
   assert.equal(formatAliasList('de', []), 'Noch keine Zustellnamen.');
   assert.equal(
     formatAliasList('de', [
-      { id: 1, displayLabel: 'Familie Müller', visibility: 'published' },
-      { id: 2, displayLabel: 'ACME', visibility: 'unpublished' },
+      { id: 1, displayLabel: 'Familie Müller' },
+      { id: 2, displayLabel: 'ACME' },
     ]),
-    'Zustellnamen:\n#1: Familie Müller (veröffentlicht)\n#2: ACME (nicht veröffentlicht)',
+    'Zustellnamen:\n#1: Familie Müller\n#2: ACME',
   );
   assert.equal(
-    formatAliasList('en', [{ id: 3, displayLabel: 'ACME', visibility: 'unpublished' }]),
-    'Delivery aliases:\n#3: ACME (unpublished)',
+    formatAliasList('en', [{ id: 3, displayLabel: 'ACME' }]),
+    'Delivery aliases:\n#3: ACME',
   );
 });

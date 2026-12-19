@@ -44,7 +44,10 @@ export const households = table('households', {
 export const pickupPreferences = table('pickup_preferences', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),
-  availabilityText: text('availability_text').notNull().default(''),
+  timesText: text('times_text'),
+  noteText: text('note_text'),
+  availabilityText: text('availability_text').notNull().default('')
+    .deprecated('replaced by times_text and note_text (ADR-0024)'),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 }, (t) => ({
   householdIdx: uniqueIndex('uidx_pickup_preferences_household').on(t.householdId),
@@ -53,13 +56,16 @@ export const pickupPreferences = table('pickup_preferences', {
 export const deliveryAliases = table('delivery_aliases', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),
+  memberId: integer('member_id'),
   displayLabel: text('display_label').notNull(),
   normalizedSearchLabel: text('normalized_search_label').notNull(),
-  visibility: text('visibility').notNull(),
+  visibility: text('visibility').notNull().deprecated('aliases are auto-published (ADR-0024)'),
   createdAt: createdAt(),
 }, (t) => ({
   householdIdx: index('idx_delivery_aliases_household').on(t.householdId),
   normalizedLabelIdx: index('idx_delivery_aliases_normalized_label').on(t.normalizedSearchLabel),
+  memberAliasIdx: uniqueIndex('uidx_delivery_aliases_member').on(t.memberId)
+    .where(sql`${t.memberId} IS NOT NULL`),
 }));
 
 export const members = table('members', {
@@ -70,6 +76,7 @@ export const members = table('members', {
   buildingId: integer('building_id').notNull(),
   status: text('status').notNull(),
   language: text('language').notNull(),
+  notificationsPausedAt: integer('notifications_paused_at', { mode: 'timestamp' }),
   joinedAt: integer('joined_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
   revokedAt: integer('revoked_at', { mode: 'timestamp' }),
   consumedInvitationId: integer('consumed_invitation_id'),
@@ -78,6 +85,15 @@ export const members = table('members', {
     .on(t.telegramUserId, t.buildingId)
     .where(sql`${t.status} = 'active'`),
   consumedInvitationIdx: uniqueIndex('uidx_members_consumed_invitation').on(t.consumedInvitationId),
+}));
+
+export const consentRecords = table('consent_records', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  telegramUserId: integer('telegram_user_id'),
+  policyVersion: text('policy_version').notNull(),
+  consentedAt: integer('consented_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+}, (t) => ({
+  telegramUserIdx: index('idx_consent_records_telegram_user').on(t.telegramUserId),
 }));
 
 export const invitations = table('invitations', {
@@ -99,6 +115,22 @@ export const invitations = table('invitations', {
     .where(sql`${t.purpose} = 'bootstrap' AND ${t.consumedAt} IS NULL AND ${t.revokedAt} IS NULL`),
 }));
 
+export const packages = table('packages', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  buildingId: integer('building_id').notNull(),
+  holdingHouseholdId: integer('holding_household_id').notNull(),
+  recipientHouseholdId: integer('recipient_household_id').notNull(),
+  recipientAliasId: integer('recipient_alias_id').notNull(),
+  recipientLabel: text('recipient_label').notNull(),
+  status: text('status').notNull(),
+  createdAt: createdAt(),
+  pickedUpAt: integer('picked_up_at', { mode: 'timestamp' }),
+}, (t) => ({
+  buildingStatusIdx: index('idx_packages_building_status').on(t.buildingId, t.status),
+  holdingHouseholdIdx: index('idx_packages_holding_household').on(t.holdingHouseholdId),
+  recipientHouseholdIdx: index('idx_packages_recipient_household').on(t.recipientHouseholdId),
+}));
+
 export const parcelReports = table('parcel_reports', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   buildingId: integer('building_id').notNull(),
@@ -109,11 +141,7 @@ export const parcelReports = table('parcel_reports', {
   state: text('state').notNull(),
   createdAt: createdAt(),
   resolvedAt: integer('resolved_at', { mode: 'timestamp' }),
-}, (t) => ({
-  buildingStateIdx: index('idx_parcel_reports_building_state').on(t.buildingId, t.state),
-  holdingHouseholdIdx: index('idx_parcel_reports_holding_household').on(t.holdingHouseholdId),
-  recipientHouseholdIdx: index('idx_parcel_reports_recipient_household').on(t.recipientHouseholdId),
-}));
+}).deprecated('replaced by packages (ADR-0024)');
 
 export const reportMessages = table('report_messages', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -121,9 +149,7 @@ export const reportMessages = table('report_messages', {
   authorHouseholdId: integer('author_household_id').notNull(),
   body: text('body').notNull(),
   createdAt: createdAt(),
-}, (t) => ({
-  reportCreatedIdx: index('idx_report_messages_report_created').on(t.reportId, t.createdAt),
-}));
+}).deprecated('simple packages have no report message thread (ADR-0024)');
 
 export const notificationJobs = table('notification_jobs', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -135,10 +161,7 @@ export const notificationJobs = table('notification_jobs', {
   nextAttemptAt: integer('next_attempt_at', { mode: 'timestamp' }),
   deduplicationKey: text('deduplication_key').notNull(),
   createdAt: createdAt(),
-}, (t) => ({
-  deduplicationKeyIdx: uniqueIndex('uidx_notification_jobs_deduplication_key').on(t.deduplicationKey),
-  stateAttemptIdx: index('idx_notification_jobs_state_next_attempt').on(t.state, t.nextAttemptAt),
-}));
+}).deprecated('notifications are sent directly without jobs (ADR-0024)');
 
 export const securityLog = table('security_log', {
   id: integer('id').primaryKey({ autoIncrement: true }),

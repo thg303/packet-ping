@@ -1,15 +1,13 @@
 import { api } from 'sdk';
 
 import {
-  ALIAS_VISIBILITY_PUBLISHED,
-  ALIAS_VISIBILITY_UNPUBLISHED,
   formatAliasList,
   parseAliasCommand,
 } from '../lib/domain/aliases.js';
 import { translate, translations } from '../lib/domain/i18n.js';
 import { parseLanguageCommand } from '../lib/domain/language.js';
 import { normalizeAliasLabel } from '../lib/domain/normalize.js';
-import { parsePickupCommand } from '../lib/domain/pickup.js';
+import { formatPickupInfo, parsePickupCommand } from '../lib/domain/pickup.js';
 import { isValidInvitationToken } from '../lib/domain/redemption.js';
 import { getStartReply, parseStartMessage } from '../lib/domain/start.js';
 import { writeLog } from '../lib/log.js';
@@ -18,13 +16,14 @@ import {
   deleteAlias,
   listHouseholdAliases,
   updateAliasLabel,
-  updateAliasVisibility,
 } from '../lib/store/aliases.js';
 import { findActiveMember, findOtherActiveMembers, setMemberLanguage } from '../lib/store/members.js';
 import {
-  clearPickupAvailability,
-  getPickupAvailability,
-  setPickupAvailability,
+  clearPickupTimes,
+  getPickupInfo,
+  removePickupNote,
+  setPickupNote,
+  setPickupTimes,
 } from '../lib/store/pickup.js';
 import { redeemInvitation } from '../lib/store/redemption.js';
 
@@ -211,44 +210,24 @@ async function handleAlias(command, chatType, ctx) {
         notification = { key: 'alias_notify_updated', params: { label: updated.displayLabel } };
       }
     } else if (command.kind === 'remove') {
-      const removed = await deleteAlias({
+      const result = await deleteAlias({
         householdId: member.householdId,
         aliasId: command.id,
       });
-      if (!removed) {
+      if (result.kind === 'member_alias') {
+        text = translate(language, 'alias_member_protected');
+        event = 'alias_member_protected';
+      } else if (result.kind !== 'removed') {
         text = translate(language, 'alias_not_found');
         event = 'alias_not_found';
       } else {
+        const removed = result.alias;
         text = translate(language, 'alias_removed', translations, {
           id: removed.id,
           label: removed.displayLabel,
         });
         event = 'alias_removed';
         notification = { key: 'alias_notify_removed', params: { label: removed.displayLabel } };
-      }
-    } else if (command.kind === 'publish' || command.kind === 'unpublish') {
-      const published = command.kind === 'publish';
-      const result = await updateAliasVisibility({
-        householdId: member.householdId,
-        aliasId: command.id,
-        visibility: published ? ALIAS_VISIBILITY_PUBLISHED : ALIAS_VISIBILITY_UNPUBLISHED,
-      });
-      if (!result) {
-        text = translate(language, 'alias_not_found');
-        event = 'alias_not_found';
-      } else {
-        const updated = result.alias;
-        text = translate(language, published ? 'alias_published' : 'alias_unpublished', translations, {
-          id: updated.id,
-          label: updated.displayLabel,
-        });
-        event = published ? 'alias_published' : 'alias_unpublished';
-        if (result.changed) {
-          notification = {
-            key: published ? 'alias_notify_published' : 'alias_notify_unpublished',
-            params: { label: updated.displayLabel },
-          };
-        }
       }
     } else {
       text = translate(language, 'alias_usage');
@@ -287,24 +266,33 @@ async function handlePickup(command, chatType, ctx) {
     let event;
 
     if (command.kind === 'show') {
-      const availability = await getPickupAvailability(member.householdId);
-      const status = availability
-        ? translate(language, 'pickup_current', translations, { text: availability })
-        : translate(language, 'pickup_unset');
-      text = `${status}\n\n${translate(language, 'pickup_usage')}`;
+      const info = await getPickupInfo(member.householdId);
+      text = `${formatPickupInfo(language, info)}\n\n${translate(language, 'pickup_usage')}`;
       event = 'pickup_shown';
-    } else if (command.kind === 'clear') {
-      await clearPickupAvailability(member.householdId);
-      text = translate(language, 'pickup_cleared');
-      event = 'pickup_cleared';
-    } else if (command.kind === 'set') {
-      await setPickupAvailability({
+    } else if (command.kind === 'clear_times') {
+      await clearPickupTimes(member.householdId);
+      text = translate(language, 'pickup_times_cleared');
+      event = 'pickup_times_cleared';
+    } else if (command.kind === 'set_times') {
+      await setPickupTimes({
         householdId: member.householdId,
-        availabilityText: command.text,
+        timesText: command.text,
         now: new Date(),
       });
-      text = translate(language, 'pickup_set');
-      event = 'pickup_set';
+      text = translate(language, 'pickup_times_set');
+      event = 'pickup_times_set';
+    } else if (command.kind === 'clear_note') {
+      await removePickupNote(member.householdId);
+      text = translate(language, 'pickup_note_removed');
+      event = 'pickup_note_removed';
+    } else if (command.kind === 'set_note') {
+      await setPickupNote({
+        householdId: member.householdId,
+        noteText: command.text,
+        now: new Date(),
+      });
+      text = translate(language, 'pickup_note_set');
+      event = 'pickup_note_set';
     } else {
       text = translate(language, 'pickup_invalid');
       event = 'pickup_invalid';

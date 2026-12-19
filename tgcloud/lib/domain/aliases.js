@@ -1,8 +1,6 @@
 import { translate, translations } from './i18n.js';
 
-export const ALIAS_VISIBILITY_PUBLISHED = 'published';
-export const ALIAS_VISIBILITY_UNPUBLISHED = 'unpublished';
-const MAX_ALIAS_LABEL_LENGTH = 80;
+const MAX_ALIAS_LABEL_LENGTH = 50;
 const ALIAS_COMMAND = /^\/alias(?:[ \t\r\n]+([\s\S]+))?$/;
 const ID_TOKEN = /^#?([1-9][0-9]*)$/;
 const EDIT_ARGS = /^(#?[1-9][0-9]*)(?:[ \t\r\n]+([\s\S]+))?$/;
@@ -51,11 +49,15 @@ export function parseAliasCommand(message) {
       ? { kind: 'edit', id, label, ...base }
       : { kind: 'invalid', ...base };
   }
-  if (action === 'remove' || action === 'publish' || action === 'unpublish') {
+  if (action === 'remove') {
     const id = parseId(args);
-    return id !== null ? { kind: action, id, ...base } : { kind: 'invalid', ...base };
+    return id !== null ? { kind: 'remove', id, ...base } : { kind: 'invalid', ...base };
   }
   return { kind: 'usage', ...base };
+}
+
+export function canRemoveAlias(alias) {
+  return Boolean(alias) && (alias.memberId === null || alias.memberId === undefined);
 }
 
 export function formatAliasList(language, aliases) {
@@ -65,10 +67,6 @@ export function formatAliasList(language, aliases) {
   const lines = aliases.map((alias) => translate(language, 'alias_list_item', translations, {
     id: alias.id,
     label: alias.displayLabel,
-    visibility: translate(
-      language,
-      alias.visibility === ALIAS_VISIBILITY_PUBLISHED ? 'visibility_published' : 'visibility_unpublished',
-    ),
   }));
   return `${translate(language, 'alias_list_header')}\n${lines.join('\n')}`;
 }

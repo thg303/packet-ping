@@ -1,4 +1,4 @@
-import db, { and, asc, eq, ne } from 'sdk/db';
+import db, { and, asc, eq, isNull, ne } from 'sdk/db';
 
 import { members } from '../../schema.js';
 
@@ -13,6 +13,7 @@ export async function findOtherActiveMembers(householdId, excludeMemberId) {
   return db.select().from(members).where(and(
     eq(members.householdId, householdId),
     eq(members.status, 'active'),
+    isNull(members.notificationsPausedAt),
     ne(members.id, excludeMemberId),
   )).orderBy(asc(members.id)).all();
 }
