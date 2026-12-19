@@ -16,12 +16,27 @@ test('parses a private /invite command from an active member', () => {
     kind: 'invite',
     chatId: 123,
     telegramUserId: 456,
+    language: 'en',
   });
   assert.deepEqual(parseInviteCommand(message({ text: '  /invite  ' })), {
     kind: 'invite',
     chatId: 123,
     telegramUserId: 456,
+    language: 'en',
   });
+  assert.deepEqual(
+    parseInviteCommand({
+      chat: { id: 123, type: 'private' },
+      from: { id: 456, language_code: 'zz-ZZ' },
+      text: '/invite',
+    }),
+    {
+      kind: 'invite',
+      chatId: 123,
+      telegramUserId: 456,
+      language: 'de',
+    },
+  );
 });
 
 test('ignores groups, extra arguments, bot-suffixed commands, and malformed shapes', () => {

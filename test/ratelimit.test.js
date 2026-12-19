@@ -47,7 +47,6 @@ test('allows up to the limit and rejects further attempts in the window', async 
   assert.equal(results.slice(0, limit).every((result) => result.allowed), true);
   assert.equal(results[limit].allowed, false);
   assert.equal(results[limit + 1].allowed, false);
-  assert.equal(results[limit].count, limit + 1);
   assert.equal(store.calls[0].key, 'rl:search:101');
   assert.deepEqual(store.calls[0].options, { ttl: RATE_LIMITS.search.windowSeconds });
   assert.equal(store.calls.every((call) => call.delta === 1), true);

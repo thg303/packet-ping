@@ -1,6 +1,6 @@
 import { api } from 'sdk';
 
-import { CONSENT_POLICY_VERSION, PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '../lib/config.js';
+import { CONSENT_POLICY_VERSION, PRIVACY_POLICY_URL } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
@@ -17,7 +17,6 @@ import {
   householdScreen,
   invitationInvalidScreen,
   isMineScreenText,
-  legalScreen,
   mainMenuScreen,
   mineScreen,
   nameScreen,
@@ -279,7 +278,6 @@ async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields)
 }
 
 async function deliverPackagePlan(ctx, member, packageId, fields) {
-  if (!ctx?.update) return;
   try {
     const plan = await getPlanForPackage({
       telegramUserId: member.telegramUserId,
@@ -288,7 +286,11 @@ async function deliverPackagePlan(ctx, member, packageId, fields) {
     });
     if (plan.kind !== 'ok') {
       writeLog('package_plan', { ...fields, outcome: plan.kind });
-      return;
+      return { kind: plan.kind };
+    }
+    if (!ctx?.update) {
+      writeLog('package_plan', { ...fields, outcome: 'preview' });
+      return { kind: 'preview' };
     }
     const sent = await sendPlanPhoto({
       chatId: member.privateChatId,
@@ -302,12 +304,14 @@ async function deliverPackagePlan(ctx, member, packageId, fields) {
       ...fields,
       outcome: sent.ok ? sent.via : 'unavailable',
     });
+    return { kind: sent.ok ? 'sent' : 'unavailable' };
   } catch (error) {
     writeLog('package_plan', {
       ...fields,
       outcome: 'failed',
       error_name: errorName(error),
     });
+    return { kind: 'failed' };
   }
 }
 
@@ -327,6 +331,13 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
 
   if (parsed.key === 'pkg:mine') {
     return editMineScreen(query, ctx, member, fields);
+  }
+
+  if (parsed.key === 'pkg:plan') {
+    return deliverPackagePlan(ctx, member, parsed.id, {
+      ...fields,
+      language: member.language,
+    });
   }
 
   if (parsed.key === 'pkg:picked') {
@@ -428,20 +439,32 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       packageId: created.id,
       ctx,
     });
-    const response = await editScreen(query, ctx, sentScreen(member.language, {
+    let planPackageId = null;
+    try {
+      const plan = await getPlanForPackage({
+        telegramUserId: member.telegramUserId,
+        member,
+        packageId: created.id,
+      });
+      if (plan.kind === 'ok') planPackageId = created.id;
+    } catch (error) {
+      writeLog('package_plan', {
+        ...fields,
+        language: member.language,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+    return editScreen(query, ctx, sentScreen(member.language, {
       name: resolved.alias.displayLabel,
       flat: duplicate ? resolved.flat : null,
       times: pickup.times,
       note: pickup.note,
+      planPackageId,
     }), 'package_sent', {
       ...fields,
       language: member.language,
     });
-    await deliverPackagePlan(ctx, member, created.id, {
-      ...fields,
-      language: member.language,
-    });
-    return response;
   }
 
   writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });
@@ -504,23 +527,6 @@ async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbac
   return ctx?.update ? null : { ignored: true };
 }
 
-async function handleLegalCallback(query, ctx, telegramUserId, fallbackLanguage, fields) {
-  const member = await findActiveMember(telegramUserId);
-  if (!member) {
-    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
-      ...fields,
-      language: fallbackLanguage,
-    });
-  }
-  return editScreen(
-    query,
-    ctx,
-    legalScreen(member.language, PRIVACY_POLICY_URL, TERMS_OF_USE_URL),
-    'legal',
-    { ...fields, language: member.language },
-  );
-}
-
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
   const member = await findActiveMember(telegramUserId);
   if (member) return showMemberMenu(query, ctx, member, fallbackLanguage, fields);
@@ -560,11 +566,11 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     : 'unknown';
   const fallbackLanguage = resolveLanguage(query?.from?.language_code);
   const fields = { chat_type: chatType, language: fallbackLanguage };
+  if (query?.id !== undefined) await answerCallback(query, ctx, fields);
   if (ctx?.update?.update_id !== undefined && await isDuplicateUpdate(ctx.update.update_id)) {
     writeLog('update_duplicate', { chat_type: chatType, outcome: 'ignored' });
     return null;
   }
-  if (query?.id !== undefined) await answerCallback(query, ctx, fields);
 
   if (chatType !== 'private') {
     writeLog('callback_ignored', { chat_type: chatType, outcome: 'ignored' });
@@ -608,9 +614,6 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'acct') {
       return await handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
-    }
-    if (parsed.area === 'legal') {
-      return await handleLegalCallback(query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
     writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });

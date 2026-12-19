@@ -63,19 +63,6 @@ export function mainMenuScreen(language, name) {
   };
 }
 
-export function legalScreen(language, privacyUrl, termsUrl) {
-  return {
-    text: translate(language, 'legal_text', translations),
-    reply_markup: keyboard([
-      [
-        { text: translate(language, 'legal_privacy_button', translations), url: privacyUrl },
-        { text: translate(language, 'legal_terms_button', translations), url: termsUrl },
-      ],
-      [button(language, 'legal_back_button', 'menu:main')],
-    ]),
-  };
-}
-
 export function inviteScreen(language, link) {
   return {
     text: translate(language, 'invite_text', translations, { link }),
@@ -220,7 +207,13 @@ export function searchResultsScreen(language, query, matches) {
   return { text, reply_markup: keyboard(rows) };
 }
 
-export function sentScreen(language, { name, flat = null, times = null, note = null }) {
+export function sentScreen(language, {
+  name,
+  flat = null,
+  times = null,
+  note = null,
+  planPackageId = null,
+}) {
   const nameWithFlat = flat
     ? translate(language, 'sent_name_with_flat', translations, { name, flat })
     : name;
@@ -235,11 +228,18 @@ export function sentScreen(language, { name, flat = null, times = null, note = n
       `${translate(language, 'sent_note_heading', translations, { name })}\n${isolateMixedDirection(language, note)}`,
     );
   }
+  const rows = [];
+  if (planPackageId !== null) {
+    rows.push([button(
+      language,
+      'sent_plan_button',
+      formatCallbackData('pkg:plan', planPackageId),
+    )]);
+  }
+  rows.push([button(language, 'sent_back_button', 'menu:main')]);
   return {
     text: paragraphs.join('\n\n'),
-    reply_markup: keyboard([
-      [button(language, 'sent_back_button', 'menu:main')],
-    ]),
+    reply_markup: keyboard(rows),
   };
 }
 

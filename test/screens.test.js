@@ -16,7 +16,6 @@ import {
   invitationInvalidScreen,
   inviteScreen,
   isMineScreenText,
-  legalScreen,
   mainMenuScreen,
   mineScreen,
   nameScreen,
@@ -238,7 +237,7 @@ test('builds received and search result screens', () => {
   });
 });
 
-test('builds the sent screen with optional pickup blocks and duplicate flat', () => {
+test('builds the sent screen with optional pickup blocks, duplicate flat, and plan button', () => {
   assert.deepEqual(sentScreen('en', {
     name: 'Müller',
     flat: 'Flat 1',
@@ -254,6 +253,21 @@ test('builds the sent screen with optional pickup blocks and duplicate flat', ()
     text: 'Ada was notified that a package is waiting.',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
+    },
+  });
+  assert.deepEqual(sentScreen('en', {
+    name: 'Ada',
+    flat: null,
+    times: null,
+    note: null,
+    planPackageId: 42,
+  }), {
+    text: 'Ada was notified that a package is waiting.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🏠 View floor plan', callback_data: 'pkg:plan:42' }],
+        [{ text: '⬅️ Back to menu', callback_data: 'menu:main' }],
+      ],
     },
   });
 });
@@ -430,24 +444,6 @@ test('builds the delegated invitation reply with a deep link and back button', (
   });
 });
 
-test('builds the legal screen with hosted privacy and terms URL buttons', () => {
-  assert.deepEqual(legalScreen(
-    'en',
-    'https://example.test/privacy',
-    'https://example.test/terms',
-  ), {
-    text: 'Privacy and legal',
-    reply_markup: {
-      inline_keyboard: [
-        [
-          { text: '🔒 Privacy policy', url: 'https://example.test/privacy' },
-          { text: '📄 Terms of use', url: 'https://example.test/terms' },
-        ],
-        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
-      ],
-    },
-  });
-});
 
 test('preserves screen callbacks, URLs, and short button labels across all six languages', () => {
   const languages = ['de', 'en', 'ru', 'uk', 'tr', 'ar'];
@@ -476,7 +472,13 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
       pickupNoteEditScreen(language, 'Ring twice'),
       receivedScreen(language),
       searchResultsScreen(language, 'Ada', matches),
-      sentScreen(language, { name: 'Ada', flat: 'Flat 1', times: 'Mon', note: 'Note' }),
+      sentScreen(language, {
+        name: 'Ada',
+        flat: 'Flat 1',
+        times: 'Mon',
+        note: 'Note',
+        planPackageId: 42,
+      }),
       packageNotificationScreen(language, {
         personName: 'Müller',
         holderName: 'Ada',
@@ -494,7 +496,6 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
       accountScreen(language, { paused: true }),
       accountDeleteConfirmScreen(language),
       accountDeletedScreen(language),
-      legalScreen(language, 'https://example.test/privacy', 'https://example.test/terms'),
     ];
   };
   const callbacks = (screen) => {

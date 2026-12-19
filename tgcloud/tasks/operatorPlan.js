@@ -1,15 +1,9 @@
 import { api } from 'sdk';
 
 import { asOperatorError, OperatorError } from '../lib/domain/operator-error.js';
-import { MAX_PLAN_BYTES, validatePlanInput } from '../lib/domain/plans.js';
+import { MAX_PLAN_BYTES, toBytes, validatePlanInput } from '../lib/domain/plans.js';
 import { writeLog } from '../lib/log.js';
 import { saveApartmentPlan } from '../lib/store/plans.js';
-
-function toBytes(value) {
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  return null;
-}
 
 export default async function operatorPlan(rawInput) {
   try {

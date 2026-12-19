@@ -209,7 +209,16 @@ async function botUsername() {
 }
 
 async function handleInvite(command, chatType, ctx) {
-  const fields = { chat_type: chatType };
+  const fields = {
+    chat_type: chatType,
+    language: command.language,
+  };
+  const sendInviteFailed = (language) => sendReply({
+    chatId: command.chatId,
+    language,
+    text: translate(language, 'invite_failed', translations),
+  }, 'invite_failed', { ...fields, language }, ctx);
+
   try {
     const member = await findActiveMember(command.telegramUserId);
     if (!member) {
@@ -219,30 +228,11 @@ async function handleInvite(command, chatType, ctx) {
 
     const language = member.language;
     fields.language = language;
-    let username;
-    try {
-      username = await botUsername();
-    } catch (error) {
-      writeLog('invite_failed', {
-        ...fields,
-        outcome: 'failed',
-        error_name: errorName(error),
-      });
-      return sendReply({
-        chatId: command.chatId,
-        language,
-        text: translate(language, 'invite_failed', translations),
-      }, 'invite_failed', fields, ctx);
-    }
-
+    const username = await botUsername();
     const issued = await issueDelegatedInvitation({ member, now: new Date() });
     if (!issued.ok) {
       writeLog('invite_failed', { ...fields, outcome: 'rejected' });
-      return sendReply({
-        chatId: command.chatId,
-        language,
-        text: translate(language, 'invite_failed', translations),
-      }, 'invite_failed', fields, ctx);
+      return sendInviteFailed(language);
     }
 
     const link = buildDeepLink(username, issued.token);
@@ -252,11 +242,11 @@ async function handleInvite(command, chatType, ctx) {
     }, 'invite', fields, ctx);
   } catch (error) {
     writeLog('invite_failed', {
-      chat_type: chatType,
+      ...fields,
       outcome: 'failed',
       error_name: errorName(error),
     });
-    return null;
+    return sendInviteFailed(fields.language);
   }
 }
 
@@ -715,7 +705,7 @@ async function handleFreeText(message, chatType, ctx) {
         });
         return sendReply({
           chatId,
-          text: translate(language, 'name_retry', translations),
+          text: translate(language, 'search_rate_limited', translations),
         }, 'search_rate_limited', {
           chat_type: chatType,
           language,

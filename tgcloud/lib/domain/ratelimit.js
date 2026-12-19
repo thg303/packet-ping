@@ -11,13 +11,9 @@ export function rateLimitKey(action, subjectId) {
 
 export async function checkRateLimit({ store, action, subjectId }) {
   const policy = RATE_LIMITS[action];
-  if (!policy) return { allowed: false, count: null, limit: null };
+  if (!policy) return { allowed: false };
   const count = await store.incr(rateLimitKey(action, subjectId), 1, {
     ttl: policy.windowSeconds,
   });
-  return {
-    allowed: count <= policy.limit,
-    count,
-    limit: policy.limit,
-  };
+  return { allowed: count <= policy.limit };
 }

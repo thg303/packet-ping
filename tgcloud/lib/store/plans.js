@@ -1,18 +1,13 @@
-import db, { and, asc, eq, isNotNull } from 'sdk/db';
+import db, { and, eq, isNotNull } from 'sdk/db';
 
-import { apartments, buildings, households, members, packages } from '../../schema.js';
+import { apartments, buildings, households, packages } from '../../schema.js';
 import { OperatorError } from '../domain/operator-error.js';
-import { authorizePlanAccess } from '../domain/plans.js';
-
-function asBytes(value) {
-  if (value instanceof Uint8Array) return value;
-  if (value instanceof ArrayBuffer) return new Uint8Array(value);
-  return null;
-}
+import { authorizePlanAccess, toBytes } from '../domain/plans.js';
+import { findActiveMember, revalidateActiveMember } from './members.js';
 
 function sameBytes(left, right) {
-  const a = asBytes(left);
-  const b = asBytes(right);
+  const a = toBytes(left);
+  const b = toBytes(right);
   if (!a || !b || a.length !== b.length) return false;
   for (let index = 0; index < a.length; index += 1) {
     if (a[index] !== b[index]) return false;
@@ -37,7 +32,7 @@ async function planTarget(buildingKey, apartmentKey) {
 }
 
 export async function saveApartmentPlan({ buildingKey, apartmentKey, blob, fileId }) {
-  const bytes = asBytes(blob);
+  const bytes = toBytes(blob);
   if (!bytes || bytes.length === 0) {
     throw new OperatorError('PLAN_UNAVAILABLE', 'Apartment plan is unavailable');
   }
@@ -71,16 +66,9 @@ export async function getPlanForPackage({ telegramUserId, member, packageId }) {
 
   let activeMember;
   if (member && Number.isSafeInteger(member.id)) {
-    activeMember = await db.select().from(members).where(and(
-      eq(members.id, member.id),
-      eq(members.telegramUserId, userId),
-      eq(members.status, 'active'),
-    )).get();
+    activeMember = await revalidateActiveMember({ id: member.id, telegramUserId: userId });
   } else {
-    activeMember = await db.select().from(members).where(and(
-      eq(members.telegramUserId, userId),
-      eq(members.status, 'active'),
-    )).orderBy(asc(members.id)).limit(1).get();
+    activeMember = await findActiveMember(userId);
   }
   if (!activeMember) return { kind: 'not_member' };
 
@@ -102,7 +90,7 @@ export async function getPlanForPackage({ telegramUserId, member, packageId }) {
   if (!apartment || apartment.buildingId !== packageRow.buildingId) {
     return { kind: 'forbidden' };
   }
-  const blob = asBytes(apartment.planBlob);
+  const blob = toBytes(apartment.planBlob);
   if (!blob || blob.length === 0) return { kind: 'no_plan' };
 
   return {

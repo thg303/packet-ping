@@ -1,38 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { dedupeUpdate, updateDedupeKey, UPDATE_DEDUPE_TTL_SECONDS } = await import(
-  '../tgcloud/lib/domain/dedupe.js'
-);
+const { dedupeUpdate } = await import('../tgcloud/lib/domain/dedupe.js');
 
 function createKv() {
   const entries = new Map();
-  const calls = [];
+  let addCalls = 0;
+  let nowMs = 0;
   return {
-    entries,
-    calls,
-    async add(key, value, options) {
-      calls.push({ key, value, options });
-      if (entries.has(key)) return false;
-      entries.set(key, { value, options });
+    get addCalls() {
+      return addCalls;
+    },
+    advance(seconds) {
+      nowMs += seconds * 1000;
+    },
+    async add(key, value, options = {}) {
+      addCalls += 1;
+      const existing = entries.get(key);
+      if (existing && existing.expiresAt > nowMs) return false;
+      entries.set(key, {
+        value,
+        expiresAt: nowMs + (options.ttl ?? 0) * 1000,
+      });
       return true;
     },
   };
 }
 
-test('duplicate update IDs are claimed only once for 24 hours', async () => {
+test('duplicate update IDs are claimed once and released after the 24-hour window', async () => {
   const store = createKv();
   const first = await dedupeUpdate({ store, updateId: 7001 });
   const duplicate = await dedupeUpdate({ store, updateId: 7001 });
 
   assert.deepEqual(first, { duplicate: false, checked: true });
   assert.deepEqual(duplicate, { duplicate: true, checked: true });
-  assert.equal(UPDATE_DEDUPE_TTL_SECONDS, 86400);
-  assert.equal(updateDedupeKey(7001), 'upd:7001');
-  assert.deepEqual(store.calls, [
-    { key: 'upd:7001', value: 1, options: { ttl: 86400 } },
-    { key: 'upd:7001', value: 1, options: { ttl: 86400 } },
-  ]);
+
+  store.advance(24 * 60 * 60 - 1);
+  assert.equal((await dedupeUpdate({ store, updateId: 7001 })).duplicate, true);
+
+  store.advance(1);
+  assert.equal((await dedupeUpdate({ store, updateId: 7001 })).duplicate, false);
 });
 
 test('different update IDs are tracked independently', async () => {
@@ -51,8 +58,7 @@ test('missing or malformed update IDs skip de-duplication without touching the s
       checked: false,
     });
   }
-  assert.equal(store.calls.length, 0);
-  assert.equal(updateDedupeKey(undefined), null);
+  assert.equal(store.addCalls, 0);
 });
 
 test('a repeated update cannot repeat a membership or package side effect', async () => {

@@ -1,3 +1,4 @@
+import { authorizePackageAccess } from './auth.js';
 import { invalidInput } from './operator-error.js';
 import { key, object } from './operator-input.js';
 
@@ -7,6 +8,12 @@ const MAX_FILE_ID_LENGTH = 512;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 export const MAX_PLAN_BYTES = 10 * 1024 * 1024;
+
+export function toBytes(value) {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  return null;
+}
 
 function fileId(value, path) {
   if (typeof value !== 'string') throw invalidInput(path);
@@ -117,13 +124,9 @@ export function validatePlanInput(input) {
 }
 
 export function authorizePlanAccess({ member, packageRow, recipientHousehold }) {
-  if (!member || member.status !== 'active') return { ok: false, reason: 'not_member' };
-  if (!packageRow) return { ok: false, reason: 'not_found' };
+  const access = authorizePackageAccess({ member, packageRow, as: 'holder' });
+  if (!access.ok) return access;
   if (packageRow.status !== 'waiting' && packageRow.status !== 'picked_up') {
-    return { ok: false, reason: 'forbidden' };
-  }
-  if (member.buildingId !== packageRow.buildingId
-    || member.householdId !== packageRow.holdingHouseholdId) {
     return { ok: false, reason: 'forbidden' };
   }
   if (!recipientHousehold
