@@ -1,11 +1,47 @@
 import { api } from 'sdk';
 
 import { translate, translations } from './domain/i18n.js';
+import { packageNotificationScreen } from './domain/screens.js';
 import { writeLog } from './log.js';
 import { findOtherActiveMembers } from './store/members.js';
 
 function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
+}
+
+export async function notifyPackageWaiting({
+  members,
+  personName,
+  holderName,
+  holderFlat,
+  packageId,
+  ctx,
+}) {
+  if (!ctx?.update) return;
+
+  for (const member of members) {
+    const fields = { chat_type: 'private', language: member.language };
+    const screen = packageNotificationScreen(member.language, {
+      personName,
+      holderName,
+      holderFlat,
+      packageId,
+    });
+    try {
+      await api.sendMessage({
+        chat_id: member.privateChatId,
+        text: screen.text,
+        reply_markup: screen.reply_markup,
+      });
+      writeLog('package_notify', { ...fields, outcome: 'sent' });
+    } catch (error) {
+      writeLog('package_notify', {
+        ...fields,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+  }
 }
 
 export async function notifyAliasChange(member, ctx, key, params) {

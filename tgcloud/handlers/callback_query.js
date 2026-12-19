@@ -16,17 +16,25 @@ import {
   pickupNoteEditScreen,
   pickupScreen,
   pickupTimesEditScreen,
+  receivedScreen,
+  sentScreen,
 } from '../lib/domain/screens.js';
 import { writeLog } from '../lib/log.js';
-import { notifyAliasChange } from '../lib/notify.js';
+import { notifyAliasChange, notifyPackageWaiting } from '../lib/notify.js';
 import {
   deleteAlias,
   getMemberAliasLabel,
   listHouseholdAliases,
 } from '../lib/store/aliases.js';
 import { recordConsent } from '../lib/store/consents.js';
-import { findActiveMember } from '../lib/store/members.js';
+import { findActiveMember, findActiveUnpausedMembers } from '../lib/store/members.js';
+import {
+  createPackage,
+  getHoldingContext,
+  resolveRecipientAlias,
+} from '../lib/store/packages.js';
 import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
+import { clearSearchResults, getSearchResults } from '../lib/store/searchContext.js';
 import {
   clearAwaiting,
   getPendingInvitation,
@@ -220,6 +228,95 @@ async function handlePickupCallback(parsed, query, ctx, telegramUserId, fallback
   return ctx?.update ? null : { ignored: true };
 }
 
+async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields) {
+  await setAwaiting(telegramUserId, {
+    state: 'search',
+    promptChatId: query.message.chat.id,
+    promptMessageId: query.message.message_id,
+  });
+  return editScreen(query, ctx, receivedScreen(member.language), 'received', {
+    ...fields,
+    language: member.language,
+  });
+}
+
+async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const member = await findActiveMember(telegramUserId);
+  if (!member) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+
+  if (parsed.key === 'pkg:new') {
+    await clearSearchResults(telegramUserId);
+    return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
+  }
+
+  if (parsed.key === 'pkg:for') {
+    const searchResults = await getSearchResults(telegramUserId);
+    await clearSearchResults(telegramUserId);
+    const resolved = await resolveRecipientAlias({
+      buildingId: member.buildingId,
+      aliasId: parsed.id,
+    });
+    if (!resolved || resolved.household.id === member.householdId) {
+      writeLog('package_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: resolved ? 'self' : 'unavailable',
+      });
+      return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
+    }
+
+    const holding = await getHoldingContext({
+      buildingId: member.buildingId,
+      householdId: member.householdId,
+    });
+    if (!holding) {
+      writeLog('package_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'holder_unavailable',
+      });
+      return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
+    }
+
+    const created = await createPackage({
+      buildingId: member.buildingId,
+      holdingHouseholdId: member.householdId,
+      recipientHouseholdId: resolved.household.id,
+      recipientAliasId: resolved.alias.id,
+      recipientLabel: resolved.alias.displayLabel,
+      now: new Date(),
+    });
+    const duplicate = searchResults.find((item) => item.id === parsed.id)?.showFlat ?? false;
+    const pickup = await getPickupInfo(resolved.household.id);
+    const recipients = await findActiveUnpausedMembers(resolved.household.id);
+    await notifyPackageWaiting({
+      members: recipients,
+      personName: resolved.alias.displayLabel,
+      holderName: holding.holderName,
+      holderFlat: holding.holderFlat,
+      packageId: created.id,
+      ctx,
+    });
+    return editScreen(query, ctx, sentScreen(member.language, {
+      name: resolved.alias.displayLabel,
+      flat: duplicate ? resolved.flat : null,
+      times: pickup.times,
+      note: pickup.note,
+    }), 'package_sent', {
+      ...fields,
+      language: member.language,
+    });
+  }
+
+  writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });
+  return ctx?.update ? null : { ignored: true };
+}
+
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
   const member = await findActiveMember(telegramUserId);
   if (member) return showMemberMenu(query, ctx, member, fallbackLanguage, fields);
@@ -297,6 +394,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'times') {
       return await handlePickupCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'pkg') {
+      return await handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
     writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });

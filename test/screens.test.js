@@ -13,9 +13,13 @@ import {
   invitationInvalidScreen,
   mainMenuScreen,
   nameScreen,
+  packageNotificationScreen,
   pickupNoteEditScreen,
   pickupScreen,
   pickupTimesEditScreen,
+  receivedScreen,
+  searchResultsScreen,
+  sentScreen,
 } from '../tgcloud/lib/domain/screens.js';
 
 test('builds the consent screen with the hosted privacy policy URL and agree callback', () => {
@@ -190,6 +194,75 @@ test('builds pickup edit prompts with current value or fallback', () => {
     text: "Write a note for whoever holds your package.\nExample: Please ring twice.\n\nNeighbours holding your package can see it. Don't include anything sensitive, like when you're away.",
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
+    },
+  });
+});
+
+test('builds received and search result screens', () => {
+  assert.deepEqual(receivedScreen('en'), {
+    text: 'Who is the package for?\nType the first letters of their name.',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'menu:main' }]],
+    },
+  });
+  assert.deepEqual(searchResultsScreen('en', 'Muller', [
+    { id: 1, displayLabel: 'Müller', showFlat: true, flat: 'Flat 1' },
+    { id: 4, displayLabel: 'Ada', showFlat: false, flat: 'Flat 4' },
+  ]), {
+    text: 'Pick the person:',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: 'Müller · flat Flat 1', callback_data: 'pkg:for:1' }],
+        [{ text: 'Ada', callback_data: 'pkg:for:4' }],
+        [{ text: '🔍 Search again', callback_data: 'pkg:new' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+  assert.deepEqual(searchResultsScreen('en', 'zzz', []), {
+    text: 'No match for "zzz". Check the spelling and try again.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🔍 Search again', callback_data: 'pkg:new' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('builds the sent screen with optional pickup blocks and duplicate flat', () => {
+  assert.deepEqual(sentScreen('en', {
+    name: 'Müller',
+    flat: 'Flat 1',
+    times: 'Mon-Fri 18:00',
+    note: 'Ring twice',
+  }), {
+    text: 'Müller (flat Flat 1) was notified that a package is waiting.\n\nBest pickup times:\nMon-Fri 18:00\n\nNote from Müller:\nRing twice',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
+    },
+  });
+  assert.deepEqual(sentScreen('en', { name: 'Ada', flat: null, times: null, note: null }), {
+    text: 'Ada was notified that a package is waiting.',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
+    },
+  });
+});
+
+test('builds the package notification message and buttons', () => {
+  assert.deepEqual(packageNotificationScreen('en', {
+    personName: 'Müller',
+    holderName: 'Ada',
+    holderFlat: 'Flat 2',
+    packageId: 42,
+  }), {
+    text: '📦 A package for Müller is waiting at Ada (flat Flat 2).',
+    reply_markup: {
+      inline_keyboard: [[
+        { text: '✅ Picked up', callback_data: 'pkg:picked:42' },
+        { text: '📬 Packages for me', callback_data: 'pkg:mine' },
+      ]],
     },
   });
 });

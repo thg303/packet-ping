@@ -18,6 +18,14 @@ export async function findOtherActiveMembers(householdId, excludeMemberId) {
   )).orderBy(asc(members.id)).all();
 }
 
+export async function findActiveUnpausedMembers(householdId) {
+  return db.select().from(members).where(and(
+    eq(members.householdId, householdId),
+    eq(members.status, 'active'),
+    isNull(members.notificationsPausedAt),
+  )).orderBy(asc(members.id)).all();
+}
+
 export async function setMemberLanguage(memberId, language) {
   const rows = await db.update(members).set({ language }).where(and(
     eq(members.id, memberId),

@@ -171,6 +171,74 @@ export function pickupNoteEditScreen(language, note) {
   };
 }
 
+export function receivedScreen(language) {
+  return {
+    text: translate(language, 'received_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'received_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function searchResultsScreen(language, query, matches) {
+  const text = matches.length > 0
+    ? translate(language, 'results_pick_text', translations)
+    : translate(language, 'results_no_match_text', translations, { query });
+  const rows = matches.map((match) => [{
+    text: match.showFlat
+      ? translate(language, 'results_label_with_flat', translations, {
+        name: match.displayLabel,
+        flat: match.flat,
+      })
+      : match.displayLabel,
+    callback_data: formatCallbackData('pkg:for', match.id),
+  }]);
+  rows.push([button(language, 'results_search_again_button', 'pkg:new')]);
+  rows.push([button(language, 'results_back_button', 'menu:main')]);
+  return { text, reply_markup: keyboard(rows) };
+}
+
+export function sentScreen(language, { name, flat = null, times = null, note = null }) {
+  const nameWithFlat = flat
+    ? translate(language, 'sent_name_with_flat', translations, { name, flat })
+    : name;
+  const paragraphs = [translate(language, 'sent_notified_text', translations, { name: nameWithFlat })];
+  if (times) {
+    paragraphs.push(`${translate(language, 'sent_times_heading', translations)}\n${times}`);
+  }
+  if (note) {
+    paragraphs.push(`${translate(language, 'sent_note_heading', translations, { name })}\n${note}`);
+  }
+  return {
+    text: paragraphs.join('\n\n'),
+    reply_markup: keyboard([
+      [button(language, 'sent_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function packageNotificationScreen(language, {
+  personName,
+  holderName,
+  holderFlat,
+  packageId,
+}) {
+  return {
+    text: translate(language, 'package_notification_text', translations, {
+      person_name: personName,
+      holder_name: holderName,
+      holder_flat: holderFlat,
+    }),
+    reply_markup: keyboard([[
+      {
+        text: translate(language, 'package_picked_up_button', translations),
+        callback_data: formatCallbackData('pkg:picked', packageId),
+      },
+      button(language, 'package_mine_button', 'pkg:mine'),
+    ]]),
+  };
+}
+
 export function householdRemoveScreen(language, removableAliases) {
   const textKey = removableAliases.length > 0
     ? 'household_remove_text'

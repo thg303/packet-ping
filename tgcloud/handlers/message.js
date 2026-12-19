@@ -15,6 +15,7 @@ import {
   validatePickupNote,
   validatePickupTimes,
 } from '../lib/domain/pickup.js';
+import { matchAliases, validateSearchQuery } from '../lib/domain/search.js';
 import {
   consentScreen,
   fallbackScreen,
@@ -23,6 +24,7 @@ import {
   invitationInvalidScreen,
   mainMenuScreen,
   pickupScreen,
+  searchResultsScreen,
 } from '../lib/domain/screens.js';
 import { parseStartMessage } from '../lib/domain/start.js';
 import { PRIVACY_POLICY_URL } from '../lib/config.js';
@@ -32,6 +34,7 @@ import {
   createAlias,
   deleteAlias,
   getMemberAliasLabel,
+  listActiveBuildingAliases,
   listHouseholdAliases,
   updateAliasLabel,
 } from '../lib/store/aliases.js';
@@ -50,6 +53,7 @@ import {
   setPickupTimes,
 } from '../lib/store/pickup.js';
 import { redeemPendingInvitation, validateInvitation } from '../lib/store/redemption.js';
+import { saveSearchResults } from '../lib/store/searchContext.js';
 
 function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
@@ -580,6 +584,48 @@ async function handleFreeText(message, chatType, ctx) {
         chatId,
         ...pickupScreen(language, info),
       }, 'pickup_updated', {
+        chat_type: chatType,
+        language,
+      }, ctx);
+    }
+
+    if (awaiting?.state === 'search') {
+      const member = await findActiveMember(telegramUserId);
+      if (!member) {
+        await clearAwaiting(telegramUserId);
+        return sendReply({
+          chatId,
+          ...fallbackScreen(fallbackLanguage),
+        }, 'fallback', {
+          chat_type: chatType,
+          language: fallbackLanguage,
+        }, ctx);
+      }
+
+      const language = member.language;
+      const validation = validateSearchQuery(message.text);
+      if (!validation.ok) {
+        return sendReply({
+          chatId,
+          text: translate(language, validation.errorKey, translations),
+        }, 'search_invalid', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
+      await clearPromptKeyboard(awaiting, ctx);
+      const activeAliases = await listActiveBuildingAliases({
+        buildingId: member.buildingId,
+        excludeHouseholdId: member.householdId,
+      });
+      const matches = matchAliases(activeAliases, validation.value, { limit: 5 });
+      await saveSearchResults(telegramUserId, matches);
+      await clearAwaiting(telegramUserId);
+      return sendReply({
+        chatId,
+        ...searchResultsScreen(language, validation.value, matches),
+      }, 'search_results', {
         chat_type: chatType,
         language,
       }, ctx);

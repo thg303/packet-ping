@@ -103,8 +103,9 @@ test('cleans alias labels within the UI_SPEC name bound', () => {
 });
 
 test('normalizes alias search labels for case, spaces, and German diacritics', () => {
-  assert.equal(normalizeAliasLabel('  Familie   Müller '), 'familie mueller');
-  assert.equal(normalizeAliasLabel('ÄÖÜ'), 'aeoeue');
+  assert.equal(normalizeAliasLabel('  Familie   Müller '), 'familie muller');
+  assert.equal(normalizeAliasLabel('ÄÖÜ'), 'aou');
+  assert.equal(normalizeAliasLabel('Muller'), normalizeAliasLabel('Müller'));
   assert.equal(normalizeAliasLabel('Straße'), normalizeAliasLabel('STRASSE'));
   assert.equal(normalizeAliasLabel('José\tGarcía\n'), 'jose garcia');
   assert.equal(normalizeAliasLabel('   '), '');

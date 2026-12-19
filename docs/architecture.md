@@ -74,6 +74,7 @@ tgcloud/
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
       onboarding.js       # pending invitation state + awaiting text states (KV)
+      searchContext.js    # short-lived search result context for duplicate-name flat
       households.js
       aliases.js          # auto-published aliases; member-backed non-deletable
       pickup.js           # pickup times and note

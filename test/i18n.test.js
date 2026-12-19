@@ -75,6 +75,23 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'household_edit_text',
     'household_remove_text',
     'household_remove_empty_text',
+    'received_text',
+    'received_back_button',
+    'results_pick_text',
+    'results_no_match_text',
+    'results_label_with_flat',
+    'results_search_again_button',
+    'results_back_button',
+    'sent_notified_text',
+    'sent_name_with_flat',
+    'sent_times_heading',
+    'sent_note_heading',
+    'sent_back_button',
+    'package_notification_text',
+    'package_picked_up_button',
+    'package_mine_button',
+    'search_too_short',
+    'search_too_long',
     'alias_usage',
     'alias_list_empty',
     'alias_list_header',
@@ -130,6 +147,15 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.household_edit_text.includes('{current_name}'));
     assert.ok(strings.pickup_times_current.includes('{times}'));
     assert.ok(strings.pickup_note_current.includes('{note}'));
+    assert.ok(strings.results_no_match_text.includes('{query}'));
+    assert.ok(strings.results_label_with_flat.includes('{name}'));
+    assert.ok(strings.results_label_with_flat.includes('{flat}'));
+    assert.ok(strings.sent_name_with_flat.includes('{name}'));
+    assert.ok(strings.sent_name_with_flat.includes('{flat}'));
+    assert.ok(strings.sent_note_heading.includes('{name}'));
+    assert.ok(strings.package_notification_text.includes('{person_name}'));
+    assert.ok(strings.package_notification_text.includes('{holder_name}'));
+    assert.ok(strings.package_notification_text.includes('{holder_flat}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',
