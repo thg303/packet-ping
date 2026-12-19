@@ -13,6 +13,8 @@ test('serializes only allowlisted string fields', () => {
     token: 'secret-token',
     requestId: 'sensitive-request-id',
     alias: 'Synthetic Name',
+    plan_file_id: 'synthetic-plan-reference',
+    planBlob: 'synthetic-plan-bytes',
     text: '/start secret-token',
     update: { update_id: 1 },
     chat: { id: 123 },
@@ -31,6 +33,8 @@ test('serializes only allowlisted string fields', () => {
   assert.equal(line.includes('secret-token'), false);
   assert.equal(line.includes('sensitive-request-id'), false);
   assert.equal(line.includes('Synthetic Name'), false);
+  assert.equal(line.includes('synthetic-plan-reference'), false);
+  assert.equal(line.includes('synthetic-plan-bytes'), false);
   assert.equal(line.includes('sensitive details'), false);
 });
 

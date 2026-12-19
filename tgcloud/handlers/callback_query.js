@@ -52,7 +52,9 @@ import {
   resolveRecipientAlias,
 } from '../lib/store/packages.js';
 import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
+import { getPlanForPackage, setPlanFileId } from '../lib/store/plans.js';
 import { clearSearchResults, getSearchResults } from '../lib/store/searchContext.js';
+import { sendPlanPhoto } from '../lib/telegram.js';
 import {
   clearAwaiting,
   clearPendingInvitation,
@@ -273,6 +275,39 @@ async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields)
   });
 }
 
+async function deliverPackagePlan(ctx, member, packageId, fields) {
+  if (!ctx?.update) return;
+  try {
+    const plan = await getPlanForPackage({
+      telegramUserId: member.telegramUserId,
+      member,
+      packageId,
+    });
+    if (plan.kind !== 'ok') {
+      writeLog('package_plan', { ...fields, outcome: plan.kind });
+      return;
+    }
+    const sent = await sendPlanPhoto({
+      chatId: member.privateChatId,
+      blob: plan.blob,
+      fileId: plan.fileId,
+    });
+    if (sent.ok && sent.cacheFileId && sent.cacheFileId !== plan.fileId) {
+      await setPlanFileId({ apartmentId: plan.apartmentId, fileId: sent.cacheFileId });
+    }
+    writeLog('package_plan', {
+      ...fields,
+      outcome: sent.ok ? sent.via : 'unavailable',
+    });
+  } catch (error) {
+    writeLog('package_plan', {
+      ...fields,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+  }
+}
+
 async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
   const member = await findActiveMember(telegramUserId);
   if (!member) {
@@ -362,7 +397,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       packageId: created.id,
       ctx,
     });
-    return editScreen(query, ctx, sentScreen(member.language, {
+    const response = await editScreen(query, ctx, sentScreen(member.language, {
       name: resolved.alias.displayLabel,
       flat: duplicate ? resolved.flat : null,
       times: pickup.times,
@@ -371,6 +406,11 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       ...fields,
       language: member.language,
     });
+    await deliverPackagePlan(ctx, member, created.id, {
+      ...fields,
+      language: member.language,
+    });
+    return response;
   }
 
   writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });
