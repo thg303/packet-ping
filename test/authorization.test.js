@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  authorizeAliasAccess,
   authorizeMember,
   authorizePackageAccess,
   canNotifyMember,
@@ -232,22 +231,5 @@ test('pickup classification allows only the recipient side and is idempotent', (
   assert.deepEqual(
     classifyPackagePickup({ member: recipient, packageRow: { ...packageRow, status: 'cancelled' } }),
     { kind: 'forbidden' },
-  );
-});
-
-test('alias mutations are scoped to the active member household', () => {
-  const alias = { id: 9, householdId: 20, memberId: null };
-  assert.deepEqual(authorizeAliasAccess({ member: activeMember, alias }), { ok: true });
-  assert.deepEqual(
-    authorizeAliasAccess({ member: activeMember, alias: { ...alias, householdId: 21 } }),
-    { ok: false, reason: 'forbidden' },
-  );
-  assert.deepEqual(
-    authorizeAliasAccess({ member: { ...activeMember, status: 'revoked' }, alias }),
-    { ok: false, reason: 'not_member' },
-  );
-  assert.deepEqual(
-    authorizeAliasAccess({ member: activeMember, alias: null }),
-    { ok: false, reason: 'not_found' },
   );
 });

@@ -82,7 +82,7 @@ export function retentionStatements(cutoffs) {
       name: 'expiredPackages',
       sql: `DELETE FROM packages
         WHERE (status = 'picked_up' AND picked_up_at <= :packagesBefore)
-          OR (status = 'cancelled' AND cancelled_at <= :packagesBefore)`,
+          OR (status = 'cancelled' AND COALESCE(cancelled_at, created_at) <= :packagesBefore)`,
       params: { ':packagesBefore': cutoffs.packagesBefore },
     },
     {

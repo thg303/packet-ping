@@ -1,5 +1,6 @@
 import { api } from 'sdk';
 
+import { requireMember } from '../lib/auth.js';
 import {
   formatAliasList,
   parseAliasCommand,
@@ -44,7 +45,7 @@ import {
   updateAliasLabel,
 } from '../lib/store/aliases.js';
 import { issueDelegatedInvitation } from '../lib/store/invitations.js';
-import { findActiveMember, setMemberLanguage } from '../lib/store/members.js';
+import { setMemberLanguage } from '../lib/store/members.js';
 import {
   clearAwaiting,
   clearPendingInvitation,
@@ -134,7 +135,8 @@ async function sendHouseholdUpdated({
 
 async function showMainMenu(chatId, telegramUserId, fallbackLanguage, chatType, ctx, event) {
   await clearAwaiting(telegramUserId);
-  const member = await findActiveMember(telegramUserId);
+  const auth = await requireMember(telegramUserId);
+  const member = auth.ok ? auth.member : null;
   if (!member) {
     return sendInvitationInvalid(chatId, fallbackLanguage, {
       chat_type: chatType,
@@ -152,7 +154,8 @@ async function showMainMenu(chatId, telegramUserId, fallbackLanguage, chatType, 
 async function handleStart(start, chatType, ctx) {
   const fields = { chat_type: chatType, language: start.language };
   try {
-    const member = await findActiveMember(start.telegramUserId);
+    const auth = await requireMember(start.telegramUserId);
+    const member = auth.ok ? auth.member : null;
     if (member) {
       return await showMainMenu(start.chatId, start.telegramUserId, start.language, chatType, ctx, 'menu');
     }
@@ -202,7 +205,7 @@ async function handleStart(start, chatType, ctx) {
 
 async function botUsername() {
   const me = await api.getMe();
-  if (typeof me?.username !== 'string' || !/^[A-Za-z0-9_]{5,64}$/.test(me.username)) {
+  if (typeof me?.username !== 'string') {
     throw new Error('Missing bot username');
   }
   return me.username;
@@ -220,7 +223,8 @@ async function handleInvite(command, chatType, ctx) {
   }, 'invite_failed', { ...fields, language }, ctx);
 
   try {
-    const member = await findActiveMember(command.telegramUserId);
+    const auth = await requireMember(command.telegramUserId);
+    const member = auth.ok ? auth.member : null;
     if (!member) {
       writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
       return null;
@@ -252,7 +256,8 @@ async function handleInvite(command, chatType, ctx) {
 
 async function handleLanguage(command, chatType, ctx) {
   try {
-    const member = await findActiveMember(command.telegramUserId);
+    const auth = await requireMember(command.telegramUserId);
+    const member = auth.ok ? auth.member : null;
     if (!member) {
       writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
       return null;
@@ -285,7 +290,8 @@ async function handleLanguage(command, chatType, ctx) {
 async function handleAlias(command, chatType, ctx) {
   const fields = { chat_type: chatType };
   try {
-    const member = await findActiveMember(command.telegramUserId);
+    const auth = await requireMember(command.telegramUserId);
+    const member = auth.ok ? auth.member : null;
     if (!member) {
       writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
       return null;
@@ -385,7 +391,8 @@ async function handleAlias(command, chatType, ctx) {
 async function handlePickup(command, chatType, ctx) {
   const fields = { chat_type: chatType };
   try {
-    const member = await findActiveMember(command.telegramUserId);
+    const auth = await requireMember(command.telegramUserId);
+    const member = auth.ok ? auth.member : null;
     if (!member) {
       writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
       return null;
@@ -544,7 +551,8 @@ async function handleFreeText(message, chatType, ctx) {
 
     if (awaiting?.state === 'hh_add'
       || (typeof awaiting?.state === 'string' && awaiting.state.startsWith('hh_edit:'))) {
-      const member = await findActiveMember(telegramUserId);
+      const auth = await requireMember(telegramUserId);
+      const member = auth.ok ? auth.member : null;
       if (!member) {
         await clearAwaiting(telegramUserId);
         return sendReply({
@@ -619,7 +627,8 @@ async function handleFreeText(message, chatType, ctx) {
     }
 
     if (awaiting?.state === 'times_edit' || awaiting?.state === 'note_edit') {
-      const member = await findActiveMember(telegramUserId);
+      const auth = await requireMember(telegramUserId);
+      const member = auth.ok ? auth.member : null;
       if (!member) {
         await clearAwaiting(telegramUserId);
         return sendReply({
@@ -672,7 +681,8 @@ async function handleFreeText(message, chatType, ctx) {
     }
 
     if (awaiting?.state === 'search') {
-      const member = await findActiveMember(telegramUserId);
+      const auth = await requireMember(telegramUserId);
+      const member = auth.ok ? auth.member : null;
       if (!member) {
         await clearAwaiting(telegramUserId);
         return sendReply({
@@ -729,7 +739,8 @@ async function handleFreeText(message, chatType, ctx) {
       }, ctx);
     }
 
-    const member = await findActiveMember(telegramUserId);
+    const auth = await requireMember(telegramUserId);
+    const member = auth.ok ? auth.member : null;
     const language = member?.language ?? fallbackLanguage;
     return sendReply({
       chatId,

@@ -1,5 +1,6 @@
 import { api } from 'sdk';
 
+import { requireMember } from '../lib/auth.js';
 import { CONSENT_POLICY_VERSION, PRIVACY_POLICY_URL } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
@@ -42,7 +43,6 @@ import {
 } from '../lib/store/aliases.js';
 import { recordConsent } from '../lib/store/consents.js';
 import {
-  findActiveMember,
   findActiveUnpausedMembers,
   setMemberNotificationsPaused,
 } from '../lib/store/members.js';
@@ -137,13 +137,14 @@ async function editHouseholdScreen(query, ctx, member, fields) {
 }
 
 async function handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
-  const member = await findActiveMember(telegramUserId);
-  if (!member) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
     return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
       ...fields,
       language: fallbackLanguage,
     });
   }
+  const member = auth.member;
 
   const language = member.language;
   const memberFields = { ...fields, language };
@@ -214,13 +215,14 @@ async function editPickupScreen(query, ctx, member, fields) {
 }
 
 async function handlePickupCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
-  const member = await findActiveMember(telegramUserId);
-  if (!member) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
     return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
       ...fields,
       language: fallbackLanguage,
     });
   }
+  const member = auth.member;
 
   const language = member.language;
   const memberFields = { ...fields, language };
@@ -281,7 +283,6 @@ async function deliverPackagePlan(ctx, member, packageId, fields) {
   try {
     const plan = await getPlanForPackage({
       telegramUserId: member.telegramUserId,
-      member,
       packageId,
     });
     if (plan.kind !== 'ok') {
@@ -316,13 +317,14 @@ async function deliverPackagePlan(ctx, member, packageId, fields) {
 }
 
 async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
-  const member = await findActiveMember(telegramUserId);
-  if (!member) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
     return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
       ...fields,
       language: fallbackLanguage,
     });
   }
+  const member = auth.member;
 
   if (parsed.key === 'pkg:new') {
     await clearSearchResults(telegramUserId);
@@ -354,7 +356,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     }
     const result = await markPackagePickedUp({
       packageId: parsed.id,
-      member,
+      telegramUserId: member.telegramUserId,
       now: new Date(),
     });
     if (result.kind !== 'picked_up') {
@@ -411,15 +413,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
     }
 
-    const created = await createPackage({
-      member,
-      buildingId: member.buildingId,
-      holdingHouseholdId: member.householdId,
-      recipientHouseholdId: resolved.household.id,
-      recipientAliasId: resolved.alias.id,
-      recipientLabel: resolved.alias.displayLabel,
-      now: new Date(),
-    });
+    const created = await createPackage(member, resolved.alias.id);
     if (!created) {
       writeLog('package_rejected', {
         chat_type: 'private',
@@ -433,7 +427,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     const recipients = await findActiveUnpausedMembers(resolved.household.id);
     await notifyPackageWaiting({
       members: recipients,
-      personName: resolved.alias.displayLabel,
+      personName: created.recipientLabel,
       holderName: holding.holderName,
       holderFlat: holding.holderFlat,
       packageId: created.id,
@@ -443,7 +437,6 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     try {
       const plan = await getPlanForPackage({
         telegramUserId: member.telegramUserId,
-        member,
         packageId: created.id,
       });
       if (plan.kind === 'ok') planPackageId = created.id;
@@ -456,7 +449,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       });
     }
     return editScreen(query, ctx, sentScreen(member.language, {
-      name: resolved.alias.displayLabel,
+      name: created.recipientLabel,
       flat: duplicate ? resolved.flat : null,
       times: pickup.times,
       note: pickup.note,
@@ -472,7 +465,8 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
 }
 
 async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
-  const member = await findActiveMember(telegramUserId);
+  const auth = await requireMember(telegramUserId);
+  const member = auth.ok ? auth.member : null;
 
   if (parsed.key === 'acct:delete:confirm') {
     if (!member) {
@@ -528,8 +522,8 @@ async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbac
 }
 
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
-  const member = await findActiveMember(telegramUserId);
-  if (member) return showMemberMenu(query, ctx, member, fallbackLanguage, fields);
+  const auth = await requireMember(telegramUserId);
+  if (auth.ok) return showMemberMenu(query, ctx, auth.member, fallbackLanguage, fields);
 
   const pending = await getPendingInvitation(telegramUserId);
   if (!pending) {
@@ -600,8 +594,8 @@ export default async function handleCallbackQuery(query, ctx = {}) {
       return await handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields);
     }
     if (parsed.key === 'onboarding:flat:confirm' || parsed.key === 'menu:main') {
-      const member = await findActiveMember(telegramUserId);
-      return await showMemberMenu(query, ctx, member, fallbackLanguage, fields);
+      const auth = await requireMember(telegramUserId);
+      return await showMemberMenu(query, ctx, auth.ok ? auth.member : null, fallbackLanguage, fields);
     }
     if (parsed.area === 'hh') {
       return await handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);

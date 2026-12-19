@@ -9,16 +9,6 @@ export async function findActiveMember(telegramUserId) {
   )).orderBy(asc(members.id)).limit(1).get();
 }
 
-export async function revalidateActiveMember(member) {
-  if (!member || !Number.isSafeInteger(member.id)
-    || !Number.isSafeInteger(member.telegramUserId)) return null;
-  return db.select().from(members).where(and(
-    eq(members.id, member.id),
-    eq(members.telegramUserId, member.telegramUserId),
-    eq(members.status, 'active'),
-  )).get();
-}
-
 export async function findOtherActiveMembers(householdId, excludeMemberId) {
   return db.select().from(members).where(and(
     eq(members.householdId, householdId),

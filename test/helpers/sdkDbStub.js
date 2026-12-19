@@ -102,6 +102,7 @@ export function table(name, columns, extra = () => ({})) {
     columns,
     extras: extra(columns),
   };
+  for (const [key, column] of Object.entries(columns)) descriptor[key] = column;
   descriptor.deprecated = () => descriptor;
   return descriptor;
 }

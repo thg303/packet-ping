@@ -18,7 +18,7 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
     return { householdDeactivated: false, cancellationNotifyMembers: [] };
   }
 
-  await db.run(
+  const deactivated = await db.run(
     `UPDATE households SET status = 'inactive'
      WHERE id = :householdId AND status = 'active'
      AND NOT EXISTS (
@@ -26,6 +26,9 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
      )`,
     { ':householdId': householdId },
   );
+  if (!(deactivated?.rowsAffected > 0)) {
+    return { householdDeactivated: false, cancellationNotifyMembers: [] };
+  }
   await db.delete(deliveryAliases).where(
     eq(deliveryAliases.householdId, householdId),
   ).run();
