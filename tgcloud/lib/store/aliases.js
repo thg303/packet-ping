@@ -47,7 +47,10 @@ export async function listActiveBuildingAliases({ buildingId, excludeHouseholdId
   if (visibleAliases.length === 0) return [];
 
   const apartmentIds = [...new Set(visibleHouseholds.map((household) => household.apartmentId))];
-  const apartmentRows = await db.select().from(apartments)
+  const apartmentRows = await db.select({
+    id: apartments.id,
+    addressLabel: apartments.addressLabel,
+  }).from(apartments)
     .where(inArray(apartments.id, apartmentIds))
     .all();
   const flatByApartment = new Map(

@@ -21,7 +21,10 @@ export async function resolveRecipientAlias({ buildingId, aliasId }) {
     }
   }
 
-  const apartment = await db.select().from(apartments)
+  const apartment = await db.select({
+    id: apartments.id,
+    addressLabel: apartments.addressLabel,
+  }).from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
   if (!apartment) return null;
 
@@ -35,7 +38,10 @@ export async function getHoldingContext({ buildingId, householdId }) {
     return null;
   }
 
-  const apartment = await db.select().from(apartments)
+  const apartment = await db.select({
+    id: apartments.id,
+    addressLabel: apartments.addressLabel,
+  }).from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
   if (!apartment) return null;
 
