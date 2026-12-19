@@ -13,6 +13,9 @@ import {
   invitationInvalidScreen,
   mainMenuScreen,
   nameScreen,
+  pickupNoteEditScreen,
+  pickupScreen,
+  pickupTimesEditScreen,
 } from '../lib/domain/screens.js';
 import { writeLog } from '../lib/log.js';
 import { notifyAliasChange } from '../lib/notify.js';
@@ -23,6 +26,7 @@ import {
 } from '../lib/store/aliases.js';
 import { recordConsent } from '../lib/store/consents.js';
 import { findActiveMember } from '../lib/store/members.js';
+import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
 import {
   clearAwaiting,
   getPendingInvitation,
@@ -170,6 +174,52 @@ async function handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallb
   return ctx?.update ? null : { ignored: true };
 }
 
+async function editPickupScreen(query, ctx, member, fields) {
+  const info = await getPickupInfo(member.householdId);
+  return editScreen(query, ctx, pickupScreen(member.language, info), 'pickup', {
+    ...fields,
+    language: member.language,
+  });
+}
+
+async function handlePickupCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const member = await findActiveMember(telegramUserId);
+  if (!member) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+
+  const language = member.language;
+  const memberFields = { ...fields, language };
+  const prompt = {
+    promptChatId: query.message.chat.id,
+    promptMessageId: query.message.message_id,
+  };
+
+  if (parsed.key === 'times:open') {
+    return editPickupScreen(query, ctx, member, memberFields);
+  }
+  if (parsed.key === 'times:edit') {
+    const info = await getPickupInfo(member.householdId);
+    await setAwaiting(telegramUserId, { state: 'times_edit', ...prompt });
+    return editScreen(query, ctx, pickupTimesEditScreen(language, info.times), 'pickup_times_edit', memberFields);
+  }
+  if (parsed.key === 'times:note') {
+    const info = await getPickupInfo(member.householdId);
+    await setAwaiting(telegramUserId, { state: 'note_edit', ...prompt });
+    return editScreen(query, ctx, pickupNoteEditScreen(language, info.note), 'pickup_note_edit', memberFields);
+  }
+  if (parsed.key === 'times:note:rm') {
+    await removePickupNote(member.householdId);
+    return editPickupScreen(query, ctx, member, memberFields);
+  }
+
+  writeLog('callback_unhandled', { ...memberFields, outcome: 'ignored' });
+  return ctx?.update ? null : { ignored: true };
+}
+
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
   const member = await findActiveMember(telegramUserId);
   if (member) return showMemberMenu(query, ctx, member, fallbackLanguage, fields);
@@ -244,6 +294,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'hh') {
       return await handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'times') {
+      return await handlePickupCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
     writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });

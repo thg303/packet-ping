@@ -1,5 +1,6 @@
 import { formatCallbackData } from './callbacks.js';
 import { translate, translations } from './i18n.js';
+import { formatPickupInfo } from './pickup.js';
 
 function button(language, key, callbackData) {
   return { text: translate(language, key, translations), callback_data: callbackData };
@@ -119,6 +120,53 @@ export function householdEditScreen(language, currentLabel) {
     text: translate(language, 'household_edit_text', translations, { current_name: currentLabel }),
     reply_markup: keyboard([
       [button(language, 'household_cancel_button', 'hh:open')],
+    ]),
+  };
+}
+
+export function pickupScreen(language, info) {
+  const rows = [
+    [
+      button(language, 'pickup_edit_times_button', 'times:edit'),
+      button(language, 'pickup_edit_note_button', 'times:note'),
+    ],
+  ];
+  if (info.note) {
+    rows.push([button(language, 'pickup_remove_note_button', 'times:note:rm')]);
+  }
+  rows.push([button(language, 'pickup_back_button', 'menu:main')]);
+  return {
+    text: formatPickupInfo(language, info),
+    reply_markup: keyboard(rows),
+  };
+}
+
+export function pickupTimesEditScreen(language, times) {
+  const lines = [translate(language, 'pickup_times_edit_text', translations)];
+  if (times) {
+    lines.push(translate(language, 'pickup_times_current', translations, { times }));
+  }
+  return {
+    text: lines.join('\n'),
+    reply_markup: keyboard([
+      [button(language, 'pickup_cancel_button', 'times:open')],
+    ]),
+  };
+}
+
+export function pickupNoteEditScreen(language, note) {
+  const current = note
+    ? translate(language, 'pickup_note_current', translations, { note })
+    : translate(language, 'pickup_note_example', translations);
+  return {
+    text: [
+      translate(language, 'pickup_note_edit_text', translations),
+      current,
+      '',
+      translate(language, 'pickup_note_warning', translations),
+    ].join('\n'),
+    reply_markup: keyboard([
+      [button(language, 'pickup_cancel_button', 'times:open')],
     ]),
   };
 }

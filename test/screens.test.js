@@ -13,6 +13,9 @@ import {
   invitationInvalidScreen,
   mainMenuScreen,
   nameScreen,
+  pickupNoteEditScreen,
+  pickupScreen,
+  pickupTimesEditScreen,
 } from '../tgcloud/lib/domain/screens.js';
 
 test('builds the consent screen with the hosted privacy policy URL and agree callback', () => {
@@ -132,6 +135,61 @@ test('builds the household remove picker for removable aliases only', () => {
     text: "No other names can be removed. Telegram members' names are removed by leaving from Account.",
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'hh:open' }]],
+    },
+  });
+});
+
+test('builds the pickup screen with values, empty copy, and conditional remove note', () => {
+  assert.deepEqual(pickupScreen('en', { times: 'Mon-Fri 18:00', note: 'Ring twice' }), {
+    text: 'Your pickup info:\n\nBest times:\nMon-Fri 18:00\n\nNote:\nRing twice\n\nNeighbours holding a package for you see this.',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '🕒 Edit times', callback_data: 'times:edit' },
+          { text: '💬 Edit note', callback_data: 'times:note' },
+        ],
+        [{ text: '🗑 Remove note', callback_data: 'times:note:rm' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+  assert.deepEqual(pickupScreen('en', { times: null, note: null }), {
+    text: 'Your pickup info:\n\nBest times:\nNot set yet.\n\nNote:\nNo note yet.\n\nNeighbours holding a package for you see this.',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '🕒 Edit times', callback_data: 'times:edit' },
+          { text: '💬 Edit note', callback_data: 'times:note' },
+        ],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('builds pickup edit prompts with current value or fallback', () => {
+  assert.deepEqual(pickupTimesEditScreen('en', 'Mon-Fri 18:00'), {
+    text: 'When can you pick up packages?\nCurrent: Mon-Fri 18:00',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
+    },
+  });
+  assert.deepEqual(pickupTimesEditScreen('en', null), {
+    text: 'When can you pick up packages?',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
+    },
+  });
+  assert.deepEqual(pickupNoteEditScreen('en', 'Ring twice'), {
+    text: "Write a note for whoever holds your package.\nCurrent: Ring twice\n\nNeighbours holding your package can see it. Don't include anything sensitive, like when you're away.",
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
+    },
+  });
+  assert.deepEqual(pickupNoteEditScreen('en', null), {
+    text: "Write a note for whoever holds your package.\nExample: Please ring twice.\n\nNeighbours holding your package can see it. Don't include anything sensitive, like when you're away.",
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
     },
   });
 });

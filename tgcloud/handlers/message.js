@@ -9,7 +9,12 @@ import { parseLanguageCommand } from '../lib/domain/language.js';
 import { parseCancelCommand, parseMenuCommand } from '../lib/domain/navigation.js';
 import { normalizeAliasLabel } from '../lib/domain/normalize.js';
 import { validateMemberAlias } from '../lib/domain/onboarding.js';
-import { formatPickupInfo, parsePickupCommand } from '../lib/domain/pickup.js';
+import {
+  formatPickupInfo,
+  parsePickupCommand,
+  validatePickupNote,
+  validatePickupTimes,
+} from '../lib/domain/pickup.js';
 import {
   consentScreen,
   fallbackScreen,
@@ -17,6 +22,7 @@ import {
   householdScreen,
   invitationInvalidScreen,
   mainMenuScreen,
+  pickupScreen,
 } from '../lib/domain/screens.js';
 import { parseStartMessage } from '../lib/domain/start.js';
 import { PRIVACY_POLICY_URL } from '../lib/config.js';
@@ -524,6 +530,59 @@ async function handleFreeText(message, chatType, ctx) {
         notificationKey: 'alias_notify_updated',
         label: updated.displayLabel,
       });
+    }
+
+    if (awaiting?.state === 'times_edit' || awaiting?.state === 'note_edit') {
+      const member = await findActiveMember(telegramUserId);
+      if (!member) {
+        await clearAwaiting(telegramUserId);
+        return sendReply({
+          chatId,
+          ...fallbackScreen(fallbackLanguage),
+        }, 'fallback', {
+          chat_type: chatType,
+          language: fallbackLanguage,
+        }, ctx);
+      }
+
+      const language = member.language;
+      const isTimes = awaiting.state === 'times_edit';
+      const validation = isTimes
+        ? validatePickupTimes(message.text)
+        : validatePickupNote(message.text);
+      if (!validation.ok) {
+        return sendReply({
+          chatId,
+          text: translate(language, validation.errorKey, translations),
+        }, 'pickup_invalid', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
+      await clearPromptKeyboard(awaiting, ctx);
+      if (isTimes) {
+        await setPickupTimes({
+          householdId: member.householdId,
+          timesText: validation.value,
+          now: new Date(),
+        });
+      } else {
+        await setPickupNote({
+          householdId: member.householdId,
+          noteText: validation.value,
+          now: new Date(),
+        });
+      }
+      await clearAwaiting(telegramUserId);
+      const info = await getPickupInfo(member.householdId);
+      return sendReply({
+        chatId,
+        ...pickupScreen(language, info),
+      }, 'pickup_updated', {
+        chat_type: chatType,
+        language,
+      }, ctx);
     }
 
     const member = await findActiveMember(telegramUserId);

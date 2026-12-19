@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatPickupInfo, parsePickupCommand } from '../tgcloud/lib/domain/pickup.js';
+import {
+  formatPickupInfo,
+  parsePickupCommand,
+  validatePickupNote,
+  validatePickupTimes,
+} from '../tgcloud/lib/domain/pickup.js';
 
 function message({ text = '/pickup', type = 'private', languageCode = 'de' } = {}) {
   return {
@@ -81,15 +86,31 @@ test('enforces the UI_SPEC 200-character bound for times and note', () => {
   );
 });
 
-test('formats pickup info with separate times and note fallbacks', () => {
+test('formats pickup info with UI_SPEC copy and fallbacks', () => {
   assert.equal(
     formatPickupInfo('en', { times: 'Mon-Fri 18:00', note: 'Ring twice' }),
-    'Pickup info:\nBest times: Mon-Fri 18:00\nNote: Ring twice',
+    'Your pickup info:\n\nBest times:\nMon-Fri 18:00\n\nNote:\nRing twice\n\nNeighbours holding a package for you see this.',
   );
   assert.equal(
     formatPickupInfo('en', { times: null, note: '' }),
-    'Pickup info:\nBest times: Not set yet.\nNote: No note yet.',
+    'Your pickup info:\n\nBest times:\nNot set yet.\n\nNote:\nNo note yet.\n\nNeighbours holding a package for you see this.',
   );
+});
+
+test('validates pickup times and notes with UI_SPEC bounds and error keys', () => {
+  assert.deepEqual(validatePickupTimes('  Mon-Fri 18:00  '), { ok: true, value: 'Mon-Fri 18:00' });
+  assert.deepEqual(validatePickupTimes('x'.repeat(200)), { ok: true, value: 'x'.repeat(200) });
+  for (const value of ['', '   ', null, undefined, 42]) {
+    assert.deepEqual(validatePickupTimes(value), { ok: false, errorKey: 'pickup_times_empty' });
+  }
+  assert.deepEqual(validatePickupTimes('x'.repeat(201)), { ok: false, errorKey: 'pickup_too_long' });
+
+  assert.deepEqual(validatePickupNote('  Ring twice  '), { ok: true, value: 'Ring twice' });
+  assert.deepEqual(validatePickupNote('x'.repeat(200)), { ok: true, value: 'x'.repeat(200) });
+  for (const value of ['', '   ', null, undefined, 42]) {
+    assert.deepEqual(validatePickupNote(value), { ok: false, errorKey: 'pickup_note_empty' });
+  }
+  assert.deepEqual(validatePickupNote('x'.repeat(201)), { ok: false, errorKey: 'pickup_too_long' });
 });
 
 test('ignores groups, bot-suffixed commands, unrelated commands, and malformed shapes', () => {

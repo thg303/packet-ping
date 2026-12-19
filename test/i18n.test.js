@@ -94,6 +94,21 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'pickup_note_label',
     'pickup_times_unset',
     'pickup_note_unset',
+    'pickup_screen_footer',
+    'pickup_edit_times_button',
+    'pickup_edit_note_button',
+    'pickup_remove_note_button',
+    'pickup_back_button',
+    'pickup_cancel_button',
+    'pickup_times_edit_text',
+    'pickup_times_current',
+    'pickup_note_edit_text',
+    'pickup_note_current',
+    'pickup_note_example',
+    'pickup_note_warning',
+    'pickup_times_empty',
+    'pickup_note_empty',
+    'pickup_too_long',
     'pickup_times_set',
     'pickup_times_cleared',
     'pickup_note_set',
@@ -113,6 +128,8 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.household_text.includes('{aliases}'));
     assert.ok(strings.household_alias_you.includes('{name}'));
     assert.ok(strings.household_edit_text.includes('{current_name}'));
+    assert.ok(strings.pickup_times_current.includes('{times}'));
+    assert.ok(strings.pickup_note_current.includes('{note}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',
