@@ -1,4 +1,4 @@
-import { translate } from './i18n.js';
+import { isolateMixedDirection, translate } from './i18n.js';
 
 const PICKUP_COMMAND = /^\/pickup(?:[ \t\r\n]+([\s\S]*))?$/;
 const PICKUP_NOTE_COMMAND = /^note(?:[ \t\r\n]+([\s\S]*))?$/i;
@@ -46,8 +46,12 @@ export function validatePickupNote(raw) {
 }
 
 export function formatPickupInfo(language, { times = null, note = null } = {}) {
-  const timesValue = times || translate(language, 'pickup_times_unset');
-  const noteValue = note || translate(language, 'pickup_note_unset');
+  const timesValue = times
+    ? isolateMixedDirection(language, times)
+    : translate(language, 'pickup_times_unset');
+  const noteValue = note
+    ? isolateMixedDirection(language, note)
+    : translate(language, 'pickup_note_unset');
   return [
     translate(language, 'pickup_header'),
     '',
