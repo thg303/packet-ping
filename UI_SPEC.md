@@ -45,7 +45,7 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 | `/language` | Change language | `/language` or `/language <code>` shows the language options; a valid supported code changes the member's language. |
 | `/invite` | Invite another household member | Active member: issues a 48-hour single-use delegated invitation for the caller's household and replies with the deep link to share. Non-members are ignored. |
 
-Before the UI screens exist, `/aliases` and `/pickup` are pre-existing text commands; they are superseded by the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
+The former `/aliases` and `/alias` text commands and `/pickup` text command are retired; use the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
 
 ## 4. Text input states
 
@@ -220,7 +220,7 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 | one row per package | ✅ Picked up from {holder_name} | `pkg:picked:<package_id>` | `mine` (refreshed) |
 | last | ⬅️ Back | `menu:main` | `main_menu` |
 
-**Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. A package's notification message is edited to "✅ Marked as picked up." with its keyboard removed (section 6).
+**Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. On the first successful pickup, every active unpaused member of the holding household is notified per section 6. A package's notification message is edited to "✅ Marked as picked up." with its keyboard removed (section 6).
 
 ### household
 
@@ -424,6 +424,7 @@ Plain text messages with no keyboard, sent to affected active, unpaused members:
 - When a member joins a household: "A new member joined your household."
 - When a member leaves a household that stays active: "A member left your household."
 - When the organizer revokes a member from a household that stays active: "A member was removed from your household."
+- When a waiting package is marked picked up: "✅ {person_name} marked the package as picked up." Sent to every active, unpaused member of the holding household; `{person_name}` is the package's selected recipient alias.
 - When a waiting package is cancelled because a household was deactivated: "📦 A waiting package was cancelled because a household was deactivated."
 
 Never include the sender, the carrier, tracking numbers, or the contents of a package in any message.
@@ -505,13 +506,11 @@ Errors are sent as a new message. The input state stays active so the user can r
 ## 10. Not yet designed, and open questions
 
 1. **Unpicked packages.** No reminders or expiry are defined; waiting packages stay open (ADR 0012 amended).
-2. **Holder feedback.** The holder is not told when the package is picked up.
-3. **Notification send failures.** Notifications are sent directly with no durable outbox; the sender screen still shows the standard "was notified" message. Failure copy/logging rules beyond redacted server logs are not designed.
-4. **Imprint and contact.** The `legal` screen may need an imprint or contact link, depending on the legal check for the pilot.
-5. **Translation.** All new screens, labels, texts, and errors need German, Russian, Ukrainian, Turkish, and Arabic translations; English copy above is the source copy.
-6. **Legacy commands.** `/aliases` and `/pickup` remain temporarily until the new screens replace them; their retirement plan is not yet set.
+2. **Notification send failures.** Notifications are sent directly with no durable outbox; the sender screen still shows the standard "was notified" message. Failure copy/logging rules beyond redacted server logs are not designed.
+3. **Imprint and contact.** The `legal` screen may need an imprint or contact link, depending on the legal check for the pilot.
+4. **Translation.** All new screens, labels, texts, and errors need German, Russian, Ukrainian, Turkish, and Arabic translations; English copy above is the source copy.
 
-Resolved during alignment: flat is confirmed from the invitation's apartment `address_label` (no building invite links); pause/delete are member-level; deleting the last member cancels waiting packages; all household aliases are auto-published.
+Resolved during alignment: flat is confirmed from the invitation's apartment `address_label` (no building invite links); pause/delete are member-level; deleting the last member cancels waiting packages; all household aliases are auto-published; the holder household is notified when a package is marked picked up; `/aliases` and `/pickup` are retired.
 
 ## 11. Notes for the coding AI
 

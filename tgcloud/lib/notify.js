@@ -57,6 +57,23 @@ export async function notifyPackageWaiting({
   });
 }
 
+export async function notifyPackagePickedUp(members, personName, ctx) {
+  if (!ctx?.update) return [];
+  return deliverNotifications({
+    recipients: members,
+    isEligible: isStillNotifiable,
+    send: async (member) => {
+      await api.sendMessage({
+        chat_id: member.privateChatId,
+        text: translate(member.language, 'package_picked_up_notify', translations, {
+          person_name: personName,
+        }),
+      });
+    },
+    onOutcome: notifyOutcomeLogger('package_picked_up_notify'),
+  });
+}
+
 export async function notifyPackageCancelledMembers(members) {
   return deliverNotifications({
     recipients: members,

@@ -1,10 +1,6 @@
 import { api } from 'sdk';
 
 import { requireMember } from '../lib/auth.js';
-import {
-  formatAliasList,
-  parseAliasCommand,
-} from '../lib/domain/aliases.js';
 import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
 import { buildDeepLink } from '../lib/domain/invitations.js';
 import { parseInviteCommand } from '../lib/domain/invite.js';
@@ -13,8 +9,6 @@ import { parseCancelCommand, parseMenuCommand } from '../lib/domain/navigation.j
 import { normalizeAliasLabel } from '../lib/domain/normalize.js';
 import { validateMemberAlias } from '../lib/domain/onboarding.js';
 import {
-  formatPickupInfo,
-  parsePickupCommand,
   validatePickupNote,
   validatePickupTimes,
 } from '../lib/domain/pickup.js';
@@ -38,7 +32,6 @@ import { notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
 import { checkActionRateLimit } from '../lib/ratelimit.js';
 import {
   createAlias,
-  deleteAlias,
   getMemberAliasLabel,
   listActiveBuildingAliases,
   listHouseholdAliases,
@@ -53,9 +46,7 @@ import {
   savePendingInvitation,
 } from '../lib/store/onboarding.js';
 import {
-  clearPickupTimes,
   getPickupInfo,
-  removePickupNote,
   setPickupNote,
   setPickupTimes,
 } from '../lib/store/pickup.js';
@@ -277,170 +268,6 @@ async function handleLanguage(command, chatType, ctx) {
       text: translate(language, command.kind === 'set' ? 'language_changed' : 'language_options'),
     };
     return sendReply(reply, 'language', { chat_type: chatType, language }, ctx);
-  } catch (error) {
-    writeLog('message_ignored', {
-      chat_type: chatType,
-      outcome: 'failed',
-      error_name: errorName(error),
-    });
-    return null;
-  }
-}
-
-async function handleAlias(command, chatType, ctx) {
-  const fields = { chat_type: chatType };
-  try {
-    const auth = await requireMember(command.telegramUserId);
-    const member = auth.ok ? auth.member : null;
-    if (!member) {
-      writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
-      return null;
-    }
-
-    const language = member.language;
-    fields.language = language;
-    let text;
-    let event = 'alias';
-    let notification = null;
-
-    if (command.kind === 'list') {
-      const aliases = await listHouseholdAliases(member.householdId);
-      text = formatAliasList(language, aliases);
-      if (aliases.length === 0) {
-        text = `${text}\n\n${translate(language, 'alias_usage')}`;
-      }
-      event = 'alias_list';
-    } else if (command.kind === 'usage') {
-      text = translate(language, 'alias_usage');
-      event = 'alias_usage';
-    } else if (command.kind === 'invalid') {
-      text = translate(language, 'alias_invalid');
-      event = 'alias_invalid';
-    } else if (command.kind === 'add') {
-      const created = await createAlias({
-        householdId: member.householdId,
-        displayLabel: command.label,
-        normalizedSearchLabel: normalizeAliasLabel(command.label),
-      });
-      text = translate(language, 'alias_added', translations, {
-        id: created.id,
-        label: created.displayLabel,
-      });
-      event = 'alias_added';
-      notification = { key: 'alias_notify_added', params: { label: created.displayLabel } };
-    } else if (command.kind === 'edit') {
-      const updated = await updateAliasLabel({
-        householdId: member.householdId,
-        aliasId: command.id,
-        displayLabel: command.label,
-        normalizedSearchLabel: normalizeAliasLabel(command.label),
-      });
-      if (!updated) {
-        text = translate(language, 'alias_not_found');
-        event = 'alias_not_found';
-      } else {
-        text = translate(language, 'alias_updated', translations, {
-          id: updated.id,
-          label: updated.displayLabel,
-        });
-        event = 'alias_updated';
-        notification = { key: 'alias_notify_updated', params: { label: updated.displayLabel } };
-      }
-    } else if (command.kind === 'remove') {
-      const result = await deleteAlias({
-        householdId: member.householdId,
-        aliasId: command.id,
-      });
-      if (result.kind === 'member_alias') {
-        text = translate(language, 'alias_member_protected');
-        event = 'alias_member_protected';
-      } else if (result.kind !== 'removed') {
-        text = translate(language, 'alias_not_found');
-        event = 'alias_not_found';
-      } else {
-        const removed = result.alias;
-        text = translate(language, 'alias_removed', translations, {
-          id: removed.id,
-          label: removed.displayLabel,
-        });
-        event = 'alias_removed';
-        notification = { key: 'alias_notify_removed', params: { label: removed.displayLabel } };
-      }
-    } else {
-      text = translate(language, 'alias_usage');
-      event = 'alias_usage';
-    }
-
-    const reply = await sendReply({
-      chatId: command.chatId,
-      language,
-      text,
-    }, event, fields, ctx);
-    if (notification) await notifyAliasChange(member, ctx, notification.key, notification.params);
-    return reply;
-  } catch (error) {
-    writeLog('message_ignored', {
-      chat_type: chatType,
-      outcome: 'failed',
-      error_name: errorName(error),
-    });
-    return null;
-  }
-}
-
-async function handlePickup(command, chatType, ctx) {
-  const fields = { chat_type: chatType };
-  try {
-    const auth = await requireMember(command.telegramUserId);
-    const member = auth.ok ? auth.member : null;
-    if (!member) {
-      writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
-      return null;
-    }
-
-    const language = member.language;
-    fields.language = language;
-    let text;
-    let event;
-
-    if (command.kind === 'show') {
-      const info = await getPickupInfo(member.householdId);
-      text = `${formatPickupInfo(language, info)}\n\n${translate(language, 'pickup_usage')}`;
-      event = 'pickup_shown';
-    } else if (command.kind === 'clear_times') {
-      await clearPickupTimes(member.householdId);
-      text = translate(language, 'pickup_times_cleared');
-      event = 'pickup_times_cleared';
-    } else if (command.kind === 'set_times') {
-      await setPickupTimes({
-        householdId: member.householdId,
-        timesText: command.text,
-        now: new Date(),
-      });
-      text = translate(language, 'pickup_times_set');
-      event = 'pickup_times_set';
-    } else if (command.kind === 'clear_note') {
-      await removePickupNote(member.householdId);
-      text = translate(language, 'pickup_note_removed');
-      event = 'pickup_note_removed';
-    } else if (command.kind === 'set_note') {
-      await setPickupNote({
-        householdId: member.householdId,
-        noteText: command.text,
-        now: new Date(),
-      });
-      text = translate(language, 'pickup_note_set');
-      event = 'pickup_note_set';
-    } else {
-      text = translate(language, 'pickup_invalid');
-      event = 'pickup_invalid';
-    }
-
-    return sendReply({
-      chatId: command.chatId,
-      language,
-      text,
-    }, event, fields, ctx);
   } catch (error) {
     writeLog('message_ignored', {
       chat_type: chatType,
@@ -786,16 +613,6 @@ export default async function handleMessage(message, ctx = {}) {
   const inviteCommand = parseInviteCommand(message);
   if (inviteCommand) {
     return handleInvite(inviteCommand, chatType, ctx);
-  }
-
-  const aliasCommand = parseAliasCommand(message);
-  if (aliasCommand) {
-    return handleAlias(aliasCommand, chatType, ctx);
-  }
-
-  const pickupCommand = parsePickupCommand(message);
-  if (pickupCommand) {
-    return handlePickup(pickupCommand, chatType, ctx);
   }
 
   return handleFreeText(message, chatType, ctx);

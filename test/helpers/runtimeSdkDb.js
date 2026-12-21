@@ -224,30 +224,74 @@ function makeDelete(table) {
   return query;
 }
 
+function rowKeyFor(table, target) {
+  if (!target) return null;
+  const columns = target.name ? [target] : (Array.isArray(target) ? target : []);
+  if (columns.length === 0) return null;
+  const match = Object.entries(table.columns ?? {})
+    .find(([, column]) => column.name === columns[0].name);
+  return match ? match[0] : columns[0].name;
+}
+
+function insertConflictKeys(table, values, options) {
+  if (options?.target) {
+    const targets = Array.isArray(options.target) ? options.target : [options.target];
+    return targets.map((target) => rowKeyFor(table, target));
+  }
+  if (values.key !== undefined) return ['key'];
+  return [];
+}
+
 function makeInsert(table) {
   const query = {
     rows: [],
+    conflictDoNothing: false,
+    conflictDoNothingOptions: null,
+    conflictUpdate: null,
     values(values) {
       this.rows = Array.isArray(values) ? values : [values];
       return this;
     },
-    onConflictDoNothing() {
+    onConflictDoNothing(options) {
+      this.conflictDoNothing = true;
+      this.conflictDoNothingOptions = options ?? null;
+      return this;
+    },
+    onConflictDoUpdate(options) {
+      this.conflictUpdate = options;
       return this;
     },
     returning() {
+      this.withReturning = true;
       return this;
     },
     async run() {
       state.calls.push({ kind: 'insert', table: table.name, values: this.rows });
       const rows = state.tables[table.name] ?? [];
-      const inserted = this.rows.map((values) => {
+      const output = [];
+      for (const values of this.rows) {
+        if (this.conflictUpdate) {
+          const key = rowKeyFor(table, this.conflictUpdate.target);
+          const existing = rows.find((row) => row[key] === values[key]);
+          if (existing) {
+            Object.assign(existing, this.conflictUpdate.set);
+            output.push({ ...existing });
+            continue;
+          }
+        }
+        if (this.conflictDoNothing) {
+          const keys = insertConflictKeys(table, values, this.conflictDoNothingOptions);
+          const duplicate = keys.length > 0
+            && rows.some((row) => keys.every((key) => row[key] === values[key]));
+          if (duplicate) continue;
+        }
         const id = rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1;
         const row = { id, ...values };
         rows.push(row);
-        return { ...row };
-      });
+        output.push({ ...row });
+      }
       state.tables[table.name] = rows;
-      return inserted;
+      return this.withReturning ? output : { rowsAffected: output.length };
     },
   };
   return query;

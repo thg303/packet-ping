@@ -52,6 +52,16 @@ export const pickupPreferences = table('pickup_preferences', {
   householdIdx: uniqueIndex('uidx_pickup_preferences_household').on(t.householdId),
 }));
 
+export const stateEntries = table('state_entries', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  key: text('state_key').notNull(),
+  value: text('value', { mode: 'json' }).notNull(),
+  expiresAt: integer('expires_at', { mode: 'timestamp' }).notNull(),
+}, (t) => ({
+  keyIdx: uniqueIndex('uidx_state_entries_key').on(t.key),
+  expiresIdx: index('idx_state_entries_expires').on(t.expiresAt),
+}));
+
 export const deliveryAliases = table('delivery_aliases', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),

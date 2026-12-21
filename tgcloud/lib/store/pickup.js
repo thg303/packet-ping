@@ -28,13 +28,6 @@ export async function setPickupTimes({ householdId, timesText, now = new Date() 
   }).run();
 }
 
-export async function clearPickupTimes(householdId, now = new Date()) {
-  await db.update(pickupPreferences)
-    .set({ timesText: null, updatedAt: nowSeconds(now) })
-    .where(eq(pickupPreferences.householdId, householdId))
-    .run();
-}
-
 export async function setPickupNote({ householdId, noteText, now = new Date() }) {
   const updatedAt = nowSeconds(now);
   await db.insert(pickupPreferences).values({

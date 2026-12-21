@@ -17,7 +17,7 @@ Telegram Bot API  --->  Telegram Serverless runtime (tgcloud)
                           schema.js  SQLite tables
         ^                       |
         |                       v
-   Bot API calls          db / cache / kv / tasks / fetch
+   Bot API calls          db / cache / tasks / fetch
 ```
 
 - The organizer provisions data and prints invitations using local CLI commands (`npx tgcloud run tasks/operator*`) and the local filesystem for printable artefacts. There is no admin surface in the resident bot.
@@ -34,7 +34,7 @@ These come from the official Serverless docs (`https://core.telegram.org/bots/se
 - **Tasks run at most once, with no automatic retries.** A task that throws is not restarted. Retries and continuations are self-enqueued with an attempt count in `input`. `delay`/`at` horizon is 24 hours. Only a handful of tasks can be enqueued per run; batch work and self-enqueue for the next batch. Notification delivery is not queued (ADR-0024).
 - **Schedules are UTC cron** declared in `tgcloud.jsonc`, run at most once per tick with no make-up, and are serialized per bot. Local time (Europe/Berlin) is computed inside the task.
 - **Telegram sends have no exactly-once guarantee.** An ambiguous response can duplicate a message. Direct sends can fail or be blocked; report truthful outcomes and never promise perfect delivery.
-- **Atomic key-value primitives exist.** `cache.add`, `cache.incr`, `kv.compareAndSwap` are atomic. `cache` is fast and expendable; `kv` persists but reads may lag unless `{ consistent: true }`. The database remains the source of truth for anything that must survive.
+- **Atomic key-value primitives exist.** `cache.add`, `cache.incr`, `kv.compareAndSwap` are atomic. `cache` is fast and expendable; `kv` persists but reads may lag unless `{ consistent: true }`. On the test bot the KV store returned `UNAVAILABLE` on writes, `kv.add` returned `false`, and `cache.get` returned `null` after writes, so short-lived cross-update state and update de-duplication use the SQLite `state_entries` table with expiry instead. `cache.incr` remains for rate-limit counters. The database remains the source of truth for anything that must survive.
 - **Deploy and migrate are separate.** `push` is atomic and never changes data; `migrate` applies reviewed, classified schema changes (destructive ones confirmed individually). Rollback is a redeploy of the previous revision plus a forward-fix migration; there are no down migrations.
 - **Photo uploads are already downscaled by Telegram.** The Bot API exposes several sizes per photo. We store one chosen size's bytes as a `Uint8Array` blob; no image library is needed in the runtime.
 - **Task module names are identifier-style camelCase.** Telegram rejects task names containing hyphens, so task modules (for example `operatorPlan.js` and `operatorRecover.js`) must use camelCase names with no hyphens.
@@ -45,7 +45,7 @@ Package note: use the official scaffolder `npm create @tgcloud/bot` and CLI `@tg
 
 ## 3. Module layout and seams
 
-Domain logic stays pure and SDK-free wherever possible so it can be tested with Node's built-in test runner locally. Handlers and tasks are thin adapters that read the Telegram payload, call one domain service, and send replies. The SDK (`db`, `api`, `tasks`, `cache`, `kv`, `fetch`) is imported only in adapters and in `lib/` store adapters.
+Domain logic stays pure and SDK-free wherever possible so it can be tested with Node's built-in test runner locally. Handlers and tasks are thin adapters that read the Telegram payload, call one domain service, and send replies. The SDK (`db`, `api`, `tasks`, `cache`, `fetch`) is imported only in adapters and in `lib/` store adapters.
 
 ```
 tgcloud/
@@ -76,7 +76,8 @@ tgcloud/
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
       account.js          # member leave/deletion and last-member cleanup
-      onboarding.js       # pending invitation state + awaiting text states (KV)
+      onboarding.js       # pending invitation state + awaiting text states (state_entries)
+      state.js            # expiring database-backed transient state
       searchContext.js    # short-lived search result context for duplicate-name flat
       households.js
       aliases.js          # auto-published aliases; member-backed non-deletable
@@ -89,7 +90,7 @@ tgcloud/
     auth.js               # requireMember / requirePackageAccess
     tokens.js             # generate + digest invitation tokens
     ratelimit.js          # cache.incr based limits
-    dedupe.js             # kv.add based update de-duplication
+    dedupe.js             # state_entries based update de-duplication
     config.js             # privacy policy URL + consent policy version (placeholder config)
     log.js                # redaction + structured console output
     telegram.js           # api wrapper: send/edit/photo + error classification
@@ -133,6 +134,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `consent_records` | `id`, `telegram_user_id` (nullable, unlinked on account deletion), `policy_version`, `consented_at` | index `(telegram_user_id)` |
 | `invitations` | `id`, `household_id`, `request_id`, `token_digest`, `purpose`, `issuer_member_id`, `expires_at`, `consumed_at`, `revoked_at`, `created_at` | unique `(token_digest)`; unique `(household_id, request_id)`; unique `(household_id) WHERE purpose='bootstrap' AND consumed_at IS NULL AND revoked_at IS NULL`; index `(household_id, consumed_at)` |
 | `packages` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `recipient_alias_id`, `recipient_label`, `status`, `created_at`, `picked_up_at` (nullable), `cancelled_at` (nullable) | index `(building_id, status)`, `(holding_household_id)`, `(recipient_household_id)` |
+| `state_entries` | `id`, `state_key` (unique), `value` (json), `expires_at` | index `(expires_at)`; short-lived onboarding, awaiting, search and update-dedupe state |
 | `security_log` | `id`, `event`, `subject_hash`, `created_at` | index `(created_at)`; no raw tokens, aliases or payloads |
 
 Notes:
@@ -154,7 +156,7 @@ Notes:
 
 1. `operatorProvision` uses stable building, apartment, and mailbox keys. Identical retries no-op; conflicting immutable data fails. Buildings and apartments start active; households start pending and become active on first successful redemption. Apartments carry `address_label` (the UI flat) and `floor`.
 2. `operatorInvite` uses a per-household request ID. Ordinary retries never reissue. Explicit replacement requires a new request ID, conditionally revokes the prior bootstrap invitation, and inserts a fresh 16-byte base64url token. Only `sha256(token)` is stored. Raw tokens appear only in local marked printable stdout, never in structured logs.
-3. `/start <token>` in private chat: validate digest, expiry, revocation, unconsumed state, household eligibility, and account conflict without writing any database rows. Hold the verified invitation context in a short-lived KV entry with TTL so the consent callback can resume it and `operatorWipe` can clear it. Preselect language from Telegram, fall back to German. Show the `consent` screen. Invalid, expired, revoked, reused, or missing tokens all show the same neutral message and never reveal household data.
+3. `/start <token>` in private chat: validate digest, expiry, revocation, unconsumed state, household eligibility, and account conflict without writing membership or consent rows. Hold the verified invitation context in a short-lived `state_entries` row with TTL so the consent callback can resume it and cleanup/`operatorWipe` can clear it. Preselect language from Telegram, fall back to German. Show the `consent` screen. Invalid, expired, revoked, reused, or missing tokens all show the same neutral message and never reveal household data.
 4. Store nothing in the database before the user taps "I agree". On agreement, record the consent timestamp and policy version, move the verified invitation context into the member's `name` awaiting state, and show the name screen. If the user abandons before completing onboarding, no member row exists; the consent record may remain.
 5. On the `name` screen, consume the invitation atomically and create the active member plus the member's own non-deletable, auto-published alias:
    - `cache.add('redeem:'+digest, 1, { ttl: 30 })` acts as a short lock and throttles bursts; failure returns a neutral retry message.
@@ -162,7 +164,7 @@ Notes:
    - Insert the member with `consumed_invitation_id` unique and the member-backed alias. If the insert conflicts or fails, compensate by clearing `consumed_at` only when no member references the invitation; otherwise treat as already redeemed.
 6. Show `flat_confirm` prefilled with the invitation apartment's `address_label`; confirming writes nothing and edits the screen to `main_menu`. No separate flat field is stored.
 7. Members manage non-Telegram aliases from the household screen; every alias is searchable immediately, and changes notify the other active members. Pickup times and note are set later from the pickup screen. Unregistered households are never enumerable.
-8. Duplicate updates are filtered by `dedupe` (`kv.add('upd:'+update_id, 1, { ttl: 86400 })`), and every step is idempotent.
+8. Duplicate updates are filtered by `dedupe` (`state_entries` key `upd:<update_id>` with a 24-hour expiry, failing open on database error), and every step is idempotent.
 
 ### 5.2 Delegated invitations
 
@@ -184,7 +186,7 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 - Verify active membership and recipient-household scope; reject holder-side callbacks.
 - Apply one conditional update `UPDATE packages SET status='picked_up', picked_up_at=now WHERE id=? AND status='waiting' AND recipient_household_id=?` returning the row; repeated or stale callbacks are harmless.
 - Edit the message that carried the button to "✅ Marked as picked up." and remove its keyboard. Other active members may have their own notification copy; stale buttons there revalidate server-side and stay harmless.
-- The holder is not notified (open question). There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up packages use `picked_up_at` and cancelled packages use `cancelled_at` as their 30-day retention clock, never `created_at`.
+- On the first successful pickup, every active unpaused member of the holding household is notified directly with the package's recipient alias. There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up packages use `picked_up_at` and cancelled packages use `cancelled_at` as their 30-day retention clock, never `created_at`.
 
 ### 5.5 Pause, departure, deletion, and recovery
 
@@ -196,7 +198,7 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 
 ### 5.6 Retention
 
-A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and cancelled packages after 30 days based on `picked_up_at` or `cancelled_at`, invitations after 90 days, redacted security logs after 90 days, and sweeps orphans. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
+A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and cancelled packages after 30 days based on `picked_up_at` or `cancelled_at`, invitations after 90 days, redacted security logs after 90 days, expired `state_entries`, and sweeps orphans. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
 
 ## 6. Authorization model
 
@@ -259,5 +261,5 @@ Rules: test external behaviour, not implementation; use only synthetic data; nev
 - Verify the per-run task-enqueue cap and database conditional-write semantics under concurrency.
 - Confirm Telegram's current photo-size set for plan storage and pick the stored size.
 - Operator/legal: GDPR basis, consent policy versions, privacy-notice and terms wording, imprint/contact, deletion requests, hosting-region assessment.
-- Product polish/open questions in `UI_SPEC.md`: unpicked package reminders/expiry, holder feedback on pickup, notification send-failure copy, translations of new strings into all six languages, legacy command retirement, rate-limit numbers, mailbox count.
+- Product polish/open questions in `UI_SPEC.md`: unpicked package reminders/expiry, notification send-failure copy, rate-limit numbers, mailbox count.
 - Engineering: write and execute the UI-alignment schema migration and screen tickets from `UI_SPEC.md`.

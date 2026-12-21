@@ -50,6 +50,7 @@ test('computes UTC retention cutoffs from the Unix epoch', () => {
   const now = new Date('2026-10-25T01:30:00.999Z');
   const nowSeconds = Math.floor(now.getTime() / 1000);
   assert.deepEqual(retentionCutoffs(now), {
+    nowSeconds,
     packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,

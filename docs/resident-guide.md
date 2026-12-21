@@ -1,0 +1,88 @@
+# PaketPing Resident Guide
+
+PaketPing is a private Telegram bot for your building. When a neighbour accepts a package addressed to you, they can let you know in the bot without exchanging phone numbers or joining a group. You can then pick up the package and mark it as picked up.
+
+The interface is available in German, English, Russian, Ukrainian, Turkish, and Arabic. German is the default; the bot detects your Telegram language and you can change it at any time.
+
+## Joining
+
+1. You receive a sealed invitation in your mailbox. Open the link in Telegram, or send `/start <token>` to the bot.
+2. Read the consent screen and tap `✅ I agree`. The bot shows the privacy policy link and stores nothing before you agree.
+3. Enter your name. Neighbours will find you by this name, so a first name is enough. You can change it later.
+4. Check the flat shown on screen. If it is correct, tap `✅ Yes, that's my flat`. If it is wrong, contact the organizer.
+
+An invitation is single-use and expires after 14 days. A missing, expired, used, or invalid link shows the same message: "This invitation link is invalid or no longer available." Contact the organizer for a new one.
+
+## Main menu
+
+The menu has these actions:
+
+- `📦 I received a package` — tell a neighbour that you are holding a package for them.
+- `📬 Packages for me` — see packages waiting for your household and mark them picked up.
+- `🏠 My household` — manage the names neighbours can search for.
+- `🕒 Pickup times` — set when you can receive packages and an optional note.
+- `⚙️ Account` — pause notifications or delete your account.
+
+Send `/menu` to show the menu again. Send `/cancel` to cancel a text prompt. Any button tap also cancels a pending text prompt.
+
+## Reporting a package you received
+
+1. Tap `📦 I received a package`.
+2. Type at least the first two letters of the recipient's name and send it. Search ignores case and German diacritics, so "Muller" finds "Müller", and does not show your own household.
+3. Pick the recipient from up to five results. If several neighbours share a name, the flat is shown to help you choose the right one.
+4. The recipient household is notified in every active member's private chat. You then see the recipient's pickup times and note, if they set them, and a `🏠 View floor plan` button if their apartment has a plan. Tap the button again on that message to resend the plan.
+
+If you cannot find the recipient, do not guess. Leave the package as usual or speak to neighbours directly.
+
+## Packages for you
+
+Tap `📬 Packages for me` to see packages waiting for your household, including who is holding each one, their flat, and when it was received. When you have collected a package, tap `✅ Picked up from …`.
+
+Any active member of your household can mark a package as picked up. The notification message is then updated to "✅ Marked as picked up." and its buttons disappear. The active members of the household holding the package are notified that it was picked up.
+
+Packages you mark as picked up are automatically deleted after 30 days. Waiting packages stay visible until marked picked up.
+
+## Pickup times and note
+
+Tap `🕒 Pickup times` to tell neighbours when you can receive packages, for example "Weekdays after 18:00". You can also write a short note, for example "Please ring twice". Neighbours holding a package for you see this information only after they report a package for your household; it never appears in name search.
+
+Times and note are free text. Do not include anything sensitive, such as periods when you are away. Remove a note with `🗑 Remove note`.
+
+## Your household
+
+A household is your mailbox and the people using it. It can have several Telegram members, and there is no owner: every active member can manage names. Each Telegram member's own name is listed as `{name} (you)` and can be renamed, but not removed while that member is active.
+
+Tap `🏠 My household` to:
+
+- `➕ Add person` — add a non-Telegram occupant or an organization as a searchable name.
+- `✏️ Edit name` — rename any name in the household, including your own.
+- `➖ Remove person` — remove a non-Telegram name. Telegram members' own names are removed by leaving from Account.
+
+All names in your household are searchable by neighbours in the building immediately. Changes notify your other active household members.
+
+## Inviting another member of your household
+
+If another occupant of your household uses Telegram, send `/invite` to the bot. The bot gives you a 48-hour single-use link to share with that person. They join the same household through the same consent and name steps, and existing members are notified. Share the link only with the person who should join.
+
+If someone leaves or loses access, a remaining member can issue a new `/invite` link. Only the organizer can remove another person's access.
+
+## Pausing and deleting your account
+
+Tap `⚙️ Account`:
+
+- `⏸ Pause notifications` stops notifications to you and hides your own name from search. Your household, its other members, and its packages are unaffected. Tap `▶️ Resume notifications` to restore both.
+- `🗑 Delete my data` removes you from the household and deletes your own name and access. Other active household members are notified, and the link between your consent record and your Telegram ID is removed. If you are the last member, the household is deactivated, its names are removed, and waiting packages are cancelled with the other households notified. Picked-up packages remain until their normal retention deletion. This cannot be undone; to join again you need a new invitation.
+
+## Changing the language
+
+Send `/language` to see the available codes, or send `/language de`, `en`, `ru`, `uk`, `tr`, or `ar` to switch directly.
+
+## Commands
+
+- `/start` — open the bot or redeem an invitation link.
+- `/menu` — show the main menu.
+- `/cancel` — cancel a text prompt and show the main menu.
+- `/language` — choose the interface language.
+- `/invite` — create a 48-hour invitation for another member of your household.
+
+Use the `🏠 My household` and `🕒 Pickup times` screens to manage names and pickup info; the former `/aliases` and `/pickup` commands are retired.

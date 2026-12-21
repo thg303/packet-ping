@@ -1,0 +1,199 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+import { queueRawRunResult, resetRuntimeDb } from './helpers/runtimeSdkDb.js';
+import { resetRuntimeSdk, runtimeSdkState } from './helpers/runtimeSdk.js';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'sdk') {
+      return {
+        url: new URL('./helpers/runtimeSdk.js', import.meta.url).href,
+        shortCircuit: true,
+      };
+    }
+    if (specifier === 'sdk/db') {
+      return {
+        url: new URL('./helpers/runtimeSdkDb.js', import.meta.url).href,
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { default: handleMessage } = await import('../tgcloud/handlers/message.js');
+const { default: handleCallbackQuery } = await import('../tgcloud/handlers/callback_query.js');
+const { sha256Hex } = await import('../tgcloud/lib/tokens.js');
+
+const NOW = new Date('2026-06-01T12:00:00.500Z');
+
+const holder = {
+  id: 1,
+  telegramUserId: 10,
+  privateChatId: 10,
+  householdId: 20,
+  buildingId: 5,
+  status: 'active',
+  language: 'de',
+  notificationsPausedAt: null,
+};
+
+const pausedHolder = {
+  ...holder,
+  id: 3,
+  telegramUserId: 30,
+  privateChatId: 30,
+  notificationsPausedAt: NOW,
+};
+
+const recipient = {
+  ...holder,
+  id: 2,
+  telegramUserId: 20,
+  privateChatId: 20,
+  householdId: 30,
+};
+
+const packageRow = {
+  id: 7,
+  buildingId: 5,
+  holdingHouseholdId: 20,
+  recipientHouseholdId: 30,
+  recipientAliasId: 5,
+  recipientLabel: 'Ada',
+  status: 'waiting',
+  createdAt: new Date('2026-06-01T10:00:00.000Z'),
+  pickedUpAt: null,
+  cancelledAt: null,
+};
+
+function privateMessage(text, userId = 20) {
+  return {
+    chat: { id: userId, type: 'private' },
+    from: { id: userId, language_code: 'de' },
+    text,
+  };
+}
+
+function pickupCallback() {
+  return {
+    id: 'cb-pickup',
+    from: { id: 20, language_code: 'de' },
+    data: 'pkg:picked:7',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  };
+}
+
+test('retired alias and pickup commands fall back to the menu hint', async () => {
+  resetRuntimeDb({ members: [recipient], packages: [], delivery_aliases: [] });
+  resetRuntimeSdk();
+
+  for (const text of ['/aliases', '/alias add Ada', '/pickup', '/pickup Mon 18:00']) {
+    const reply = await handleMessage(privateMessage(text), {});
+    assert.equal(reply.text, 'Das habe ich nicht verstanden. Nutze bitte das Menü.', text);
+  }
+  assert.equal(runtimeSdkState().sentMessages.length, 0);
+});
+
+test('onboarding still works when the platform kv store is unavailable', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const digest = await sha256Hex(token);
+  resetRuntimeDb({
+    buildings: [{ id: 1, provisioningKey: 'b', status: 'active' }],
+    apartments: [{
+      id: 1,
+      buildingId: 1,
+      provisioningKey: 'a',
+      floor: '1',
+      addressLabel: 'Example flat',
+      status: 'active',
+    }],
+    households: [{
+      id: 1,
+      buildingId: 1,
+      apartmentId: 1,
+      mailboxKey: 'm1',
+      status: 'pending',
+    }],
+    invitations: [{
+      id: 1,
+      householdId: 1,
+      requestId: 'r1',
+      tokenDigest: digest,
+      purpose: 'bootstrap',
+      issuerMemberId: null,
+      expiresAt: new Date(Date.now() + 86400 * 1000),
+      consumedAt: null,
+      revokedAt: null,
+      createdAt: new Date(),
+    }],
+    members: [],
+    deliveryAliases: [],
+    consentRecords: [],
+    stateEntries: [],
+  });
+  resetRuntimeSdk({ kvUnavailable: true });
+
+  const consent = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: `/start ${token}`,
+  }, {});
+  assert.match(consent.text, /Welcome!/);
+
+  await handleCallbackQuery({
+    id: 'cb-consent',
+    from: { id: 456, language_code: 'en' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: 456, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 701 } });
+  assert.match(runtimeSdkState().editedMessages[0].text, /What's your name\?/);
+
+  queueRawRunResult({ rowsAffected: 1 });
+  const flatConfirm = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Ada',
+  }, {
+    update: { update_id: 702 },
+  });
+  assert.match(flatConfirm.text, /Is this your flat\?/);
+
+  await handleCallbackQuery({
+    id: 'cb-flat',
+    from: { id: 456, language_code: 'en' },
+    data: 'onboarding:flat:confirm',
+    message: { message_id: 11, chat: { id: 456, type: 'private' }, text: 'flat' },
+  }, { update: { update_id: 703 } });
+  const menu = runtimeSdkState().editedMessages.at(-1).text;
+  assert.match(menu, /Hi Ada!/);
+});
+
+test('marking a package picked up notifies active unpaused holders once', async () => {
+  resetRuntimeDb({
+    members: [holder, pausedHolder, recipient],
+    packages: [packageRow],
+  });
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 1 });
+
+  await handleCallbackQuery(pickupCallback(), { update: { update_id: 501 } });
+
+  const sent = runtimeSdkState().sentMessages;
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].chat_id, holder.privateChatId);
+  assert.equal(sent[0].text, '✅ Ada hat das Paket als abgeholt markiert.');
+  assert.equal(sent[0].reply_markup, undefined);
+
+  resetRuntimeDb({
+    members: [holder, pausedHolder, recipient],
+    packages: [{ ...packageRow, status: 'picked_up' }],
+  });
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 0 });
+
+  await handleCallbackQuery(pickupCallback(), { update: { update_id: 502 } });
+  assert.equal(runtimeSdkState().sentMessages.length, 0);
+});

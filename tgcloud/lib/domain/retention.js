@@ -10,6 +10,7 @@ export function retentionCutoffs(now = new Date()) {
   }
   const nowSeconds = Math.floor(now.getTime() / 1000);
   return {
+    nowSeconds,
     packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
@@ -117,6 +118,11 @@ export function retentionStatements(cutoffs) {
       name: 'expiredSecurityLogs',
       sql: `DELETE FROM security_log WHERE created_at <= :securityLogsBefore`,
       params: { ':securityLogsBefore': cutoffs.securityLogsBefore },
+    },
+    {
+      name: 'expiredState',
+      sql: `DELETE FROM state_entries WHERE expires_at <= :nowSeconds`,
+      params: { ':nowSeconds': cutoffs.nowSeconds },
     },
   ];
 }

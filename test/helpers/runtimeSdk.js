@@ -1,0 +1,106 @@
+const state = {
+  sentMessages: [],
+  editedMessages: [],
+  answeredCallbacks: [],
+  clearedMarkups: [],
+  kv: new Map(),
+  cache: new Map(),
+  nextMessageId: 1,
+  kvUnavailable: false,
+};
+
+export function resetRuntimeSdk({ kvUnavailable = false } = {}) {
+  state.sentMessages = [];
+  state.editedMessages = [];
+  state.answeredCallbacks = [];
+  state.clearedMarkups = [];
+  state.kv = new Map();
+  state.cache = new Map();
+  state.nextMessageId = 1;
+  state.kvUnavailable = kvUnavailable;
+}
+
+function unavailable() {
+  return Object.assign(new Error('The storage engine is unavailable'), {
+    name: 'KvError',
+    type: 'UNAVAILABLE',
+  });
+}
+
+export function runtimeSdkState() {
+  return state;
+}
+
+export class InputFile {
+  constructor(bytes, filename, options = {}) {
+    this.bytes = bytes;
+    this.filename = filename;
+    this.options = options;
+  }
+}
+
+export const api = {
+  async sendMessage(payload) {
+    state.sentMessages.push(payload);
+    return { message_id: state.nextMessageId++ };
+  },
+  async editMessageText(payload) {
+    state.editedMessages.push(payload);
+    return payload;
+  },
+  async answerCallbackQuery(payload) {
+    state.answeredCallbacks.push(payload);
+    return true;
+  },
+  async editMessageReplyMarkup(payload) {
+    state.clearedMarkups.push(payload);
+    return true;
+  },
+  async getMe() {
+    return { username: 'paketping_test_bot' };
+  },
+  async getFileContent() {
+    return new Uint8Array([1, 2, 3]);
+  },
+  async sendPhoto(payload) {
+    return { photo: [] };
+  },
+};
+
+export const kv = {
+  async get(key) {
+    if (state.kvUnavailable) return null;
+    return state.kv.get(key) ?? null;
+  },
+  async set(key, value) {
+    if (state.kvUnavailable) throw unavailable();
+    state.kv.set(key, value);
+  },
+  async delete(key) {
+    if (state.kvUnavailable) return false;
+    state.kv.delete(key);
+    return true;
+  },
+  async add(key, value) {
+    if (state.kvUnavailable) return false;
+    if (state.kv.has(key)) return false;
+    state.kv.set(key, value);
+    return true;
+  },
+};
+
+export const cache = {
+  async incr(key) {
+    const next = (state.cache.get(key) ?? 0) + 1;
+    state.cache.set(key, next);
+    return next;
+  },
+  async add(key, value) {
+    if (state.cache.has(key)) return false;
+    state.cache.set(key, value);
+    return true;
+  },
+  async delete(key) {
+    state.cache.delete(key);
+  },
+};

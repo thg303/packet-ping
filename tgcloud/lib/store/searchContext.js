@@ -1,4 +1,4 @@
-import { kv } from 'sdk';
+import { deleteState, getState, setState } from './state.js';
 
 const SEARCH_TTL_SECONDS = 1800;
 
@@ -7,16 +7,16 @@ function searchKey(telegramUserId) {
 }
 
 export async function saveSearchResults(telegramUserId, results) {
-  await kv.set(searchKey(telegramUserId), {
+  await setState(searchKey(telegramUserId), {
     results: results.map(({ id, displayLabel, showFlat }) => ({ id, displayLabel, showFlat })),
-  }, { ttl: SEARCH_TTL_SECONDS });
+  }, SEARCH_TTL_SECONDS);
 }
 
 export async function getSearchResults(telegramUserId) {
-  const value = await kv.get(searchKey(telegramUserId));
+  const value = await getState(searchKey(telegramUserId));
   return value?.results ?? [];
 }
 
 export async function clearSearchResults(telegramUserId) {
-  await kv.delete(searchKey(telegramUserId));
+  await deleteState(searchKey(telegramUserId));
 }

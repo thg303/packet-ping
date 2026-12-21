@@ -50,7 +50,6 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'joined',
     'language_changed',
     'language_options',
-    'onboarding',
     'consent_text',
     'consent_privacy_button',
     'consent_agree_button',
@@ -125,22 +124,13 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'member_joined_notify',
     'member_revoked_notify',
     'package_cancelled_text',
+    'package_picked_up_notify',
     'search_too_short',
     'search_too_long',
-    'alias_usage',
-    'alias_list_empty',
-    'alias_list_header',
-    'alias_list_item',
-    'alias_added',
-    'alias_updated',
-    'alias_removed',
     'alias_not_found',
-    'alias_member_protected',
-    'alias_invalid',
     'alias_notify_added',
     'alias_notify_updated',
     'alias_notify_removed',
-    'pickup_usage',
     'pickup_header',
     'pickup_times_label',
     'pickup_note_label',
@@ -161,11 +151,6 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'pickup_times_empty',
     'pickup_note_empty',
     'pickup_too_long',
-    'pickup_times_set',
-    'pickup_times_cleared',
-    'pickup_note_set',
-    'pickup_note_removed',
-    'pickup_invalid',
   ];
   for (const [language, strings] of Object.entries(translations)) {
     for (const key of keys) {
@@ -191,6 +176,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.package_notification_text.includes('{person_name}'));
     assert.ok(strings.package_notification_text.includes('{holder_name}'));
     assert.ok(strings.package_notification_text.includes('{holder_flat}'));
+    assert.ok(strings.package_picked_up_notify.includes('{person_name}'));
     assert.ok(strings.mine_package_line.includes('{holder_name}'));
     assert.ok(strings.mine_package_line.includes('{holder_flat}'));
     assert.ok(strings.mine_package_line.includes('{time}'));
@@ -207,6 +193,22 @@ test('ships aligned alias and pickup strings in all six languages', () => {
       'pickup_current',
       'pickup_set',
       'pickup_cleared',
+      'onboarding',
+      'alias_usage',
+      'alias_list_empty',
+      'alias_list_header',
+      'alias_list_item',
+      'alias_added',
+      'alias_updated',
+      'alias_removed',
+      'alias_member_protected',
+      'alias_invalid',
+      'pickup_usage',
+      'pickup_times_set',
+      'pickup_times_cleared',
+      'pickup_note_set',
+      'pickup_note_removed',
+      'pickup_invalid',
     ]) {
       assert.equal(removed in strings, false, removed);
     }
@@ -246,17 +248,12 @@ test('keeps button labels short and single-line across all six languages', () =>
   }
 });
 
-test('keeps legacy alias and pickup copy aligned without publication state', () => {
+test('keeps household and pickup labels aligned across all languages', () => {
   for (const [language, strings] of Object.entries(translations)) {
     for (const key of [
-      'alias_usage',
-      'alias_list_empty',
-      'alias_list_header',
-      'alias_list_item',
       'alias_notify_added',
       'alias_notify_updated',
       'alias_notify_removed',
-      'pickup_usage',
       'pickup_header',
       'pickup_times_label',
       'pickup_note_label',
@@ -265,15 +262,13 @@ test('keeps legacy alias and pickup copy aligned without publication state', () 
     ]) {
       assert.ok(strings[key].length > 0, `${language}.${key}`);
     }
-    assert.doesNotMatch(strings.alias_usage, /publish/i, language);
-    assert.doesNotMatch(strings.pickup_usage, /publish/i, language);
   }
 });
 
 test('interpolates named parameters while preserving fallback behavior', () => {
   assert.equal(
-    translate('en', 'alias_added', undefined, { id: 4, label: 'ACME' }),
-    'Alias #4 added: ACME.',
+    translate('en', 'alias_notify_added', undefined, { label: 'ACME' }),
+    'Delivery alias added: ACME.',
   );
   assert.equal(
     translate('de', 'missing_key', { de: {}, en: {} }),

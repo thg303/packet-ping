@@ -78,7 +78,7 @@ On selection, persist a package record (holding household, recipient household, 
 
 ### 4.5 Pickup acknowledgement and lifecycle
 
-Recipient household members see waiting packages in the “Packages for me” screen and may mark a package `picked_up`; only an active member of the recipient household may do so, and the holding household cannot mark it on their behalf. Each notification message is edited to “✅ Marked as picked up.” with its keyboard removed; stale callbacks are revalidated server-side and remain harmless. Holders are not notified when a package is picked up (open question). There is no user-facing reject or cancel action and no parcel count. Packages do not auto-expire and the MVP sends no reminders; waiting packages stay open. Picked-up packages are deleted after 30 days. Household deactivation or last-member deletion internally cancels waiting packages (`cancelled`, not a user action) and notifies holders.
+Recipient household members see waiting packages in the “Packages for me” screen and may mark a package `picked_up`; only an active member of the recipient household may do so, and the holding household cannot mark it on their behalf. Each notification message is edited to “✅ Marked as picked up.” with its keyboard removed; stale callbacks are revalidated server-side and remain harmless. On the first successful pickup, active unpaused members of the holding household are notified directly. There is no user-facing reject or cancel action and no parcel count. Packages do not auto-expire and the MVP sends no reminders; waiting packages stay open. Picked-up packages are deleted after 30 days. Household deactivation or last-member deletion internally cancels waiting packages (`cancelled`, not a user action) and notifies holders.
 
 ### 4.6 Pause, departure, recovery and renewal
 
@@ -181,7 +181,7 @@ Discovery grilling is complete. Decisions are recorded as ADRs under `docs/adr/`
 Remaining before coding or UI-alignment rework:
 
 - Operator/legal: GDPR basis, privacy-notice wording, terms of use, imprint/contact, deletion requests and hosting-region assessment.
-- Product polish: translations of new UI keys, rate-limit numbers and the building's mailbox count (to convert pilot percentages to absolutes); open questions in `UI_SPEC.md` (unpicked packages, holder feedback, send-failure copy, legacy command retirement).
+- Product polish: rate-limit numbers and the building's mailbox count (to convert pilot percentages to absolutes); open questions in `UI_SPEC.md` (unpicked packages, send-failure copy, imprint/contact).
 - Engineering: architecture and threat model aligned in `docs/architecture.md`; implemented pre-UI onboarding/alias/pickup/report schema needs migration to the aligned model before UI tickets.
 
 ## 10. Definition of done (after decisions)

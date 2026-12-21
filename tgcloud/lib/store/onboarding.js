@@ -1,6 +1,7 @@
-import { kv } from 'sdk';
+import { deleteState, getState, setState } from './state.js';
 
 const PENDING_TTL_SECONDS = 1800;
+const AWAITING_TTL_SECONDS = 24 * 60 * 60;
 
 function pendingKey(telegramUserId) {
   return `onboarding:${telegramUserId}`;
@@ -11,25 +12,25 @@ function awaitingKey(telegramUserId) {
 }
 
 export async function savePendingInvitation(telegramUserId, context) {
-  await kv.set(pendingKey(telegramUserId), context, { ttl: PENDING_TTL_SECONDS });
+  await setState(pendingKey(telegramUserId), context, PENDING_TTL_SECONDS);
 }
 
 export async function getPendingInvitation(telegramUserId) {
-  return kv.get(pendingKey(telegramUserId));
+  return getState(pendingKey(telegramUserId));
 }
 
 export async function clearPendingInvitation(telegramUserId) {
-  await kv.delete(pendingKey(telegramUserId));
+  await deleteState(pendingKey(telegramUserId));
 }
 
 export async function getAwaiting(telegramUserId) {
-  return kv.get(awaitingKey(telegramUserId));
+  return getState(awaitingKey(telegramUserId));
 }
 
 export async function setAwaiting(telegramUserId, state) {
-  await kv.set(awaitingKey(telegramUserId), state);
+  await setState(awaitingKey(telegramUserId), state, AWAITING_TTL_SECONDS);
 }
 
 export async function clearAwaiting(telegramUserId) {
-  await kv.delete(awaitingKey(telegramUserId));
+  await deleteState(awaitingKey(telegramUserId));
 }

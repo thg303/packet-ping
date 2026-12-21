@@ -32,6 +32,7 @@ import { writeLog } from '../lib/log.js';
 import {
   notifyAliasChange,
   notifyPackageCancelled,
+  notifyPackagePickedUp,
   notifyPackageWaiting,
 } from '../lib/notify.js';
 import { checkActionRateLimit } from '../lib/ratelimit.js';
@@ -367,6 +368,10 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       });
       if (fromMine) return editMineScreen(query, ctx, member, fields);
       return ctx?.update ? null : { ignored: true };
+    }
+    if (result.changed) {
+      const holders = await findActiveUnpausedMembers(result.package.holdingHouseholdId);
+      await notifyPackagePickedUp(holders, result.package.recipientLabel, ctx);
     }
     if (fromMine) return editMineScreen(query, ctx, member, fields);
     return editScreen(query, ctx, packageMarkedScreen(member.language), 'package_marked', {
