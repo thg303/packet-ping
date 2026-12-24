@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "@tgcloud/cli": "^0.3.0"
+    "@tgcloud/cli": "^0.3.0",
+    "marked": "^18.4.4"
   },
   "scripts": {
     "deploy": "tgcloud push",

@@ -1,0 +1,46 @@
+name: Publish privacy policy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    environment: default
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Render privacy policy
+        env:
+          PP_NAME: ${{ secrets.PP_NAME }}
+          PP_EMAIL: ${{ secrets.PP_EMAIL }}
+          PP_ADDRESS: ${{ secrets.PP_ADDRESS }}
+          PP_VALID_FROM: ${{ secrets.PP_VALID_FROM }}
+          PP_RETENTION_CONSENT: ${{ secrets.PP_RETENTION_CONSENT }}
+        run: node scripts/render-privacy.mjs
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
