@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
-import { queueRawRunResult, resetRuntimeDb } from './helpers/runtimeSdkDb.js';
+import { queueRawRunResult, resetRuntimeDb, runtimeTable } from './helpers/runtimeSdkDb.js';
 import { resetRuntimeSdk, runtimeSdkState } from './helpers/runtimeSdk.js';
 
 registerHooks({
@@ -86,21 +86,8 @@ function pickupCallback() {
   };
 }
 
-test('retired alias and pickup commands fall back to the menu hint', async () => {
-  resetRuntimeDb({ members: [recipient], packages: [], delivery_aliases: [] });
-  resetRuntimeSdk();
-
-  for (const text of ['/aliases', '/alias add Ada', '/pickup', '/pickup Mon 18:00']) {
-    const reply = await handleMessage(privateMessage(text), {});
-    assert.equal(reply.text, 'Das habe ich nicht verstanden. Nutze bitte das Menü.', text);
-  }
-  assert.equal(runtimeSdkState().sentMessages.length, 0);
-});
-
-test('onboarding still works when the platform kv store is unavailable', async () => {
-  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
-  const digest = await sha256Hex(token);
-  resetRuntimeDb({
+async function onboardingTables(token, privacyPolicyUrl) {
+  return {
     buildings: [{ id: 1, provisioningKey: 'b', status: 'active' }],
     apartments: [{
       id: 1,
@@ -121,7 +108,7 @@ test('onboarding still works when the platform kv store is unavailable', async (
       id: 1,
       householdId: 1,
       requestId: 'r1',
-      tokenDigest: digest,
+      tokenDigest: await sha256Hex(token),
       purpose: 'bootstrap',
       issuerMemberId: null,
       expiresAt: new Date(Date.now() + 86400 * 1000),
@@ -132,8 +119,28 @@ test('onboarding still works when the platform kv store is unavailable', async (
     members: [],
     deliveryAliases: [],
     consentRecords: [],
-    stateEntries: [],
-  });
+    state_entries: [],
+    privacy_policy_settings: privacyPolicyUrl
+      ? [{ id: 1, privacyPolicyUrl, updatedAt: NOW }]
+      : [],
+  };
+}
+
+test('retired alias and pickup commands fall back to the menu hint', async () => {
+  resetRuntimeDb({ members: [recipient], packages: [], delivery_aliases: [] });
+  resetRuntimeSdk();
+
+  for (const text of ['/aliases', '/alias add Ada', '/pickup', '/pickup Mon 18:00']) {
+    const reply = await handleMessage(privateMessage(text), {});
+    assert.equal(reply.text, 'Das habe ich nicht verstanden. Nutze bitte das Menü.', text);
+  }
+  assert.equal(runtimeSdkState().sentMessages.length, 0);
+});
+
+test('onboarding still works when the platform kv store is unavailable', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const privacyPolicyUrl = 'https://resident.example/policy/opaque-path';
+  resetRuntimeDb(await onboardingTables(token, privacyPolicyUrl));
   resetRuntimeSdk({ kvUnavailable: true });
 
   const consent = await handleMessage({
@@ -142,6 +149,7 @@ test('onboarding still works when the platform kv store is unavailable', async (
     text: `/start ${token}`,
   }, {});
   assert.match(consent.text, /Welcome!/);
+  assert.equal(consent.reply_markup.inline_keyboard[0][0].url, privacyPolicyUrl);
 
   await handleCallbackQuery({
     id: 'cb-consent',
@@ -169,6 +177,21 @@ test('onboarding still works when the platform kv store is unavailable', async (
   }, { update: { update_id: 703 } });
   const menu = runtimeSdkState().editedMessages.at(-1).text;
   assert.match(menu, /Hi Ada!/);
+});
+
+test('does not save pre-consent state when the private policy URL is not configured', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  resetRuntimeDb(await onboardingTables(token, null));
+  resetRuntimeSdk();
+
+  const reply = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: `/start ${token}`,
+  }, {});
+
+  assert.match(reply.text, /temporarily unavailable/i);
+  assert.equal(runtimeTable('state_entries').length, 0);
 });
 
 test('marking a package picked up notifies active unpaused holders once', async () => {

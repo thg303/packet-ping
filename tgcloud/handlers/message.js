@@ -22,10 +22,10 @@ import {
   inviteScreen,
   mainMenuScreen,
   pickupScreen,
+  privacyPolicyUnavailableScreen,
   searchResultsScreen,
 } from '../lib/domain/screens.js';
 import { parseStartMessage } from '../lib/domain/start.js';
-import { PRIVACY_POLICY_URL } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { writeLog } from '../lib/log.js';
 import { notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
@@ -52,6 +52,7 @@ import {
 } from '../lib/store/pickup.js';
 import { redeemPendingInvitation, validateInvitation } from '../lib/store/redemption.js';
 import { saveSearchResults } from '../lib/store/searchContext.js';
+import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
 
 function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
@@ -172,6 +173,15 @@ async function handleStart(start, chatType, ctx) {
       return sendInvitationInvalid(start.chatId, start.language, fields, ctx);
     }
 
+    const privacyPolicyUrl = await getPrivacyPolicyUrl();
+    if (!privacyPolicyUrl) {
+      writeLog('consent_unavailable', { ...fields, outcome: 'policy_url_missing' });
+      return sendReply({
+        chatId: start.chatId,
+        ...privacyPolicyUnavailableScreen(start.language),
+      }, 'consent_unavailable', fields, ctx);
+    }
+
     await savePendingInvitation(start.telegramUserId, {
       tokenDigest: pending.tokenDigest,
       householdId: pending.householdId,
@@ -182,7 +192,7 @@ async function handleStart(start, chatType, ctx) {
     });
     return sendReply({
       chatId: start.chatId,
-      ...consentScreen(start.language, PRIVACY_POLICY_URL),
+      ...consentScreen(start.language, privacyPolicyUrl),
     }, 'consent', fields, ctx);
   } catch (error) {
     writeLog('onboarding_failed', {

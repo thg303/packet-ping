@@ -1,7 +1,7 @@
 import { api } from 'sdk';
 
 import { requireMember } from '../lib/auth.js';
-import { CONSENT_POLICY_VERSION, PRIVACY_POLICY_URL } from '../lib/config.js';
+import { CONSENT_POLICY_VERSION } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';

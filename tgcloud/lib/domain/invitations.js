@@ -105,7 +105,7 @@ export function formatPrintableInvitation(details) {
   ].join('\n');
 }
 
-function isValidHttpsUrl(value) {
+export function isValidHttpsUrl(value) {
   if (INVALID_URL_CHARACTERS.test(value)) return false;
   const match = HTTPS_URL_PATTERN.exec(value);
   if (!match || match[1].includes('@')) return false;

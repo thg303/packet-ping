@@ -82,7 +82,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 | 1 | 🔒 Privacy policy | URL button (opens the hosted policy, no callback_data) | external |
 | 2 | ✅ I agree | `consent:yes` | `name` |
 
-**Behaviour:** validate the invitation without storing anything. Store nothing before the user taps "I agree". On agreement, record the consent timestamp and policy version and keep the verified invitation context pending for onboarding. Then show `name`.
+**Behaviour:** validate the invitation and keep its verified context in temporary state for up to 30 minutes so the agreement callback can resume onboarding. This state is linked to the Telegram user ID and includes the token digest and household/apartment context. No member account or consent record is created until the user taps "I agree". The physical invitation also carries the privacy notice link so it can be read before `/start`. If no policy URL is configured, do not save temporary state; show "Joining is temporarily unavailable. Please try again later." Then show `name` after agreement.
 
 ### name
 

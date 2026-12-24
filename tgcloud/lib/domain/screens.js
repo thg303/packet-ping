@@ -27,6 +27,10 @@ export function consentScreen(language, privacyUrl) {
   };
 }
 
+export function privacyPolicyUnavailableScreen(language) {
+  return { text: translate(language, 'privacy_policy_unavailable', translations) };
+}
+
 export function nameScreen(language) {
   return { text: translate(language, 'name_text', translations) };
 }

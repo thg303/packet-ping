@@ -62,6 +62,12 @@ export const stateEntries = table('state_entries', {
   expiresIdx: index('idx_state_entries_expires').on(t.expiresAt),
 }));
 
+export const privacyPolicySettings = table('privacy_policy_settings', {
+  id: integer('id').primaryKey(),
+  privacyPolicyUrl: text('privacy_policy_url').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+});
+
 export const deliveryAliases = table('delivery_aliases', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),

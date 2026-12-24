@@ -4,6 +4,7 @@ export const translations = {
   de: {
     welcome: 'Willkommen bei PaketPing!',
     invitation_invalid: 'Dieser Einladungslink ist ungültig oder nicht mehr verfügbar.',
+    privacy_policy_unavailable: 'Die Anmeldung ist vorübergehend nicht verfügbar. Bitte versuche es später erneut.',
     joined: 'Deine Teilnahme ist bestätigt.',
     language_changed: 'Sprache auf Deutsch geändert.',
     language_options: 'Sprachen: /language de, /language en, /language ru, /language uk, /language tr, /language ar',
@@ -112,6 +113,7 @@ export const translations = {
   en: {
     welcome: 'Welcome to PaketPing!',
     invitation_invalid: 'This invitation link is invalid or no longer available.',
+    privacy_policy_unavailable: 'Joining is temporarily unavailable. Please try again later.',
     joined: 'Your membership is confirmed.',
     language_changed: 'Language changed to English.',
     language_options: 'Languages: /language de, /language en, /language ru, /language uk, /language tr, /language ar',
@@ -220,6 +222,7 @@ export const translations = {
   ru: {
     welcome: 'Добро пожаловать в PaketPing!',
     invitation_invalid: 'Эта ссылка-приглашение недействительна или больше не доступна.',
+    privacy_policy_unavailable: 'Регистрация временно недоступна. Пожалуйста, попробуйте позже.',
     joined: 'Ваше участие подтверждено.',
     language_changed: 'Язык изменён на русский.',
     language_options: 'Языки: /language de, /language en, /language ru, /language uk, /language tr, /language ar',
@@ -328,6 +331,7 @@ export const translations = {
   uk: {
     welcome: 'Ласкаво просимо до PaketPing!',
     invitation_invalid: 'Це посилання-запрошення недійсне або більше недоступне.',
+    privacy_policy_unavailable: 'Реєстрація тимчасово недоступна. Будь ласка, спробуйте пізніше.',
     joined: 'Вашу участь підтверджено.',
     language_changed: 'Мову змінено на українську.',
     language_options: 'Мови: /language de, /language en, /language ru, /language uk, /language tr, /language ar',
@@ -436,6 +440,7 @@ export const translations = {
   tr: {
     welcome: "PaketPing'e hoş geldiniz!",
     invitation_invalid: 'Bu davet bağlantısı geçersiz veya artık kullanılamıyor.',
+    privacy_policy_unavailable: 'Kayıt şu anda geçici olarak kullanılamıyor. Lütfen daha sonra tekrar deneyin.',
     joined: 'Katılımınız onaylandı.',
     language_changed: 'Dil Türkçe olarak değiştirildi.',
     language_options: 'Diller: /language de, /language en, /language ru, /language uk, /language tr, /language ar',
@@ -544,6 +549,7 @@ export const translations = {
   ar: {
     welcome: 'مرحبًا بك في PaketPing!',
     invitation_invalid: 'رابط الدعوة هذا غير صالح أو لم يعد متاحًا.',
+    privacy_policy_unavailable: 'التسجيل غير متاح مؤقتًا. يُرجى المحاولة لاحقًا.',
     joined: 'تم تأكيد عضويتك.',
     language_changed: 'تم تغيير اللغة إلى العربية.',
     language_options: 'اللغات: /language de, /language en, /language ru, /language uk, /language tr, /language ar',
