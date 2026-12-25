@@ -126,11 +126,11 @@ async function onboardingTables(token, privacyPolicyUrl) {
   };
 }
 
-test('retired alias and pickup commands fall back to the menu hint', async () => {
+test('retired alias, pickup, and invite commands fall back to the menu hint', async () => {
   resetRuntimeDb({ members: [recipient], packages: [], delivery_aliases: [] });
   resetRuntimeSdk();
 
-  for (const text of ['/aliases', '/alias add Ada', '/pickup', '/pickup Mon 18:00']) {
+  for (const text of ['/aliases', '/alias add Ada', '/pickup', '/pickup Mon 18:00', '/invite']) {
     const reply = await handleMessage(privateMessage(text), {});
     assert.equal(reply.text, 'Das habe ich nicht verstanden. Nutze bitte das Menü.', text);
   }
@@ -219,4 +219,35 @@ test('marking a package picked up notifies active unpaused holders once', async 
 
   await handleCallbackQuery(pickupCallback(), { update: { update_id: 502 } });
   assert.equal(runtimeSdkState().sentMessages.length, 0);
+});
+
+test('household invite button issues a 48-hour delegated invitation link', async () => {
+  const member = { ...holder, language: 'en' };
+  resetRuntimeDb({
+    members: [member],
+    households: [{
+      id: 20,
+      buildingId: 5,
+      apartmentId: 1,
+      mailboxKey: 'm1',
+      status: 'active',
+    }],
+    invitations: [],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+
+  const reply = await handleCallbackQuery({
+    id: 'cb-invite',
+    from: { id: 10, language_code: 'en' },
+    data: 'hh:invite',
+    message: { message_id: 40, chat: { id: 10, type: 'private' }, text: 'add' },
+  }, {});
+
+  assert.match(reply.text, /Invite someone to your household/);
+  assert.match(reply.text, /https:\/\/t\.me\/paketping_test_bot\?start=[A-Za-z0-9_-]{22}/);
+  assert.deepEqual(reply.reply_markup, {
+    inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'hh:open' }]],
+  });
+  assert.equal(runtimeTable('invitations')[0].purpose, 'delegated');
 });

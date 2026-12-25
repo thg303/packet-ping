@@ -103,9 +103,12 @@ test('builds the household screen with the caller marker and actions', () => {
 
 test('builds the household add and edit prompts', () => {
   assert.deepEqual(householdAddScreen('en'), {
-    text: 'Who lives with you?\nEnter their name.',
+    text: 'Who lives with you?\nEnter the name of a non-Telegram occupant, or invite a Telegram member with a link.',
     reply_markup: {
-      inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'hh:open' }]],
+      inline_keyboard: [
+        [{ text: '🔗 Invite with a link', callback_data: 'hh:invite' }],
+        [{ text: '⬅️ Cancel', callback_data: 'hh:open' }],
+      ],
     },
   });
   assert.deepEqual(householdEditScreen('en', 'Ada'), {
@@ -439,7 +442,7 @@ test('builds the delegated invitation reply with a deep link and back button', (
   assert.deepEqual(inviteScreen('en', 'https://t.me/example_bot?start=abc'), {
     text: 'Invite someone to your household\n\nSend them this link. It works once and expires in 48 hours.\n\nhttps://t.me/example_bot?start=abc',
     reply_markup: {
-      inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'hh:open' }]],
     },
   });
 });

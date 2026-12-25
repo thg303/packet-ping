@@ -2,8 +2,6 @@ import { api } from 'sdk';
 
 import { requireMember } from '../lib/auth.js';
 import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
-import { buildDeepLink } from '../lib/domain/invitations.js';
-import { parseInviteCommand } from '../lib/domain/invite.js';
 import { parseLanguageCommand } from '../lib/domain/language.js';
 import { parseCancelCommand, parseMenuCommand } from '../lib/domain/navigation.js';
 import { normalizeAliasLabel } from '../lib/domain/normalize.js';
@@ -19,7 +17,6 @@ import {
   flatConfirmScreen,
   householdScreen,
   invitationInvalidScreen,
-  inviteScreen,
   mainMenuScreen,
   pickupScreen,
   privacyPolicyUnavailableScreen,
@@ -37,7 +34,6 @@ import {
   listHouseholdAliases,
   updateAliasLabel,
 } from '../lib/store/aliases.js';
-import { issueDelegatedInvitation } from '../lib/store/invitations.js';
 import { setMemberLanguage } from '../lib/store/members.js';
 import {
   clearAwaiting,
@@ -201,57 +197,6 @@ async function handleStart(start, chatType, ctx) {
       error_name: errorName(error),
     });
     return null;
-  }
-}
-
-async function botUsername() {
-  const me = await api.getMe();
-  if (typeof me?.username !== 'string') {
-    throw new Error('Missing bot username');
-  }
-  return me.username;
-}
-
-async function handleInvite(command, chatType, ctx) {
-  const fields = {
-    chat_type: chatType,
-    language: command.language,
-  };
-  const sendInviteFailed = (language) => sendReply({
-    chatId: command.chatId,
-    language,
-    text: translate(language, 'invite_failed', translations),
-  }, 'invite_failed', { ...fields, language }, ctx);
-
-  try {
-    const auth = await requireMember(command.telegramUserId);
-    const member = auth.ok ? auth.member : null;
-    if (!member) {
-      writeLog('message_ignored', { chat_type: chatType, outcome: 'ignored' });
-      return null;
-    }
-
-    const language = member.language;
-    fields.language = language;
-    const username = await botUsername();
-    const issued = await issueDelegatedInvitation({ member, now: new Date() });
-    if (!issued.ok) {
-      writeLog('invite_failed', { ...fields, outcome: 'rejected' });
-      return sendInviteFailed(language);
-    }
-
-    const link = buildDeepLink(username, issued.token);
-    return sendReply({
-      chatId: command.chatId,
-      ...inviteScreen(language, link),
-    }, 'invite', fields, ctx);
-  } catch (error) {
-    writeLog('invite_failed', {
-      ...fields,
-      outcome: 'failed',
-      error_name: errorName(error),
-    });
-    return sendInviteFailed(fields.language);
   }
 }
 
@@ -618,11 +563,6 @@ export default async function handleMessage(message, ctx = {}) {
   const languageCommand = parseLanguageCommand(message);
   if (languageCommand) {
     return handleLanguage(languageCommand, chatType, ctx);
-  }
-
-  const inviteCommand = parseInviteCommand(message);
-  if (inviteCommand) {
-    return handleInvite(inviteCommand, chatType, ctx);
   }
 
   return handleFreeText(message, chatType, ctx);

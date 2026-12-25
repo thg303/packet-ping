@@ -62,9 +62,9 @@ All names in your household are searchable by neighbours in the building immedia
 
 ## Inviting another member of your household
 
-If another occupant of your household uses Telegram, send `/invite` to the bot. The bot gives you a 48-hour single-use link to share with that person. They join the same household through the same consent and name steps, and existing members are notified. Share the link only with the person who should join.
+If another occupant of your household uses Telegram, open `🏠 My household` → `➕ Add person` → `🔗 Invite with a link`. The bot gives you a 48-hour single-use link to share with that person. They join the same household through the same consent and name steps, and existing members are notified. Share the link only with the person who should join.
 
-If someone leaves or loses access, a remaining member can issue a new `/invite` link. Only the organizer can remove another person's access.
+If someone leaves or loses access, a remaining member can issue a new invitation link the same way. Only the organizer can remove another person's access.
 
 ## Pausing and deleting your account
 
@@ -83,6 +83,5 @@ Send `/language` to see the available codes, or send `/language de`, `en`, `ru`,
 - `/menu` — show the main menu.
 - `/cancel` — cancel a text prompt and show the main menu.
 - `/language` — choose the interface language.
-- `/invite` — create a 48-hour invitation for another member of your household.
 
-Use the `🏠 My household` and `🕒 Pickup times` screens to manage names and pickup info; the former `/aliases` and `/pickup` commands are retired.
+Use the `🏠 My household` and `🕒 Pickup times` screens to manage names, invite members, and manage pickup info; the former `/aliases`, `/alias`, `/pickup`, and `/invite` commands are retired.

@@ -11,6 +11,7 @@ test('parses simple UI_SPEC callbacks', () => {
     'pkg:mine',
     'hh:open',
     'hh:add',
+    'hh:invite',
     'hh:edit',
     'hh:remove',
     'times:open',

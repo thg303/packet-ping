@@ -6,7 +6,8 @@ import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
 import { formatReceivedTime } from '../lib/domain/format.js';
-import { resolveLanguage } from '../lib/domain/i18n.js';
+import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
+import { buildDeepLink } from '../lib/domain/invitations.js';
 import {
   accountDeleteConfirmScreen,
   accountDeletedScreen,
@@ -17,6 +18,7 @@ import {
   householdRenameScreen,
   householdScreen,
   invitationInvalidScreen,
+  inviteScreen,
   isMineScreenText,
   mainMenuScreen,
   mineScreen,
@@ -43,6 +45,7 @@ import {
   listHouseholdAliases,
 } from '../lib/store/aliases.js';
 import { recordConsent } from '../lib/store/consents.js';
+import { issueDelegatedInvitation } from '../lib/store/invitations.js';
 import {
   findActiveUnpausedMembers,
   setMemberNotificationsPaused,
@@ -161,6 +164,28 @@ async function handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallb
   if (parsed.key === 'hh:add') {
     await setAwaiting(telegramUserId, { state: 'hh_add', ...prompt });
     return editScreen(query, ctx, householdAddScreen(language), 'household_add', memberFields);
+  }
+
+  if (parsed.key === 'hh:invite') {
+    await clearAwaiting(telegramUserId);
+    try {
+      const me = await api.getMe();
+      if (typeof me?.username !== 'string') throw new Error('Missing bot username');
+      const issued = await issueDelegatedInvitation({ member, now: new Date() });
+      if (!issued.ok) {
+        writeLog('invite_failed', { ...memberFields, outcome: 'rejected' });
+        return editScreen(query, ctx, { text: translate(language, 'invite_failed', translations) }, 'invite_failed', memberFields);
+      }
+      const link = buildDeepLink(me.username, issued.token);
+      return editScreen(query, ctx, inviteScreen(language, link), 'invite', memberFields);
+    } catch (error) {
+      writeLog('invite_failed', {
+        ...memberFields,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+      return editScreen(query, ctx, { text: translate(language, 'invite_failed', translations) }, 'invite_failed', memberFields);
+    }
   }
 
   if (parsed.key === 'hh:edit') {

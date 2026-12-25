@@ -91,7 +91,7 @@ npx tgcloud run tasks/operatorInvite '{
 - Print or copy each complete printable block, place each invitation in the correct sealed/folded envelope in the matching mailbox, and keep the offline mapping to the mailbox. Do not save raw links in shared logs, issues, or the repository.
 - Idempotency: retries with the same `requestId` return `already_processed` and print nothing. A new `requestId` for a household that already had a bootstrap invitation returns `already_issued` and prints nothing.
 - Replacement: to revoke the open invitation and create a fresh one, use a new `requestId` with `"replace": true`. The prior open bootstrap invitation is revoked first; only the new link is valid. Repeating the same replacement request is safe.
-- Invitations are issued only for `pending` households. Once a household is active, additional members are invited by an existing member with `/invite` in the bot (48-hour single-use delegated invitation).
+- Invitations are issued only for `pending` households. Once a household is active, additional members are invited by an existing member with `🏠 My household` → `➕ Add person` → `🔗 Invite with a link` in the bot (48-hour single-use delegated invitation).
 
 ## 5. Upload an apartment floor plan
 
@@ -127,7 +127,7 @@ npx tgcloud run tasks/operatorRevoke '{
 
 ## 7. Recovery and household changes
 
-- If a household still has an active member, that member issues a delegated invitation with `/invite` for a replacement or additional Telegram account.
+- If a household still has an active member, that member issues a delegated invitation (`🏠 My household` → `➕ Add person` → `🔗 Invite with a link`) for a replacement or additional Telegram account.
 - If a member cannot access their Telegram account, revoke that member with `operatorRevoke` first so the account conflict is cleared, then have a remaining member issue a delegated invitation.
 - If no active member remains, the household becomes `inactive` and its aliases are removed. The current operator tasks only issue bootstrap invitations to `pending` households and do not reactivate an `inactive` household; do not promise organizer recovery for a fully deactivated household until that flow exists.
 - Conflicting claims are resolved offline by the organizer. The bot never transfers a household by name or old token.

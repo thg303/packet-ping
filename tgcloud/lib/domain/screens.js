@@ -71,7 +71,7 @@ export function inviteScreen(language, link) {
   return {
     text: translate(language, 'invite_text', translations, { link }),
     reply_markup: keyboard([
-      [button(language, 'sent_back_button', 'menu:main')],
+      [button(language, 'household_back_button', 'hh:open')],
     ]),
   };
 }
@@ -110,6 +110,7 @@ export function householdAddScreen(language) {
   return {
     text: translate(language, 'household_add_text', translations),
     reply_markup: keyboard([
+      [button(language, 'household_invite_button', 'hh:invite')],
       [button(language, 'household_cancel_button', 'hh:open')],
     ]),
   };

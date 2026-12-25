@@ -43,9 +43,8 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 | `/menu` | Show the main menu | Show `main_menu` as a new message. Also clears any pending text input. |
 | `/cancel` | Cancel text input | Clears any pending text input and shows `main_menu`. |
 | `/language` | Change language | `/language` or `/language <code>` shows the language options; a valid supported code changes the member's language. |
-| `/invite` | Invite another household member | Active member: issues a 48-hour single-use delegated invitation for the caller's household and replies with the deep link to share. Non-members are ignored. |
 
-The former `/aliases` and `/alias` text commands and `/pickup` text command are retired; use the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
+The former `/aliases`, `/alias`, `/pickup`, and `/invite` text commands are retired; use the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
 
 ## 4. Text input states
 
@@ -250,9 +249,16 @@ Alias changes notify the other active household members. All aliases are searcha
 
 **Text:**
 > Who lives with you?
-> Enter their name.
+> Enter the name of a non-Telegram occupant, or invite a Telegram member with a link.
 
-**Keyboard:** ⬅️ Cancel (`hh:open`) on its own row. Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram occupant or organization (not a Telegram member), auto-published, and show `household` as a new message.
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | 🔗 Invite with a link | `hh:invite` | delegated invitation |
+| 2 | ⬅️ Cancel | `hh:open` | `household` |
+
+Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram occupant or organization (not a Telegram member), auto-published, and show `household` as a new message. Tapping the invite button clears the pending `hh_add` state and shows the delegated-invitation link.
 
 ### household_rename
 
@@ -408,7 +414,7 @@ After "Picked up", edit that message to "✅ Marked as picked up." and remove th
 
 ### Delegated invitation
 
-Reply to `/invite` from an active member, with a back-to-menu button:
+Shown after `hh:invite` from an active member, with a back-to-household button:
 
 > Invite someone to your household
 >
@@ -416,7 +422,7 @@ Reply to `/invite` from an active member, with a back-to-menu button:
 >
 > {link}
 
-If the invitation cannot be created, reply: "Couldn't create an invitation. Please try again."
+If the invitation cannot be created, edit the message to: "Couldn't create an invitation. Please try again."
 
 ### Household and package status messages
 
@@ -451,6 +457,7 @@ flowchart TD
 
   main_menu -->|hh:open| household
   household -->|hh:add| household_add
+  household_add -->|hh:invite| delegated_invitation
   household -->|hh:edit| household_rename
   household_rename -->|hh:edit:alias_id| household_edit
   household -->|hh:remove| household_remove
@@ -477,7 +484,8 @@ flowchart TD
 | `pkg:picked:<package_id>` | Mark a package as picked up |
 | `pkg:plan:<package_id>` | Send the recipient apartment floor plan in package context |
 | `hh:open` | Show the household |
-| `hh:add` | Add a non-Telegram delivery alias |
+| `hh:add` | Add a non-Telegram delivery alias or invite a Telegram member |
+| `hh:invite` | Issue a 48-hour delegated invitation link |
 | `hh:edit` | Choose an alias to rename |
 | `hh:edit:<alias_id>` | Rename this alias |
 | `hh:remove` | Choose a removable alias to remove |

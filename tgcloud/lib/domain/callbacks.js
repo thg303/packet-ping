@@ -6,6 +6,7 @@ const SIMPLE_CALLBACKS = new Set([
   'pkg:mine',
   'hh:open',
   'hh:add',
+  'hh:invite',
   'hh:edit',
   'hh:remove',
   'times:open',
