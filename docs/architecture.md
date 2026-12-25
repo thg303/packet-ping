@@ -105,7 +105,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 - `auth.requirePackageAccess(telegramUserId, packageId, { as: 'holder' | 'recipient' }) -> { ok: true, member, package } | { ok: false, reason }`
   Verifies active membership, package building/scope, and the requested side in one call. Used by every callback that touches a package. Only the recipient side may mark picked up.
 - `invitations.redeem(token, telegramUserId, privateChatId, lang, displayName) -> { ok, memberId, householdId } | RedeemError`
-  Validates digest, expiry, revocation, unconsumed state, household eligibility, account conflict, and recorded consent; consumes the invitation in one conditional write; creates the member and the member's own non-deletable, auto-published alias idempotently; returns no household details on failure.
+  Validates digest, expiry, revocation, unconsumed state, household eligibility, account conflict, and recorded consent; consumes the invitation in one conditional write; creates the member and the member's own non-deletable, auto-published alias idempotently (adopting an existing non-Telegram alias with the same normalized name instead of duplicating it); returns no household details on failure.
 - `aliases.listForHousehold(householdId) -> Alias[]`
   Lists member-backed and non-member aliases. `aliases.add(householdId, label)` adds a non-Telegram alias; `aliases.rename(householdId, aliasId, label)` renames any household alias; `aliases.remove(householdId, aliasId)` rejects aliases with `member_id` set.
 - `packages.create(member, recipientAliasId) -> package`
@@ -163,7 +163,7 @@ Notes:
 5. On the `name` screen, consume the invitation atomically and create the active member plus the member's own non-deletable, auto-published alias:
    - `cache.add('redeem:'+digest, 1, { ttl: 30 })` acts as a short lock and throttles bursts; failure returns a neutral retry message.
    - Consume with one conditional update: `UPDATE invitations SET consumed_at=now WHERE token_digest=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>now RETURNING *`.
-   - Insert the member with `consumed_invitation_id` unique and the member-backed alias. If the insert conflicts or fails, compensate by clearing `consumed_at` only when no member references the invitation; otherwise treat as already redeemed.
+   - Insert the member with `consumed_invitation_id` unique. If the household already has a non-Telegram alias with the same normalized name, atomically claim it as the member-backed alias instead of inserting a duplicate; otherwise insert the member-backed alias. If a step conflicts or fails, compensate by clearing `consumed_at` only when no member references the invitation, restoring an adopted alias if needed; otherwise treat as already redeemed.
 6. Show `flat_confirm` prefilled with the invitation apartment's `address_label`; confirming writes nothing and edits the screen to `main_menu`. No separate flat field is stored.
 7. Members manage non-Telegram aliases from the household screen; every alias is searchable immediately, and changes notify the other active members. Pickup times and note are set later from the pickup screen. Unregistered households are never enumerable.
 8. Duplicate updates are filtered by `dedupe` (`state_entries` key `upd:<update_id>` with a 24-hour expiry, failing open on database error), and every step is idempotent.

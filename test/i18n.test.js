@@ -76,6 +76,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'fallback_menu_button',
     'household_text',
     'household_alias_you',
+    'household_alias_telegram',
     'household_add_button',
     'household_rename_button',
     'household_remove_button',
@@ -164,6 +165,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.flat_confirm_text.includes('{flat}'));
     assert.ok(strings.household_text.includes('{aliases}'));
     assert.ok(strings.household_alias_you.includes('{name}'));
+    assert.ok(strings.household_alias_telegram.includes('{name}'));
     assert.ok(strings.household_edit_text.includes('{current_name}'));
     assert.ok(strings.pickup_times_current.includes('{times}'));
     assert.ok(strings.pickup_note_current.includes('{note}'));

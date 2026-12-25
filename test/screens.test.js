@@ -81,13 +81,14 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
   assert.equal(mainMenuScreen('en', null).text, 'Hi! What would you like to do?');
 });
 
-test('builds the household screen with the caller marker and actions', () => {
+test('builds the household screen with Telegram member markers and actions', () => {
   const aliases = [
     { id: 1, displayLabel: 'Ada', memberId: 7 },
+    { id: 3, displayLabel: 'Bo', memberId: 8 },
     { id: 2, displayLabel: 'Guest', memberId: null },
   ];
   assert.deepEqual(householdScreen('en', aliases, 7), {
-    text: 'Your household:\n\nAda (you)\nGuest\n\nNeighbours can find everyone listed here by name. Every active member receives notifications in their own chat.',
+    text: 'Your household:\n\nAda (you)\nBo 📱\nGuest\n\nNeighbours can find everyone listed here by name. Every active member receives notifications in their own chat.',
     reply_markup: {
       inline_keyboard: [
         [
@@ -119,15 +120,17 @@ test('builds the household add and edit prompts', () => {
   });
 });
 
-test('builds the household rename picker with per-alias callbacks', () => {
+test('builds the household rename picker with per-alias callbacks and Telegram markers', () => {
   assert.deepEqual(householdRenameScreen('en', [
     { id: 3, displayLabel: 'Ada', memberId: 7 },
+    { id: 5, displayLabel: 'Bo', memberId: 8 },
     { id: 4, displayLabel: 'Guest', memberId: null },
   ], 7), {
     text: 'Whose name do you want to change?',
     reply_markup: {
       inline_keyboard: [
         [{ text: 'Ada (you)', callback_data: 'hh:edit:3' }],
+        [{ text: 'Bo 📱', callback_data: 'hh:edit:5' }],
         [{ text: 'Guest', callback_data: 'hh:edit:4' }],
         [{ text: '⬅️ Back', callback_data: 'hh:open' }],
       ],

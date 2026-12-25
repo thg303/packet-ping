@@ -10,6 +10,9 @@ function householdAliasLabel(language, alias, currentMemberId) {
   if (alias.memberId === currentMemberId) {
     return translate(language, 'household_alias_you', translations, { name: alias.displayLabel });
   }
+  if (alias.memberId !== null && alias.memberId !== undefined) {
+    return translate(language, 'household_alias_telegram', translations, { name: alias.displayLabel });
+  }
   return isolateMixedDirection(language, alias.displayLabel);
 }
 

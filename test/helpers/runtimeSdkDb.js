@@ -13,6 +13,7 @@ const state = {
   tables: {},
   calls: [],
   rawRunResults: [],
+  updateResults: [],
 };
 
 export function resetRuntimeDb(tables = {}) {
@@ -21,10 +22,15 @@ export function resetRuntimeDb(tables = {}) {
   );
   state.calls = [];
   state.rawRunResults = [];
+  state.updateResults = [];
 }
 
 export function queueRawRunResult(result) {
   state.rawRunResults.push(result);
+}
+
+export function queueUpdateResult(tableName, result) {
+  state.updateResults.push({ table: tableName, result });
 }
 
 export function runtimeDbCalls(kind) {
@@ -180,6 +186,11 @@ function makeUpdate(table) {
         values: this.values,
         condition: this.condition,
       });
+      const queuedIndex = state.updateResults.findIndex((entry) => entry.table === table.name);
+      if (queuedIndex !== -1) {
+        const [{ result }] = state.updateResults.splice(queuedIndex, 1);
+        return result;
+      }
       const changed = [];
       for (const row of state.tables[table.name] ?? []) {
         if (!matches(table, row, this.condition)) continue;

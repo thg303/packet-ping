@@ -1,5 +1,5 @@
 import { cache } from 'sdk';
-import db, { and, eq } from 'sdk/db';
+import db, { and, asc, eq, isNull } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, invitations, members } from '../../schema.js';
 import { requireMember } from '../auth.js';
@@ -16,6 +16,26 @@ async function releaseInvitation(invitationId, nowSeconds) {
     eq(invitations.id, invitationId),
     eq(invitations.consumedAt, nowSeconds),
   )).run();
+}
+
+async function adoptExistingAlias({ householdId, memberId, label, normalized }) {
+  const candidate = await db.select().from(deliveryAliases).where(and(
+    eq(deliveryAliases.householdId, householdId),
+    eq(deliveryAliases.normalizedSearchLabel, normalized),
+    isNull(deliveryAliases.memberId),
+  )).orderBy(asc(deliveryAliases.id)).limit(1).get();
+  if (!candidate) return null;
+  const claimed = await db.update(deliveryAliases).set({
+    memberId,
+    displayLabel: label,
+    normalizedSearchLabel: normalized,
+  }).where(and(
+    eq(deliveryAliases.id, candidate.id),
+    eq(deliveryAliases.householdId, householdId),
+    isNull(deliveryAliases.memberId),
+  )).returning().run();
+  if (claimed.length === 0) return null;
+  return { alias: claimed[0], previous: candidate };
 }
 
 export async function validateInvitation({
@@ -137,20 +157,33 @@ export async function redeemPendingInvitation({
     }
 
     const memberId = inserted[0].id;
+    const normalized = normalizeAliasLabel(label);
     let alias;
+    let adoptedFrom = null;
     try {
-      const aliasRows = await db.insert(deliveryAliases).values({
+      const adopted = await adoptExistingAlias({
         householdId: household.id,
         memberId,
-        displayLabel: label,
-        normalizedSearchLabel: normalizeAliasLabel(label),
-      }).onConflictDoNothing().returning().run();
-      if (aliasRows.length === 0) {
-        await db.delete(members).where(eq(members.id, memberId)).run();
-        await releaseInvitation(invitation.id, nowSeconds);
-        return { ok: false };
+        label,
+        normalized,
+      });
+      if (adopted) {
+        alias = adopted.alias;
+        adoptedFrom = adopted.previous;
+      } else {
+        const aliasRows = await db.insert(deliveryAliases).values({
+          householdId: household.id,
+          memberId,
+          displayLabel: label,
+          normalizedSearchLabel: normalized,
+        }).onConflictDoNothing().returning().run();
+        if (aliasRows.length === 0) {
+          await db.delete(members).where(eq(members.id, memberId)).run();
+          await releaseInvitation(invitation.id, nowSeconds);
+          return { ok: false };
+        }
+        alias = aliasRows[0];
       }
-      alias = aliasRows[0];
     } catch (error) {
       await db.delete(members).where(eq(members.id, memberId)).run();
       await releaseInvitation(invitation.id, nowSeconds);
@@ -165,7 +198,19 @@ export async function redeemPendingInvitation({
       const current = await db.select().from(households)
         .where(eq(households.id, household.id)).get();
       if (current?.status !== 'active') {
-        await db.delete(deliveryAliases).where(eq(deliveryAliases.id, alias.id)).run();
+        if (adoptedFrom) {
+          await db.update(deliveryAliases).set({
+            memberId: null,
+            displayLabel: adoptedFrom.displayLabel,
+            normalizedSearchLabel: adoptedFrom.normalizedSearchLabel,
+          }).where(and(
+            eq(deliveryAliases.id, alias.id),
+            eq(deliveryAliases.householdId, household.id),
+            eq(deliveryAliases.memberId, memberId),
+          )).run();
+        } else {
+          await db.delete(deliveryAliases).where(eq(deliveryAliases.id, alias.id)).run();
+        }
         await db.delete(members).where(eq(members.id, memberId)).run();
         await releaseInvitation(invitation.id, nowSeconds);
         return { ok: false };

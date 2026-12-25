@@ -93,7 +93,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 
 **Keyboard:** none. Sets state `name`.
 
-**Behaviour:** on a valid name, atomically consume the pending invitation, create the active Telegram member, and create that member's own delivery alias with the given name. The member's alias is auto-published and non-deletable while the member is active. Then show `flat_confirm` as a new message.
+**Behaviour:** on a valid name, atomically consume the pending invitation, create the active Telegram member, and create that member's own delivery alias with the given name. If the household already has a non-Telegram alias with the same normalized name, adopt that alias as the member's own instead of creating a duplicate. The member's alias is auto-published and non-deletable while the member is active. Then show `flat_confirm` as a new message.
 
 ### flat_confirm
 
@@ -228,7 +228,7 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 **Text:**
 > Your household:
 >
-> {aliases, one per line; the caller's own alias as "{name} (you)"}
+> {aliases, one per line; the caller's own alias as "{name} (you)", another Telegram member's alias as "{name} 📱", and non-Telegram aliases as "{name}"}
 >
 > Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.
 
@@ -267,7 +267,7 @@ Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram 
 **Text:**
 > Whose name do you want to change?
 
-**Keyboard:** one row per household alias, label `{name}` (the caller's own alias as `{name} (you)`), callback `hh:edit:<alias_id>`, leads to `household_edit`. Last row: ⬅️ Back (`hh:open`).
+**Keyboard:** one row per household alias, label `{name}` (the caller's own alias as `{name} (you)`, another Telegram member's alias as `{name} 📱`), callback `hh:edit:<alias_id>`, leads to `household_edit`. Last row: ⬅️ Back (`hh:open`).
 
 ### household_edit
 
