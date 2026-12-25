@@ -34,6 +34,7 @@ export const households = table('households', {
   mailboxKey: text('mailbox_key').notNull(),
   status: text('status').notNull(),
   disambiguator: text('disambiguator'),
+  inactiveAt: integer('inactive_at', { mode: 'timestamp' }),
   createdAt: createdAt(),
 }, (t) => ({
   buildingStatusIdx: index('idx_households_building_status').on(t.buildingId, t.status),

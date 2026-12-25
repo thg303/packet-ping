@@ -4,6 +4,7 @@ export const PACKAGE_RETENTION_SECONDS = 30 * DAY_SECONDS;
 export const INVITATION_RETENTION_SECONDS = 90 * DAY_SECONDS;
 export const SECURITY_LOG_RETENTION_SECONDS = 90 * DAY_SECONDS;
 export const CONSENT_RETENTION_SECONDS = 3 * 365 * DAY_SECONDS;
+export const INACTIVE_RETENTION_SECONDS = CONSENT_RETENTION_SECONDS;
 
 export function retentionCutoffs(now = new Date()) {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
@@ -16,6 +17,7 @@ export function retentionCutoffs(now = new Date()) {
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
     consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
+    inactiveBefore: nowSeconds - INACTIVE_RETENTION_SECONDS,
   };
 }
 
@@ -36,6 +38,31 @@ export function retentionStatements(cutoffs) {
         ) OR NOT EXISTS (
           SELECT 1 FROM apartments WHERE apartments.id = households.apartment_id
         )`,
+    },
+    {
+      // An apartment is dropped only when every household is inactive and the
+      // most recent deactivation is past the window; empty apartments are kept.
+      name: 'expiredInactiveApartments',
+      sql: `DELETE FROM apartments
+        WHERE NOT EXISTS (
+          SELECT 1 FROM households
+          WHERE households.apartment_id = apartments.id
+            AND households.status IN ('active', 'pending')
+        ) AND NOT EXISTS (
+          SELECT 1 FROM households
+          WHERE households.apartment_id = apartments.id
+            AND (households.inactive_at IS NULL OR households.inactive_at > :inactiveBefore)
+        ) AND EXISTS (
+          SELECT 1 FROM households
+          WHERE households.apartment_id = apartments.id
+        )`,
+      params: { ':inactiveBefore': cutoffs.inactiveBefore },
+    },
+    {
+      name: 'expiredInactiveHouseholds',
+      sql: `DELETE FROM households
+        WHERE status = 'inactive' AND inactive_at <= :inactiveBefore`,
+      params: { ':inactiveBefore': cutoffs.inactiveBefore },
     },
     {
       name: 'orphanMembers',

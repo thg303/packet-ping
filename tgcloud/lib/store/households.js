@@ -10,6 +10,7 @@ import { findActiveUnpausedMembers } from './members.js';
 
 export async function deactivateHouseholdIfEmpty({ householdId, now = new Date() }) {
   const nowDate = new Date(Math.floor(now.getTime() / 1000) * 1000);
+  const nowSeconds = Math.floor(now.getTime() / 1000);
   const remainingMembers = await db.select().from(members).where(and(
     eq(members.householdId, householdId),
     eq(members.status, 'active'),
@@ -19,12 +20,12 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
   }
 
   const deactivated = await db.run(
-    `UPDATE households SET status = 'inactive'
+    `UPDATE households SET status = 'inactive', inactive_at = :inactiveAt
      WHERE id = :householdId AND status = 'active'
      AND NOT EXISTS (
        SELECT 1 FROM members WHERE household_id = :householdId AND status = 'active'
      )`,
-    { ':householdId': householdId },
+    { ':householdId': householdId, ':inactiveAt': nowSeconds },
   );
   if (!(deactivated?.rowsAffected > 0)) {
     return { householdDeactivated: false, cancellationNotifyMembers: [] };

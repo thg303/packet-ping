@@ -207,4 +207,7 @@ test('deactivation cleans up and stamps cancelled packages with cancelled_at', a
   assert.ok(runtimeDbCalls('update').some(
     (call) => call.table === 'packages' && call.values.cancelledAt instanceof Date,
   ));
+  const deactivateRun = runtimeDbCalls('run')[0];
+  assert.match(deactivateRun.sql, /inactive_at = :inactiveAt/);
+  assert.equal(deactivateRun.params[':inactiveAt'], NOW_SECONDS);
 });

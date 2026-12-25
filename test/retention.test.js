@@ -9,6 +9,7 @@ import {
   INVITATION_RETENTION_SECONDS,
   SECURITY_LOG_RETENTION_SECONDS,
   CONSENT_RETENTION_SECONDS,
+  INACTIVE_RETENTION_SECONDS,
   retentionCutoffs,
   retentionStatements,
 } from '../tgcloud/lib/domain/retention.js';
@@ -56,11 +57,13 @@ test('computes UTC retention cutoffs from the Unix epoch', () => {
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
     consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
+    inactiveBefore: nowSeconds - INACTIVE_RETENTION_SECONDS,
   });
   assert.equal(PACKAGE_RETENTION_SECONDS, 30 * 24 * 60 * 60);
   assert.equal(INVITATION_RETENTION_SECONDS, 90 * 24 * 60 * 60);
   assert.equal(SECURITY_LOG_RETENTION_SECONDS, 90 * 24 * 60 * 60);
   assert.equal(CONSENT_RETENTION_SECONDS, 3 * 365 * 24 * 60 * 60);
+  assert.equal(INACTIVE_RETENTION_SECONDS, 3 * 365 * 24 * 60 * 60);
 });
 
 test('uses UTC arithmetic across a Europe/Berlin DST change', () => {
@@ -72,6 +75,7 @@ test('uses UTC arithmetic across a Europe/Berlin DST change', () => {
   assert.equal(second.invitationsBefore - first.invitationsBefore, 1);
   assert.equal(second.securityLogsBefore - first.securityLogsBefore, 1);
   assert.equal(second.consentBefore - first.consentBefore, 1);
+  assert.equal(second.inactiveBefore - first.inactiveBefore, 1);
 });
 
 test('rejects an invalid clock reading', () => {
@@ -243,5 +247,47 @@ test('sweeps orphans, stale aliases and deactivated-household invitations', asyn
     db.prepare('SELECT consumed_invitation_id FROM members WHERE id = 1').get().consumed_invitation_id,
     null,
   );
+  db.close();
+});
+
+test('deletes inactive households and emptied apartments after 3 years and keeps active, pending, recent and empty ones', async () => {
+  const db = await createDb();
+  db.exec(`
+    INSERT INTO buildings (id, provisioning_key, status, created_at) VALUES
+      (1, 'building-1', 'active', ${ago(3 * 365 + 10)});
+    INSERT INTO apartments
+      (id, building_id, provisioning_key, floor, address_label, status, created_at)
+    VALUES
+      (1, 1, 'apt-1', 'EG', 'Flat 1', 'active', ${ago(3 * 365 + 10)}),
+      (2, 1, 'apt-2', 'EG', 'Flat 2', 'active', ${ago(3 * 365 + 10)}),
+      (3, 1, 'apt-3', 'EG', 'Flat 3', 'active', ${ago(3 * 365 + 10)}),
+      (4, 1, 'apt-4', 'EG', 'Flat 4', 'active', ${ago(3 * 365 + 10)}),
+      (5, 1, 'apt-5', 'EG', 'Flat 5', 'active', ${ago(3 * 365 + 10)}),
+      (6, 1, 'apt-6', 'EG', 'Flat 6', 'active', ${ago(3 * 365 + 10)});
+    INSERT INTO households
+      (id, building_id, apartment_id, mailbox_key, status, inactive_at, created_at)
+    VALUES
+      (1, 1, 1, 'mailbox-1', 'inactive', ${ago(3 * 365 + 5)}, ${ago(3 * 365 + 10)}),
+      (2, 1, 2, 'mailbox-2', 'inactive', ${ago(3 * 365 - 5)}, ${ago(3 * 365 + 10)}),
+      (3, 1, 3, 'mailbox-3', 'active', NULL, ${ago(100)}),
+      (4, 1, 4, 'mailbox-4', 'pending', NULL, ${ago(1)}),
+      (5, 1, 5, 'mailbox-5', 'inactive', ${NOW_SECONDS - INACTIVE_RETENTION_SECONDS}, ${ago(3 * 365 + 10)});
+    INSERT INTO pickup_preferences (id, household_id, updated_at) VALUES
+      (1, 1, ${ago(3 * 365 + 5)}),
+      (2, 2, ${ago(3 * 365 - 5)}),
+      (3, 5, ${NOW_SECONDS - INACTIVE_RETENTION_SECONDS});
+    INSERT INTO members
+      (id, telegram_user_id, private_chat_id, household_id, building_id, status,
+       language, joined_at)
+    VALUES
+      (1, 101, 101, 1, 1, 'revoked', 'de', ${ago(3 * 365 + 6)});
+  `);
+
+  applyRetention(db);
+
+  assert.deepEqual(ids(db, 'households'), [2, 3, 4]);
+  assert.deepEqual(ids(db, 'apartments'), [2, 3, 4, 6]);
+  assert.deepEqual(ids(db, 'pickup_preferences'), [2]);
+  assert.deepEqual(ids(db, 'members'), []);
   db.close();
 });
