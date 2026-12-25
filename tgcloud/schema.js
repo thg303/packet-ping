@@ -69,6 +69,12 @@ export const privacyPolicySettings = table('privacy_policy_settings', {
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 });
 
+export const operatorSettings = table('operator_settings', {
+  id: integer('id').primaryKey(),
+  organizerContact: text('organizer_contact').notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+});
+
 export const deliveryAliases = table('delivery_aliases', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),

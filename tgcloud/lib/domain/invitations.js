@@ -24,15 +24,21 @@ export function validateInvitationInput(input) {
     return mailboxKey;
   });
 
-  const privacyNoticeUrl = text(input.privacyNoticeUrl, 500, 'privacyNoticeUrl');
-  if (!isValidHttpsUrl(privacyNoticeUrl)) throw invalidInput('privacyNoticeUrl');
+  let privacyNoticeUrl = null;
+  if (input.privacyNoticeUrl !== undefined) {
+    privacyNoticeUrl = text(input.privacyNoticeUrl, 500, 'privacyNoticeUrl');
+    if (!isValidHttpsUrl(privacyNoticeUrl)) throw invalidInput('privacyNoticeUrl');
+  }
+  const organizerContact = input.organizerContact === undefined
+    ? null
+    : text(input.organizerContact, 200, 'organizerContact');
 
   return {
     buildingKey: key(input.buildingKey, 'buildingKey'),
     requestId: key(input.requestId, 'requestId'),
     replace: input.replace ?? false,
     mailboxKeys,
-    organizerContact: text(input.organizerContact, 200, 'organizerContact'),
+    organizerContact,
     privacyNoticeUrl,
   };
 }

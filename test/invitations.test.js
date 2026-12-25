@@ -37,6 +37,20 @@ test('normalizes invitation input and defaults replace to false', () => {
   );
 });
 
+test('omits organizer contact and privacy URL so the task can fall back to stored settings', () => {
+  const result = validateInvitationInput({
+    buildingKey: 'pilot-building',
+    requestId: 'bootstrap-2026-01',
+    mailboxKeys: ['apt-01-a'],
+  });
+  assert.equal(result.organizerContact, null);
+  assert.equal(result.privacyNoticeUrl, null);
+
+  const provided = validateInvitationInput({ ...valid });
+  assert.equal(provided.organizerContact, valid.organizerContact);
+  assert.equal(provided.privacyNoticeUrl, valid.privacyNoticeUrl);
+});
+
 test('enforces invitation key, contact, URL, and batch bounds', () => {
   const mailboxKeys = (count) => Array.from({ length: count }, (_, index) => `mailbox-${index}`);
   assert.doesNotThrow(() => validateInvitationInput({

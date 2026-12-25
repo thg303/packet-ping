@@ -4,6 +4,8 @@ import { formatPrintableInvitation, validateInvitationInput } from '../lib/domai
 import { asOperatorError, OperatorError } from '../lib/domain/operator-error.js';
 import { writeLog } from '../lib/log.js';
 import { prepareInvitations, processInvitation } from '../lib/store/invitations.js';
+import { getOrganizerContact } from '../lib/store/operatorSettings.js';
+import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
 
 async function botUsername() {
   try {
@@ -25,6 +27,14 @@ export default async function operatorInvite(rawInput) {
     const prepared = await prepareInvitations(input);
     const needsCredentials = prepared.some((item) => item.action === 'issue' || item.action === 'replace');
     const username = needsCredentials ? await botUsername() : null;
+    let privacyNoticeUrl = input.privacyNoticeUrl;
+    let organizerContact = input.organizerContact;
+    if (needsCredentials) {
+      privacyNoticeUrl ??= await getPrivacyPolicyUrl();
+      organizerContact ??= await getOrganizerContact();
+      if (!privacyNoticeUrl) throw new OperatorError('PRIVACY_URL_MISSING', 'Privacy notice URL is not configured');
+      if (!organizerContact) throw new OperatorError('ORGANIZER_CONTACT_MISSING', 'Organizer contact is not configured');
+    }
     const outcomes = [];
 
     for (const item of prepared) {
@@ -36,8 +46,8 @@ export default async function operatorInvite(rawInput) {
         const printable = formatPrintableInvitation({
           ...item,
           buildingKey: input.buildingKey,
-          organizerContact: input.organizerContact,
-          privacyNoticeUrl: input.privacyNoticeUrl,
+          organizerContact,
+          privacyNoticeUrl,
           botUsername: username,
           token: result.token,
           expiresAt: result.invitation.expiresAt,

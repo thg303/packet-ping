@@ -4,6 +4,7 @@ import { asOperatorError } from '../lib/domain/operator-error.js';
 import { writeLog } from '../lib/log.js';
 
 const INTERNAL_TABLE_PREFIX = 'sqlite_';
+const SETTINGS_TABLES = new Set(['privacy_policy_settings', 'operator_settings']);
 
 async function tableNames() {
   const rows = await db.all(
@@ -12,9 +13,17 @@ async function tableNames() {
   return rows.map((row) => row.name);
 }
 
-export default async function operatorWipe() {
+export function filterWipeTables(names, keepSettings = false) {
+  return names.filter((name) => (
+    !name.startsWith(INTERNAL_TABLE_PREFIX)
+    && !(keepSettings && SETTINGS_TABLES.has(name))
+  ));
+}
+
+export default async function operatorWipe(rawInput = {}) {
+  const keepSettings = rawInput?.keepSettings === true;
   try {
-    const tables = (await tableNames()).filter((name) => !name.startsWith(INTERNAL_TABLE_PREFIX));
+    const tables = filterWipeTables(await tableNames(), keepSettings);
     for (const name of tables) {
       const quoted = name.replaceAll('"', '""');
       await db.run(`DELETE FROM "${quoted}"`);

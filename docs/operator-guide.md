@@ -23,13 +23,20 @@ npx tgcloud migrate --safe
 ```
 
 - `push` deploys code and schedules atomically and never changes data. `migrate` is separate. There are no down migrations; rollback is redeploying the previous revision with `push` plus a forward-fix migration if needed.
-- Before using the real bot, set the consent policy version in `tgcloud/lib/config.js` and configure the hosted privacy policy URL in the bot database after migration:
+- Before using the real bot, set the consent policy version in `tgcloud/lib/config.js` and configure the hosted privacy policy URL and the organizer contact in the bot database after migration:
 
 ```sh
 npx tgcloud run tasks/operatorPolicyUrl '{ privacyPolicyUrl: "https://your-unlisted-policy-url" }'
+npx tgcloud run tasks/operatorContact '{ organizerContact: "Organizer, organizer@example.test" }'
 ```
 
-The task validates HTTPS and its own logs and return value omit the URL. `tgcloud run` may echo task input locally, so keep its output and shell history private. The URL is not stored in public source, but anyone who receives the link can forward it. Configure the host with `X-Robots-Tag: noindex, nofollow` or an equivalent robots meta tag; this discourages indexing but does not restrict access. Make sure residents can open the notice before agreeing, and bump the consent policy version when it changes.
+Check the stored values at any time with:
+
+```sh
+npx tgcloud run tasks/operatorSettings '{}'
+```
+
+The policy task validates HTTPS and its own logs and return value omit the URL. `tgcloud run` may echo task input locally, so keep its output and shell history private. The URL is not stored in public source, but anyone who receives the link can forward it. Configure the host with `X-Robots-Tag: noindex, nofollow` or an equivalent robots meta tag; this discourages indexing but does not restrict access. Make sure residents can open the notice before agreeing, and bump the consent policy version when it changes.
 
 Keep `docs/privacy-policy-draft.md` as the placeholder-only template. Copy it locally to `docs/privacy-policy-final.md`, replace the placeholders, and remove the review notes before publishing. The final file is git-ignored; do not force-add it to the public repository.
 - Before reporting a change done, run `npm run check:bot` (tests, `push`, `migrate --dry-run`) and the relevant synthetic `npx tgcloud run ...` checks against the isolated test bot.
@@ -76,13 +83,11 @@ Each bootstrap invitation is single-use and valid for 14 days. You need one per 
 npx tgcloud run tasks/operatorInvite '{
   "buildingKey": "pilot-building",
   "requestId": "bootstrap-2026-01",
-  "mailboxKeys": ["apt-01-a", "apt-01-b"],
-  "organizerContact": "Organizer, organizer@example.test",
-  "privacyNoticeUrl": "https://policy.example.invalid/notice"
+  "mailboxKeys": ["apt-01-a", "apt-01-b"]
 }'
 ```
 
-- Pass the same unlisted HTTPS privacy URL configured with `operatorPolicyUrl`. It is printed on the invitation and shared with residents, who can forward it. Do not commit the real URL to the public repository.
+- `organizerContact` and `privacyNoticeUrl` are optional here: they fall back to the values stored with `operatorContact` and `operatorPolicyUrl`. Pass one to override the stored value for a single run; if neither the input nor the stored value is set, the run fails. The organizer contact is printed on the invitation, and the privacy notice URL is shared with residents, who can forward it. Do not commit the real URL to the public repository.
 - Print or copy each complete printable block, place each invitation in the correct sealed/folded envelope in the matching mailbox, and keep the offline mapping to the mailbox. Do not save raw links in shared logs, issues, or the repository.
 - Idempotency: retries with the same `requestId` return `already_processed` and print nothing. A new `requestId` for a household that already had a bootstrap invitation returns `already_issued` and prints nothing.
 - Replacement: to revoke the open invitation and create a fresh one, use a new `requestId` with `"replace": true`. The prior open bootstrap invitation is revoked first; only the new link is valid. Repeating the same replacement request is safe.
@@ -144,6 +149,12 @@ You can run cleanup manually with `npx tgcloud run tasks/cleanup '{}'`. There ar
 
 ```sh
 npx tgcloud run tasks/operatorWipe '{}'
+```
+
+To wipe resident data while keeping the stored privacy URL and organizer contact, pass `keepSettings`:
+
+```sh
+npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'
 ```
 
 Never run it against real resident data.
