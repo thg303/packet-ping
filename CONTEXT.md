@@ -75,9 +75,9 @@ The recipient household's acknowledgement that a package was picked up; stored a
 _Avoid_: pickup, handover, receipt
 
 **Pickup times**:
-A recipient household's free-text preferred days and times for handing over packages.
+A household's free-text preferred days and times, shown to the other household once a package connects them.
 _Avoid_: schedule, hours
 
 **Pickup note**:
-An optional free-text note from a recipient household for whoever is holding its package; removed with the dedicated remove action, not empty text.
+An optional free-text note from a household for the other household when a package connects them; removed with the dedicated remove action, not empty text.
 _Avoid_: instructions, schedule

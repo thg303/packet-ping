@@ -33,6 +33,8 @@ export async function notifyPackageWaiting({
   personName,
   holderName,
   holderFlat,
+  holderTimes = null,
+  holderNote = null,
   packageId,
   ctx,
 }) {
@@ -45,6 +47,8 @@ export async function notifyPackageWaiting({
         personName,
         holderName,
         holderFlat,
+        holderTimes,
+        holderNote,
         packageId,
       });
       await api.sendMessage({

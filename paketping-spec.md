@@ -16,7 +16,7 @@ Pilot success criteria (4–6 weeks): at least 30% of mailboxes activated, at le
 
 - Telegram bot is the initial interface, implemented on Telegram Serverless (tgcloud) and deployed with the `tgcloud` CLI; no separate hosting or polling process. The UI is plain Telegram messages, inline keyboards, and typed replies per `UI_SPEC.md`.
 - Apartment address data is stored separately from households; an apartment records its floor, `address_label` (shown to users as the flat), and a floor-plan photo.
-- Recipients can declare free-text pickup times and an optional pickup note, surfaced to the holding household once a package exists.
+- Households can declare free-text pickup times and an optional pickup note, surfaced to the other household once a package exists.
 - Physical mailbox invitations are the initial verification method; onboarding follows `UI_SPEC.md`: validated token, consent, name, flat confirmation, then main menu.
 - Membership is organized around households/mailboxes, not individual legal identities. A household may have several Telegram members and has no owner role; non-Telegram occupants and organizations are delivery aliases, and each Telegram member's own name is a non-deletable alias.
 - All household aliases are searchable automatically within the building; there is no per-alias publish opt-in.
@@ -34,8 +34,8 @@ Private chat only; registration with consent/name/flat confirmation, apartment r
 - Apartment: physical unit and address within a building; records its floor, address label, and a floor-plan photo. Persisted separately from households so address and plan data is not duplicated. Users see its address label as the flat.
 - Floor plan: photograph of the apartment layout, used to help visitors locate the unit; stored as a Telegram file reference (file_id) or database blob because the runtime has no filesystem.
 - Household: mailbox-associated delivery destination tied to an apartment; may contain several Telegram members, surnames, and delivery aliases. Not necessarily a family and not the same thing as the apartment. Has no owner role.
-- Pickup times: recipient-declared free-text preferred days and times for handing over packages.
-- Pickup note: optional free-text note from a recipient household for whoever is holding its package; removed with a dedicated action, not empty text.
+- Pickup times: household-declared free-text preferred days and times, shown to the other household once a package connects them.
+- Pickup note: optional free-text note from a household for the other household when a package connects them; removed with a dedicated action, not empty text.
 - Delivery alias: searchable label (a Telegram member's own name, non-Telegram occupant, surname, or organization) visible to active members of the same building for routing packages; not a legal identity claim. All active household aliases are searchable; each Telegram member's own alias can be renamed but not removed while active.
 - Member: Telegram user with active authorization for a household; a household may have several members.
 - Consent record: timestamp and policy version recorded when a resident accepts the privacy policy; its Telegram ID link is removed when the account is deleted.
@@ -68,13 +68,13 @@ An active household member can generate a 48-hour, single-use delegated invitati
 
 Organizer provisions each apartment before its households: building, floor, address_label and an optional floor-plan photo. Keep floor and plan on the apartment, not on the household, so shared or changing households reuse the same address data. Upload plans through operator tooling or a bot upload flow and store a downscaled database blob (with an optional file_id cache) rather than a filesystem path or public URL; restrict access to authenticated members of the building.
 
-The recipient household declares pickup times and an optional pickup note as separate free-text fields in local time (Europe/Berlin by default) and can edit them at any time; an empty field means unset. Surface both to the holding household only once a package for that recipient exists (on the `sent` screen), never in directory lookup and never to unrelated members. Treat values verbatim; never parse them into fabricated structure.
+Each household declares pickup times and an optional pickup note as separate free-text fields in local time (Europe/Berlin by default) and can edit them at any time; an empty field means unset. Surface them only to the other household once a package connects the two (recipient info on the `sent` screen, holding-household info in the recipient notification), never in directory lookup and never to unrelated members. Treat values verbatim; never parse them into fabricated structure.
 
 ### 4.4 Reporting a package
 
 User chooses “I received a package”, searches all auto-published active aliases in their building, and selects a recipient alias. Search is case-insensitive prefix matching with diacritic folding, requires at least 2 characters, returns at most 5 results, and never lists the searcher's own household. Show the flat only when multiple results share a displayed name; the flat is the apartment's `address_label`. Never expose Telegram IDs, usernames, phone numbers or unregistered names. Reject self-reporting and inactive recipient households with the offline fallback (leave a note or speak to the recipient); do not store an unregistered recipient's name or create a shadow account, and never broadcast to several households when matches remain ambiguous.
 
-On selection, persist a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time), then send a private notification directly to every active member of the recipient household. Notification copy and buttons follow `UI_SPEC.md`: “📦 A package for {alias} is waiting at {holder} (flat {flat}).” with “Picked up” and “Packages for me”; the holder is shown by a household-level label, not the reporting member. Show the recipient's pickup times and note on the `sent` screen without fabricating values. There is no durable notification-job outbox and no retry state: send failures are logged without secrets or personal data, and the package record remains the source of truth. No parcel count, report messages, or report message thread exists.
+On selection, persist a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time), then send a private notification directly to every active member of the recipient household. Notification copy and buttons follow `UI_SPEC.md`: “📦 A package for {alias} is waiting at {holder} (flat {flat}).” with “Picked up” and “Packages for me”; the holder is shown by a household-level label, not the reporting member. Show the recipient's pickup times and note on the `sent` screen and the holding household's pickup times and note in the recipient notification without fabricating values. There is no durable notification-job outbox and no retry state: send failures are logged without secrets or personal data, and the package record remains the source of truth. No parcel count, report messages, or report message thread exists.
 
 ### 4.5 Pickup acknowledgement and lifecycle
 
@@ -113,7 +113,7 @@ Retention: delete picked-up or cancelled packages 30 days after their terminal t
 - No member may browse another household's unrelated history or membership details.
 - Each Telegram member's own alias is non-deletable while the member is active; only non-Telegram aliases can be removed from the household screen. There are no report messages or report message threads.
 - Apartment address, floor and plan are readable only by active members of the building; plan references never leak into notifications or logs beyond authorized viewers.
-- Pickup times and note are readable only by a holding household after a package for that recipient exists; unrelated or departed members get none.
+- Pickup times and note are readable only by the other household in an existing package relationship: recipient info for the holder, holder info for the recipient; unrelated or departed members get none.
 - Invitations are scoped, single use, expiring, revocable and consumed exactly once via a single-statement conditional write or unique constraint. Rate-limit redemption and directory/package operations. Avoid enumeration through error messages.
 - Notifications are sent directly to every active recipient household member after the package is persisted, with no durable notification-job outbox or retry state. Send failures are logged without secrets or personal data and do not roll back a valid package. Re-check active membership before creating the package and before sending.
 - Administrative capabilities should be minimal, authenticated, auditable, separate from regular bot commands, and run as idempotent CLI tasks via `tgcloud run`. No arbitrary impersonation feature. Document residual access of infrastructure operators.
@@ -135,7 +135,7 @@ Persist a package before sending its notifications. There is no durable notifica
 - All active household aliases are searchable without a publish step; each Telegram member's own alias can be renamed but not removed. Search requires 2 characters, prefixes case-insensitively with diacritic folding, returns at most 5, excludes the caller's own household, and shows flat only for duplicate displayed names. Unregistered households remain hidden.
 - Apartment address, floor and plan are stored once and shared by its households; creating or changing a household neither duplicates nor orphans address data.
 - Only active building members can view an apartment plan; unrelated or departed members are denied and plan paths never appear in logs, notifications or fixtures.
-- A recipient's pickup times and note reach the holding household only after a package exists, while unset values show none and no time is fabricated.
+- Pickup times and note reach the other household only after a package exists (recipient info on the `sent` screen, holding-household info in the recipient notification), while unset values show none and no time is fabricated.
 - Empty pickup times or note stay unset; free-text values are shown verbatim and are not parsed into fabricated windows; the note is removed only by its remove action.
 - Schema changes deploy through `tgcloud push`/`migrate`; the schema declares no foreign keys and parent/child ordering and orphan sweeps are enforced in code.
 - There is no notification-job outbox or retry worker; package persistence survives direct send failures, and failures are logged without secrets or personal data.

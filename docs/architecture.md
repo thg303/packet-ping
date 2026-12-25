@@ -113,7 +113,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 - `packages.markPickedUp(member, packageId) -> { package, changed }`
   Applies `waiting -> picked_up` only for an active member of the recipient household via a conditional update; repeated or stale callbacks are no-ops. Never lets the holder side mark picked up.
 - `pickup.get(householdId) -> { times, note }`
-  Reads pickup times/note; `setTimes`, `setNote`, `removeNote` update the household record. Shown to a holder only after a package exists.
+  Reads pickup times/note; `setTimes`, `setNote`, `removeNote` update the household record. Shown to the other household only after a package connects them.
 - `consents.record(telegramUserId, policyVersion, now) -> consentRecord`
   Records agreement timestamp and policy version before creating a member. `unlinkTelegramUser` clears the link on account deletion.
 - `search.aliases(buildingId, query, excludeHouseholdId, limit) -> matches[]`
@@ -178,7 +178,7 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 2. On selection, re-check holder is active and recipient household is active in the same building; reject self-report. Resolve the selected alias to its recipient household; if no active recipient household can be reached, use the offline fallback and reveal no member counts or identities.
 3. Persist `packages` first with holding household, recipient household, selected alias and label snapshot, status `waiting`, created time. There is no count, reject/cancel draft, message thread, or notification job.
 4. Send the notification directly to every active, unpaused member of the recipient household in their own chat. Notification includes the selected recipient alias, the holding household's primary label and flat (`address_label`), and the `Picked up` / `Packages for me` buttons. Never include the sender identity, carrier, tracking number, or contents.
-5. Show the `sent` screen with the recipient household's pickup times and optional note; leave out blocks that are unset and never fabricate a time. Pickup info is never shown in directory search.
+5. Show the `sent` screen with the recipient household's pickup times and optional note, and include the holding household's pickup times and optional note in the recipient notification; leave out blocks that are unset and never fabricate a time. Pickup info is never shown in directory search.
 6. Telegram send failures are logged redacted and do not roll back the package; there are no retry states or outbox jobs. The sender's screen follows the UI copy from `UI_SPEC.md`.
 
 ### 5.4 Pickup acknowledgement
@@ -210,7 +210,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and c
 - Directory search returns active aliases of active households in the caller's building, excludes the caller's own household, requires at least 2 characters, caps at 5 results, and shows flat only for duplicate displayed names. Each Telegram member's own alias is non-deletable; non-member aliases are removable.
 - Package reads/writes are limited to active members of the holding or recipient household. Only recipient-household active members may mark a package picked up; the holder cannot do so. No package exists outside the two households.
 - Apartment address and floor are readable only by active members of the building. A floor plan is readable only by active members of the holding household from package context (the `sent` screen and its `pkg:plan:<id>` callback, repeatable for every active holding member), never in search results, notifications, or logs.
-- Pickup times and note are readable only by a holding household after a package for that recipient exists; never in directory lookup and never by unrelated or departed members.
+- Pickup times and note are readable only by the other household in an existing package relationship (recipient info for the holder on `sent`, holder info for the recipient in the notification); never in directory lookup and never by unrelated or departed members.
 - Notifications are sent directly only to active recipient-household members, excluding paused members, after the package is persisted; re-check membership before sending. There is no queued job that can leak to departed members.
 - Onboarding stores nothing before consent, validates the invitation without revealing household data, and records consent timestamp/policy version on agreement.
 - Administrative actions live only in operator tasks, are idempotent, and require the CLI token.

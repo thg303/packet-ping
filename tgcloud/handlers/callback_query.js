@@ -454,12 +454,15 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     }
     const duplicate = searchResults.find((item) => item.id === parsed.id)?.showFlat ?? false;
     const pickup = await getPickupInfo(resolved.household.id);
+    const holdingPickup = await getPickupInfo(holding.household.id);
     const recipients = await findActiveUnpausedMembers(resolved.household.id);
     await notifyPackageWaiting({
       members: recipients,
       personName: created.recipientLabel,
       holderName: holding.holderName,
       holderFlat: holding.holderFlat,
+      holderTimes: holdingPickup.times,
+      holderNote: holdingPickup.note,
       packageId: created.id,
       ctx,
     });

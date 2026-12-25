@@ -295,6 +295,25 @@ test('builds the package notification message and buttons', () => {
   });
 });
 
+test('adds holder pickup times and note to the package notification when set', () => {
+  assert.deepEqual(packageNotificationScreen('en', {
+    personName: 'Müller',
+    holderName: 'Ada',
+    holderFlat: 'Flat 2',
+    holderTimes: 'Evenings',
+    holderNote: 'Ring twice',
+    packageId: 42,
+  }), {
+    text: '📦 A package for Müller is waiting at Ada (flat Flat 2).\n\nBest pickup times:\nEvenings\n\nNote from Ada:\nRing twice',
+    reply_markup: {
+      inline_keyboard: [[
+        { text: '✅ Picked up', callback_data: 'pkg:picked:42' },
+        { text: '📬 Packages for me', callback_data: 'pkg:mine' },
+      ]],
+    },
+  });
+});
+
 test('builds the mine screen with waiting packages and an empty state', () => {
   const populated = mineScreen('en', [{
     id: 42,
@@ -352,11 +371,15 @@ test('isolates mixed-direction Arabic labels, numbers, and buttons while preserv
     personName: 'Müller',
     holderName: 'Ada',
     holderFlat: '3B',
+    holderTimes: '18:00',
+    holderNote: 'RING',
     packageId: 42,
   });
   assert.ok(notification.text.includes('\u2068Müller\u2069'));
   assert.ok(notification.text.includes('\u2068Ada\u2069'));
   assert.ok(notification.text.includes('\u20683B\u2069'));
+  assert.ok(notification.text.includes('\u206818:00\u2069'));
+  assert.ok(notification.text.includes('\u2068RING\u2069'));
   assert.deepEqual(notification.reply_markup.inline_keyboard[0], [
     { text: '✅ تم الاستلام', callback_data: 'pkg:picked:42' },
     { text: '📬 طرودي', callback_data: 'pkg:mine' },

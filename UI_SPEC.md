@@ -317,7 +317,7 @@ Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram 
 | 2 | 🗑 Remove note (only if a note is set) | `times:note:rm` | `pickup` (refreshed) |
 | 3 | ⬅️ Back | `menu:main` | `main_menu` |
 
-Times and note are free text for the pilot. Changes apply to the household's pickup info.
+Times and note are free text for the pilot. Changes apply to the household's pickup info. When a package connects two households, each household's pickup info is shown to the other: recipient info on the `sent` screen and holding-household info in the recipient notification.
 
 ### pickup_times_edit
 
@@ -400,8 +400,14 @@ Sent to every active member of the recipient household when a neighbour selects 
 
 **Text:**
 > 📦 A package for {person_name} is waiting at {holder_name} (flat {holder_flat}).
+>
+> Best pickup times:
+> {holder_times}
+>
+> Note from {holder_name}:
+> {holder_note}
 
-`{person_name}` is the selected recipient alias. `{holder_name}` is the holding household's primary alias and `{holder_flat}` is the holding household's apartment `address_label`.
+`{person_name}` is the selected recipient alias. `{holder_name}` is the holding household's primary alias and `{holder_flat}` is the holding household's apartment `address_label`. Leave out the "Best pickup times" block if the holding household has no times set, and the "Note" block if it has no note set. Times and note come from the holding household's pickup info.
 
 **Keyboard:**
 

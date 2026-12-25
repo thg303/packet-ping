@@ -255,14 +255,27 @@ export function packageNotificationScreen(language, {
   personName,
   holderName,
   holderFlat,
+  holderTimes = null,
+  holderNote = null,
   packageId,
 }) {
+  const paragraphs = [translate(language, 'package_notification_text', translations, {
+    person_name: personName,
+    holder_name: holderName,
+    holder_flat: holderFlat,
+  })];
+  if (holderTimes) {
+    paragraphs.push(
+      `${translate(language, 'sent_times_heading', translations)}\n${isolateMixedDirection(language, holderTimes)}`,
+    );
+  }
+  if (holderNote) {
+    paragraphs.push(
+      `${translate(language, 'sent_note_heading', translations, { name: holderName })}\n${isolateMixedDirection(language, holderNote)}`,
+    );
+  }
   return {
-    text: translate(language, 'package_notification_text', translations, {
-      person_name: personName,
-      holder_name: holderName,
-      holder_flat: holderFlat,
-    }),
+    text: paragraphs.join('\n\n'),
     reply_markup: keyboard([[
       {
         text: translate(language, 'package_picked_up_button', translations),

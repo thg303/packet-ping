@@ -221,6 +221,94 @@ test('marking a package picked up notifies active unpaused holders once', async 
   assert.equal(runtimeSdkState().sentMessages.length, 0);
 });
 
+test('package notification includes the holding household pickup times and note', async () => {
+  const holderMember = {
+    ...holder,
+    language: 'en',
+    id: 1,
+    telegramUserId: 10,
+    privateChatId: 10,
+    householdId: 20,
+  };
+  const recipientMember = {
+    ...recipient,
+    language: 'en',
+    id: 2,
+    telegramUserId: 20,
+    privateChatId: 20,
+    householdId: 30,
+  };
+  resetRuntimeDb({
+    members: [holderMember, recipientMember],
+    households: [
+      { id: 20, buildingId: 5, apartmentId: 1, mailboxKey: 'm1', status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 2, mailboxKey: 'm2', status: 'active' },
+    ],
+    apartments: [
+      { id: 1, buildingId: 5, floor: '1', addressLabel: 'Flat 1', status: 'active' },
+      { id: 2, buildingId: 5, floor: '2', addressLabel: 'Flat 2', status: 'active' },
+    ],
+    delivery_aliases: [
+      {
+        id: 4,
+        householdId: 20,
+        memberId: 1,
+        displayLabel: 'Owner',
+        normalizedSearchLabel: 'owner',
+      },
+      {
+        id: 5,
+        householdId: 30,
+        memberId: 2,
+        displayLabel: 'Ada',
+        normalizedSearchLabel: 'ada',
+      },
+    ],
+    pickup_preferences: [
+      {
+        id: 1,
+        householdId: 20,
+        timesText: 'Evenings',
+        noteText: 'Ring twice',
+        updatedAt: NOW,
+      },
+      {
+        id: 2,
+        householdId: 30,
+        timesText: 'Mornings',
+        noteText: 'Recipient note',
+        updatedAt: NOW,
+      },
+    ],
+    packages: [],
+    state_entries: [{
+      id: 1,
+      key: 'search:10',
+      value: { results: [{ id: 5, displayLabel: 'Ada', showFlat: false }] },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-pkg-for',
+    from: { id: 10, language_code: 'en' },
+    data: 'pkg:for:5',
+    message: { message_id: 55, chat: { id: 10, type: 'private' }, text: 'results' },
+  }, { update: { update_id: 601 } });
+
+  const sent = runtimeSdkState().sentMessages;
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].chat_id, 20);
+  assert.equal(
+    sent[0].text,
+    '📦 A package for Ada is waiting at Owner (flat Flat 1).\n\nBest pickup times:\nEvenings\n\nNote from Owner:\nRing twice',
+  );
+  const sentText = runtimeSdkState().editedMessages.at(-1).text;
+  assert.match(sentText, /Best pickup times:\nMornings/);
+  assert.match(sentText, /Note from Ada:\nRecipient note/);
+});
+
 test('household invite button issues a 48-hour delegated invitation link', async () => {
   const member = { ...holder, language: 'en' };
   resetRuntimeDb({
