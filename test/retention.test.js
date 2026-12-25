@@ -8,6 +8,7 @@ import {
   PACKAGE_RETENTION_SECONDS,
   INVITATION_RETENTION_SECONDS,
   SECURITY_LOG_RETENTION_SECONDS,
+  CONSENT_RETENTION_SECONDS,
   retentionCutoffs,
   retentionStatements,
 } from '../tgcloud/lib/domain/retention.js';
@@ -54,10 +55,12 @@ test('computes UTC retention cutoffs from the Unix epoch', () => {
     packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
+    consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
   });
   assert.equal(PACKAGE_RETENTION_SECONDS, 30 * 24 * 60 * 60);
   assert.equal(INVITATION_RETENTION_SECONDS, 90 * 24 * 60 * 60);
   assert.equal(SECURITY_LOG_RETENTION_SECONDS, 90 * 24 * 60 * 60);
+  assert.equal(CONSENT_RETENTION_SECONDS, 3 * 365 * 24 * 60 * 60);
 });
 
 test('uses UTC arithmetic across a Europe/Berlin DST change', () => {
@@ -68,6 +71,7 @@ test('uses UTC arithmetic across a Europe/Berlin DST change', () => {
   assert.equal(second.packagesBefore - first.packagesBefore, 1);
   assert.equal(second.invitationsBefore - first.invitationsBefore, 1);
   assert.equal(second.securityLogsBefore - first.securityLogsBefore, 1);
+  assert.equal(second.consentBefore - first.consentBefore, 1);
 });
 
 test('rejects an invalid clock reading', () => {
@@ -149,6 +153,22 @@ test('deletes old invitations and redacted security logs after 90 days', async (
     db.prepare('SELECT telegram_user_id FROM consent_records WHERE id = 1').get().telegram_user_id,
     null,
   );
+  db.close();
+});
+
+test('deletes unlinked consent records after 3 years and keeps linked or recent ones', async () => {
+  const db = await createDb();
+  db.exec(`
+    INSERT INTO consent_records (id, telegram_user_id, policy_version, consented_at) VALUES
+      (1, NULL, 'v1', ${ago(3 * 365 + 1)}),
+      (2, NULL, 'v1', ${ago(3 * 365 - 1)}),
+      (3, 42, 'v1', ${ago(3 * 365 + 1)}),
+      (4, NULL, 'v1', ${NOW_SECONDS - CONSENT_RETENTION_SECONDS});
+  `);
+
+  applyRetention(db);
+
+  assert.deepEqual(ids(db, 'consent_records'), [2, 3]);
   db.close();
 });
 

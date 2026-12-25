@@ -3,6 +3,7 @@ const DAY_SECONDS = 24 * 60 * 60;
 export const PACKAGE_RETENTION_SECONDS = 30 * DAY_SECONDS;
 export const INVITATION_RETENTION_SECONDS = 90 * DAY_SECONDS;
 export const SECURITY_LOG_RETENTION_SECONDS = 90 * DAY_SECONDS;
+export const CONSENT_RETENTION_SECONDS = 3 * 365 * DAY_SECONDS;
 
 export function retentionCutoffs(now = new Date()) {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
@@ -14,6 +15,7 @@ export function retentionCutoffs(now = new Date()) {
     packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
+    consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
   };
 }
 
@@ -118,6 +120,13 @@ export function retentionStatements(cutoffs) {
       name: 'expiredSecurityLogs',
       sql: `DELETE FROM security_log WHERE created_at <= :securityLogsBefore`,
       params: { ':securityLogsBefore': cutoffs.securityLogsBefore },
+    },
+    {
+      // Measured from consented_at: no unlink timestamp exists to count "after unlink" from.
+      name: 'expiredConsentRecords',
+      sql: `DELETE FROM consent_records
+        WHERE telegram_user_id IS NULL AND consented_at <= :consentBefore`,
+      params: { ':consentBefore': cutoffs.consentBefore },
     },
     {
       name: 'expiredState',

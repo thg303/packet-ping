@@ -134,7 +134,7 @@ npx tgcloud run tasks/operatorRevoke '{
 - Picked-up and cancelled packages are deleted 30 days after `picked_up_at` or `cancelled_at`.
 - Expired, consumed, and revoked invitations and redacted security logs are deleted after 90 days.
 - Waiting packages are kept while open; there is no automatic expiry or reminder.
-- Orphaned rows and stale aliases are swept; consent records are retained with timestamp and policy version, and account deletion clears the Telegram user ID link.
+- Orphaned rows and stale aliases are swept; consent records are retained with timestamp and policy version, account deletion clears the Telegram user ID link, and unlinked consent records are deleted 3 years after consent.
 
 You can run cleanup manually with `npx tgcloud run tasks/cleanup '{}'`. There are no backups or off-platform copies by decision; a database loss means re-provisioning households, reprinting invitations, and re-uploading plans.
 
