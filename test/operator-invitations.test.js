@@ -113,12 +113,12 @@ test('operator replacement revokes the open apartment invitation and its pending
 
   assert.equal(replaced.kind, 'replaced');
   const invitations = runtimeTable('invitations');
-  assert.equal(invitations.length, 2);
-  assert.equal(invitations[0].revokedAt instanceof Date, true);
-  assert.equal(invitations[1].revokedAt ?? null, null);
+  assert.equal(invitations.length, 1);
+  assert.equal(invitations[0].requestId, 'r2');
+  assert.equal(invitations[0].revokedAt ?? null, null);
   const households = runtimeTable('households');
   assert.equal(households.length, 1);
-  assert.equal(households[0].id, invitations[1].householdId);
+  assert.equal(households[0].id, invitations[0].householdId);
 });
 
 test('a new apartment invitation after acceptance can create another household in the same apartment', async () => {
@@ -151,6 +151,38 @@ test('a new apartment invitation after acceptance can create another household i
   );
 });
 
+test('an expired open invitation does not block a new apartment invitation', async () => {
+  resetRuntimeDb({
+    ...apartmentTables([{
+      id: 10,
+      buildingId: 1,
+      apartmentId: 1,
+      status: 'pending',
+    }]),
+    invitations: [{
+      id: 1,
+      householdId: 10,
+      apartmentId: 1,
+      requestId: 'old',
+      tokenDigest: 'old',
+      purpose: 'bootstrap',
+      expiresAt: new Date('2026-01-01T00:00:00Z'),
+      consumedAt: null,
+      revokedAt: null,
+    }],
+  });
+  resetRuntimeSdk();
+  const prepared = await prepareInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'new',
+    replace: false,
+    apartmentKeys: ['apt-01'],
+  });
+  assert.equal(prepared[0].action, 'issue');
+  const result = await processInvitation(prepared[0], { requestId: 'new', replace: false });
+  assert.equal(result.kind, 'issued');
+});
+
 test('operator apartment invitations enforce the per-apartment household cap', async () => {
   const households = Array.from({ length: 20 }, (_, index) => ({
     id: index + 1,
@@ -172,6 +204,49 @@ test('operator apartment invitations enforce the per-apartment household cap', a
     (error) => error.code === 'HOUSEHOLD_LIMIT_REACHED',
   );
   assert.equal(runtimeTable('households').length, 20);
+});
+
+test('operator apartment invitations enforce the building household cap', async () => {
+  const apartments = Array.from({ length: 26 }, (_, index) => ({
+    id: index + 1,
+    buildingId: 1,
+    provisioningKey: `apt-${index + 1}`,
+    floor: '1',
+    addressLabel: `Flat ${index + 1}`,
+    status: 'active',
+  }));
+  const households = [];
+  let id = 1;
+  for (let apartmentId = 1; apartmentId <= 25; apartmentId += 1) {
+    for (let count = 0; count < 20; count += 1) {
+      households.push({
+        id,
+        buildingId: 1,
+        apartmentId,
+        status: 'active',
+      });
+      id += 1;
+    }
+  }
+  resetRuntimeDb({
+    buildings: [{ id: 1, provisioningKey: 'pilot-building', status: 'active' }],
+    apartments,
+    households,
+    invitations: [],
+    members: [],
+  });
+  resetRuntimeSdk();
+  const prepared = await prepareInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'r1',
+    replace: false,
+    apartmentKeys: ['apt-26'],
+  });
+
+  await assert.rejects(
+    processInvitation(prepared[0], { requestId: 'r1', replace: false }),
+    (error) => error.code === 'HOUSEHOLD_LIMIT_REACHED',
+  );
 });
 
 test('delegated invitation records its apartment for scoping', async () => {

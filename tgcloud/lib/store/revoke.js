@@ -1,4 +1,4 @@
-import db, { and, eq, inArray, isNull } from 'sdk/db';
+import db, { and, eq, isNull } from 'sdk/db';
 
 import {
   apartments,
@@ -142,10 +142,9 @@ export async function revokeMember({
   const householdById = new Map(
     apartmentHouseholds.map((household) => [household.id, household]),
   );
-  const householdIds = apartmentHouseholds.map((household) => household.id);
 
   const matches = await db.select().from(deliveryAliases).where(and(
-    inArray(deliveryAliases.householdId, householdIds),
+    eq(deliveryAliases.apartmentId, apartment.id),
     eq(deliveryAliases.normalizedSearchLabel, normalizedAlias),
   )).all();
   if (matches.length === 0) {

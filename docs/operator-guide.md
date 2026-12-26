@@ -23,6 +23,7 @@ npx tgcloud migrate --safe
 ```
 
 - `push` deploys code and schedules atomically and never changes data. `migrate` is separate. There are no down migrations; rollback is redeploying the previous revision with `push` plus a forward-fix migration if needed.
+- The ADR-0027 migration drops `households.mailbox_key` and adds required `apartment_id` columns. On an existing database, wipe resident data first with `npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'`, then review `npx tgcloud migrate --dry-run` and apply the reviewed drop with `npx tgcloud migrate --yes`.
 - Before using the real bot, set the consent policy version in `tgcloud/lib/config.js` and configure the hosted privacy policy URL and the organizer contact in the bot database after migration:
 
 ```sh
@@ -163,6 +164,8 @@ npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'
 ```
 
 Never run it against real resident data.
+
+Before applying the ADR-0027 household migration on an existing database, run the `keepSettings` wipe first so the new required `apartment_id` columns have no legacy rows and `mailbox_key` can be dropped safely.
 
 ## 10. Pilot launch checklist
 

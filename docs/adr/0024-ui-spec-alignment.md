@@ -10,8 +10,8 @@
 
 ## Onboarding and physical structure
 
-- Keep operator-provisioned buildings, apartments (floor, `address_label`, floor plan), mailboxes, and households (ADR 0001, ADR 0016, ADR 0020, ADR 0021, ADR 0027 stand).
-- Keep physical mailbox invitations and 14-day single-use token redemption (ADR 0002 and ADR 0004 stand), but add the UI flow after `/start <token>`: consent before any storage, then name, then confirmation of the prefilled apartment flat, then main menu. On agreement store the consent timestamp and policy version; unlink the Telegram ID from the consent record on account deletion. No separate flat field is stored; the flat shown in the UI is the apartment's `address_label`. Building invite links are not used in the pilot.
+- Keep operator-provisioned buildings, apartments (floor, `address_label`, floor plan), apartment scoped invitations, and households (ADR 0001, ADR 0016, ADR 0020, ADR 0021, ADR 0027 stand; ADR 0027 removes mailbox keys and mailbox-keyed provisioning).
+- Keep 14-day single-use token redemption (ADR 0002 and ADR 0004 stand), but add the UI flow after `/start <token>`: consent before any storage, then name, then confirmation of the prefilled apartment flat, then main menu. On agreement store the consent timestamp and policy version; unlink the Telegram ID from the consent record on account deletion. No separate flat field is stored; the flat shown in the UI is the apartment's `address_label`. Building invite links are not used in the pilot.
 - Keep all six interface languages from ADR 0017 with German default and fallback. `UI_SPEC.md` supplies the English source copy; every screen, button, message, and error is keyed in the shared strings file for all six languages.
 
 ## Packages
