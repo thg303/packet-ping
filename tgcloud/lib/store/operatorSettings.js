@@ -14,6 +14,29 @@ export async function getOrganizerContact() {
     : null;
 }
 
+export async function getOwnerTelegramUserId() {
+  const row = await db.select({ ownerTelegramUserId: operatorSettings.ownerTelegramUserId })
+    .from(operatorSettings)
+    .where(eq(operatorSettings.id, SETTINGS_ID))
+    .get();
+  return Number.isSafeInteger(row?.ownerTelegramUserId) && row.ownerTelegramUserId > 0
+    ? row.ownerTelegramUserId
+    : null;
+}
+
+export async function setOwnerTelegramUserId(ownerTelegramUserId, now = new Date()) {
+  const updatedAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
+  await db.insert(operatorSettings).values({
+    id: SETTINGS_ID,
+    organizerContact: '',
+    ownerTelegramUserId,
+    updatedAt,
+  }).onConflictDoUpdate({
+    target: operatorSettings.id,
+    set: { ownerTelegramUserId, updatedAt },
+  }).run();
+}
+
 export async function setOrganizerContact(organizerContact, now = new Date()) {
   const updatedAt = new Date(Math.floor(now.getTime() / 1000) * 1000);
   await db.insert(operatorSettings).values({

@@ -28,6 +28,7 @@ npx tgcloud migrate --safe
 ```sh
 npx tgcloud run tasks/operatorPolicyUrl '{ privacyPolicyUrl: "https://your-unlisted-policy-url" }'
 npx tgcloud run tasks/operatorContact '{ organizerContact: "Organizer, organizer@example.test" }'
+npx tgcloud run tasks/operatorOwner '{ ownerTelegramUserId: 123456789 }'
 ```
 
 Check the stored values at any time with:
@@ -35,6 +36,8 @@ Check the stored values at any time with:
 ```sh
 npx tgcloud run tasks/operatorSettings '{}'
 ```
+
+`operatorSettings` prints `privacyPolicyUrl`, `organizerContact`, and `ownerTelegramUserId` (`null` when unset). `operatorWipe '{ "keepSettings": true }'` keeps these settings, including the owner ID; the default wipe removes them.
 
 The policy task validates HTTPS and its own logs and return value omit the URL. `tgcloud run` may echo task input locally, so keep its output and shell history private. The URL is not stored in public source, but anyone who receives the link can forward it. Configure the host with `X-Robots-Tag: noindex, nofollow` or an equivalent robots meta tag; this discourages indexing but does not restrict access. Make sure residents can open the notice before agreeing, and bump the consent policy version when it changes.
 
@@ -95,7 +98,9 @@ npx tgcloud run tasks/operatorInvite '{
 
 ## 5. Upload an apartment floor plan
 
-Provide a Telegram photo the bot can download: either its `fileId`, or a `photo` array from a Telegram photo message. The task picks the largest Telegram size at most 1280 px wide (or the smallest available if larger), downloads the bytes, and stores them as the apartment blob with `plan_file_id` as a resend cache.
+To obtain a Telegram `fileId` for this bot, configure the owner with `operatorOwner` and send the plan photo to the bot in a private chat from the owner's account. The bot replies with the selected size's `fileId` as plain text; it does not store the plan itself. Other accounts, groups, documents, and malformed photos are ignored. Telegram `fileId`s are bot-specific, so a file ID from another bot cannot be used.
+
+The task picks the largest Telegram size at most 1280 px wide (or the smallest available if larger), downloads the bytes, and stores them as the apartment blob with `plan_file_id` as a resend cache. It accepts either a `fileId` or a `photo` array from a Telegram photo message:
 
 ```sh
 npx tgcloud run tasks/operatorPlan '{

@@ -10,6 +10,7 @@ import {
   validatePickupNote,
   validatePickupTimes,
 } from '../lib/domain/pickup.js';
+import { selectPhotoSize } from '../lib/domain/plans.js';
 import { matchAliases, validateSearchQuery } from '../lib/domain/search.js';
 import {
   consentScreen,
@@ -48,6 +49,7 @@ import {
 } from '../lib/store/pickup.js';
 import { redeemPendingInvitation, validateInvitation } from '../lib/store/redemption.js';
 import { saveSearchResults } from '../lib/store/searchContext.js';
+import { getOwnerTelegramUserId } from '../lib/store/operatorSettings.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
 
 function errorName(error) {
@@ -541,12 +543,42 @@ async function handleFreeText(message, chatType, ctx) {
   }
 }
 
+async function handleOwnerPhoto(message, chatType, ctx) {
+  const fields = { chat_type: chatType };
+  if (chatType !== 'private') {
+    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_non_private' });
+    return null;
+  }
+  const chatId = message.chat?.id;
+  const senderId = message.from?.id;
+  if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(senderId)) {
+    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_invalid_sender' });
+    return null;
+  }
+  const ownerTelegramUserId = await getOwnerTelegramUserId();
+  if (ownerTelegramUserId === null) {
+    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_unconfigured' });
+    return null;
+  }
+  if (senderId !== ownerTelegramUserId) {
+    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_not_owner' });
+    return null;
+  }
+  const selected = selectPhotoSize(message.photo);
+  if (!selected) {
+    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_invalid_photo' });
+    return null;
+  }
+  return sendReply({ chatId, text: selected.fileId }, 'owner_plan_file_id', fields, ctx);
+}
+
 export default async function handleMessage(message, ctx = {}) {
   const chatType = typeof message?.chat?.type === 'string' ? message.chat.type : 'unknown';
   if (ctx?.update?.update_id !== undefined && await isDuplicateUpdate(ctx.update.update_id)) {
     writeLog('update_duplicate', { chat_type: chatType, outcome: 'ignored' });
     return null;
   }
+  if (Array.isArray(message?.photo)) return handleOwnerPhoto(message, chatType, ctx);
   const start = parseStartMessage(message);
   if (start) return handleStart(start, chatType, ctx);
 

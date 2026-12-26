@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
-import { queueRawRunResult, resetRuntimeDb, runtimeTable } from './helpers/runtimeSdkDb.js';
+import {
+  queueRawRunResult,
+  resetRuntimeDb,
+  runtimeDbCalls,
+  runtimeTable,
+} from './helpers/runtimeSdkDb.js';
 import { resetRuntimeSdk, runtimeSdkState } from './helpers/runtimeSdk.js';
 
 registerHooks({
@@ -83,6 +88,19 @@ function pickupCallback() {
     from: { id: 20, language_code: 'de' },
     data: 'pkg:picked:7',
     message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  };
+}
+
+function ownerPhotoMessage(userId = 900, overrides = {}) {
+  return {
+    chat: { id: userId, type: 'private' },
+    from: { id: userId, language_code: 'en' },
+    photo: [
+      { file_id: 'small-id', file_unique_id: 'u1', width: 90, height: 90, file_size: 100 },
+      { file_id: 'selected-id', file_unique_id: 'u2', width: 800, height: 600, file_size: 900 },
+      { file_id: 'large-id', file_unique_id: 'u3', width: 2000, height: 1500, file_size: 5000 },
+    ],
+    ...overrides,
   };
 }
 
@@ -307,6 +325,105 @@ test('package notification includes the holding household pickup times and note'
   const sentText = runtimeSdkState().editedMessages.at(-1).text;
   assert.match(sentText, /Best pickup times:\nMornings/);
   assert.match(sentText, /Note from Ada:\nRecipient note/);
+});
+
+test('owner photo message returns the selected plan file id without writing plan state', async () => {
+  resetRuntimeDb({
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      ownerTelegramUserId: 900,
+      updatedAt: NOW,
+    }],
+    apartments: [{ id: 1, planBlob: null, planFileId: null }],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+
+  const logs = [];
+  const originalInfo = console.info;
+  console.info = (line) => logs.push(line);
+  let reply;
+  try {
+    reply = await handleMessage(ownerPhotoMessage(), { update: { update_id: 801 } });
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.deepEqual(reply, { chat_id: 900, text: 'selected-id' });
+  assert.equal(runtimeSdkState().sentMessages.length, 1);
+  assert.equal(runtimeSdkState().sentMessages[0].text, 'selected-id');
+  assert.equal(runtimeTable('apartments')[0].planBlob, null);
+  assert.equal(runtimeTable('apartments')[0].planFileId, null);
+  assert.equal(
+    runtimeDbCalls('update').some((call) => call.table === 'apartments'),
+    false,
+  );
+  assert.equal(logs.join('\n').includes('selected-id'), false);
+  assert.ok(logs.some((line) => line.includes('owner_plan_file_id')));
+});
+
+test('non-owner, unset-owner, group, document, and malformed photo messages are ignored', async () => {
+  resetRuntimeDb({
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      ownerTelegramUserId: 900,
+      updatedAt: NOW,
+    }],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+
+  assert.equal(await handleMessage(ownerPhotoMessage(901)), null);
+  assert.equal(
+    await handleMessage(ownerPhotoMessage(900, {
+      chat: { id: 900, type: 'group' },
+    })),
+    null,
+  );
+  assert.equal(
+    await handleMessage({
+      chat: { id: 900, type: 'private' },
+      from: { id: 900, language_code: 'en' },
+      document: { file_id: 'document-id', file_name: 'plan.jpg' },
+    }),
+    null,
+  );
+  assert.equal(await handleMessage(ownerPhotoMessage(900, { photo: [] })), null);
+  assert.equal(runtimeSdkState().sentMessages.length, 0);
+
+  resetRuntimeDb({
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      updatedAt: NOW,
+    }],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+  assert.equal(await handleMessage(ownerPhotoMessage(900)), null);
+  assert.equal(runtimeSdkState().sentMessages.length, 0);
+});
+
+test('duplicate owner photo updates are deduplicated', async () => {
+  resetRuntimeDb({
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      ownerTelegramUserId: 900,
+      updatedAt: NOW,
+    }],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+
+  const first = await handleMessage(ownerPhotoMessage(), { update: { update_id: 802 } });
+  const second = await handleMessage(ownerPhotoMessage(), { update: { update_id: 802 } });
+
+  assert.deepEqual(first, { chat_id: 900, text: 'selected-id' });
+  assert.equal(second, null);
+  assert.equal(runtimeSdkState().sentMessages.length, 1);
 });
 
 test('household invite button issues a 48-hour delegated invitation link', async () => {

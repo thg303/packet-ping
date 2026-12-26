@@ -1,6 +1,9 @@
 import { asOperatorError } from '../lib/domain/operator-error.js';
 import { writeLog } from '../lib/log.js';
-import { getOrganizerContact } from '../lib/store/operatorSettings.js';
+import {
+  getOrganizerContact,
+  getOwnerTelegramUserId,
+} from '../lib/store/operatorSettings.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
 
 export default async function operatorSettings() {
@@ -8,6 +11,7 @@ export default async function operatorSettings() {
     const settings = {
       privacyPolicyUrl: await getPrivacyPolicyUrl(),
       organizerContact: await getOrganizerContact(),
+      ownerTelegramUserId: await getOwnerTelegramUserId(),
     };
     writeLog('operator.settings', { operation: 'read', outcome: 'completed' });
     return settings;

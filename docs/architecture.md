@@ -58,6 +58,7 @@ tgcloud/
     operatorProvision.js  # idempotent building/apartment/household creation
     operatorInvite.js     # idempotent issue/reissue physical invitations
     operatorPlan.js       # store apartment plan blob from a Telegram photo
+    operatorOwner.js      # configure the bot owner's Telegram user ID
     operatorRevoke.js     # organizer revokes another member idempotently
     operatorRecover.js    # organizer-issued replacement invitation
     operatorWipe.js       # destructive isolated-test-bot storage reset
@@ -129,6 +130,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `apartments` | `id`, `building_id`, `provisioning_key`, `floor`, `address_label`, `plan_blob` (blob, nullable), `plan_file_id` (text, nullable cache), `status`, `created_at` | index `(building_id, status)`; unique `(building_id, provisioning_key)` |
 | `households` | `id`, `building_id`, `apartment_id`, `mailbox_key`, `status`, `disambiguator` (nullable), `inactive_at` (nullable, set on deactivation), `created_at` | index `(building_id, status)`, `(apartment_id)`; unique `(building_id, mailbox_key)` |
 | `pickup_preferences` | `id`, `household_id`, `times_text`, `note_text`, `updated_at` | unique `(household_id)` |
+| `operator_settings` | `id`, `organizer_contact`, `owner_telegram_user_id` nullable, `updated_at` | single row `id=1` |
 | `delivery_aliases` | `id`, `household_id`, `member_id` (nullable), `display_label`, `normalized_search_label`, `created_at` | index `(household_id)`, `(normalized_search_label)`; unique `(member_id) WHERE member_id IS NOT NULL` |
 | `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `notifications_paused_at` (nullable), `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
 | `consent_records` | `id`, `telegram_user_id` (nullable, unlinked on account deletion), `policy_version`, `consented_at` | index `(telegram_user_id)` |
@@ -145,7 +147,7 @@ Notes:
 - `packages` has no count, reject/cancel, message thread, or notification-job rows. Status is `waiting` or `picked_up`; `cancelled` is internal only for household deactivation or last-member deletion, and `picked_up_at`/`cancelled_at` record the terminal timestamp used by retention. `recipient_label` snapshots the selected alias for stable display after rename/delete.
 - `consent_records` holds only the consent timestamp, policy version, and Telegram ID link; account deletion clears the Telegram ID (unlinks the record) while preserving the consent evidence. The verified invitation context is held in short-lived state before consent so the callback can resume onboarding.
 - `privacy_policy_settings` stores the hosted privacy notice URL outside the public source repository. `operatorPolicyUrl` sets it; onboarding refuses to save temporary invitation state when the setting is missing.
-- `operator_settings` stores the organizer contact outside the public source repository. `operatorContact` sets it; `operatorInvite` falls back to the stored privacy URL and contact when its input omits them and fails closed if either is unset.
+- `operator_settings` stores the organizer contact and the bot owner's Telegram user ID outside the public source repository. `operatorContact` sets the contact and `operatorOwner` sets the owner ID; `operatorSettings` prints both. `operatorInvite` falls back to the stored privacy URL and contact when its input omits them and fails closed if either is unset. The configured owner alone can send a plan photo to the bot to receive its selected Telegram `fileId`; the handler stores nothing and logs no file ID.
 - `notification_jobs`, `report_messages`, and `parcel_reports` are removed. The current implemented schema predates ADR-0024; a reviewed migration must drop those tables, drop `delivery_aliases.visibility`, replace `pickup_preferences.availability_text` with `times_text`/`note_text`, add consent/pause/package fields, and create `packages`/`consent_records`.
 - Plan blobs are the source of truth; `plan_file_id` is only a cache to speed resends and may be null.
 - Plan data remains null during provisioning and is attached only by the plan-image flow.

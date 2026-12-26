@@ -46,6 +46,10 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 
 The former `/aliases`, `/alias`, `/pickup`, and `/invite` text commands are retired; use the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
 
+### Owner-only photo upload
+
+When the configured bot owner (`operator_settings.owner_telegram_user_id`) sends a Telegram photo in a private chat, the bot replies with the selected size's `fileId` as plain copyable text. Selection uses the same rule as `operatorPlan` (largest width at most 1280 px, otherwise smallest available). The upload does not store a plan or change member state. Photo messages from anyone else, groups, an unset owner setting, documents, and malformed photo arrays are ignored; logs never include the `fileId`.
+
 ## 4. Text input states
 
 Some screens wait for a typed reply. The bot keeps one `awaiting` state per user.
