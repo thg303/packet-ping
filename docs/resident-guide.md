@@ -28,7 +28,7 @@ Send `/menu` to show the menu again. Send `/cancel` to cancel a text prompt. Any
 ## Reporting a package you received
 
 1. Tap `📦 I received a package`.
-2. Type at least the first two letters of the recipient's name and send it. Search ignores case and German diacritics, so "Muller" finds "Müller", and does not show your own household.
+2. Type at least two letters from anywhere in the recipient's name and send it. Search ignores case and German diacritics, so "Muller" finds "Müller" and "pani" finds "Al John Panic", and does not show your own household.
 3. Pick the recipient from up to five results. If several neighbours share a name, the flat is shown to help you choose the right one.
 4. The recipient household is notified in every active member's private chat. Your notification also shows your household's pickup times and note when set. You then see the recipient's pickup times and note, if they set them, and a `🏠 View floor plan` button if their apartment has a plan. Tap the button again on that message to resend the plan.
 

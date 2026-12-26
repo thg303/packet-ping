@@ -213,7 +213,7 @@ test('builds pickup edit prompts with current value or fallback', () => {
 
 test('builds received and search result screens', () => {
   assert.deepEqual(receivedScreen('en'), {
-    text: 'Who is the package for?\nType the first letters of their name.',
+    text: 'Who is the package for?\nType part of their name.',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'menu:main' }]],
     },

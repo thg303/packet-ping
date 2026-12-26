@@ -70,7 +70,7 @@ tgcloud/
       i18n.js             # six-language translation table keyed by screen id
       format.js           # copy builders, time formatting (Europe/Berlin)
       validate.js         # UI_SPEC input bounds and invariants
-      search.js           # prefix search ranking, max 5, duplicate-name flat rule
+      search.js           # substring alias search, max 5, duplicate-name flat rule
       onboarding.js       # token/consent/name/flat validations
       packages.js         # package creation/pickup decisions
       auth.js             # pure membership/package/alias predicates
@@ -118,7 +118,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 - `consents.record(telegramUserId, policyVersion, now) -> consentRecord`
   Records agreement timestamp and policy version before creating a member. `unlinkTelegramUser` clears the link on account deletion.
 - `search.aliases(buildingId, query, excludeHouseholdId, limit) -> matches[]`
-  Prefix match over active aliases of active households, diacritic-folded, minimum 2 characters, capped at 5; returns flat only when duplicate displayed names need disambiguation.
+  Substring match over active aliases of active households, diacritic-folded, minimum 2 characters, capped at 5; returns flat only when duplicate displayed names need disambiguation.
 
 ## 4. Data model
 
@@ -176,7 +176,7 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 
 ### 5.3 Searching and reporting a package
 
-1. Holder chooses `📦 I received a package` and types at least 2 characters. Search auto-published aliases of active households in the same building: case-insensitive prefix with diacritic folding, excluding the caller's own household, capped at 5 results. Show `· flat {flat}` only when displayed names collide; `{flat}` is the apartment's `address_label`.
+1. Holder chooses `📦 I received a package` and types at least 2 characters. Search auto-published aliases of active households in the same building: case-insensitive substring with diacritic folding, excluding the caller's own household, capped at 5 results. Show `· flat {flat}` only when displayed names collide; `{flat}` is the apartment's `address_label`.
 2. On selection, re-check holder is active and recipient household is active in the same building; reject self-report. Resolve the selected alias to its recipient household; if no active recipient household can be reached, use the offline fallback and reveal no member counts or identities.
 3. Persist `packages` first with holding household, recipient household, selected alias and label snapshot, status `waiting`, created time. There is no count, reject/cancel draft, message thread, or notification job.
 4. Send the notification directly to every active, unpaused member of the recipient household in their own chat. Notification includes the selected recipient alias, the holding household's primary label and flat (`address_label`), and the `Picked up` / `Packages for me` buttons. Never include the sender identity, carrier, tracking number, or contents.
@@ -226,7 +226,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and c
 | T3 | Invitation theft / misdelivery | Photographed invitation, wrong door | Household takeover | Sealed invitations per apartment; expiry; revocation; member notification on join; organizer recovery | Physical distribution trust is a stated limit |
 | T4 | Concurrent redemption | Two updates race | Double membership / corruption | Single-statement conditional update + unique constraint; `cache.add` lock; compensating cleanup | None expected if constraints verified |
 | T5 | Unauthorized takeover | Typing a household name | Account hijack | No name-based claim; peer/organizer recovery only; members notified; no owner role | Organizer must resolve conflicting claims offline |
-| T6 | Duplicate / similar names | Aliases collide | Wrong recipient package | Normalized alias names unique per apartment; prefix search without silent merging; flat (apartment `address_label`) only when displayed names collide across apartments; ambiguity → offline fallback, never broadcast | Human misselection remains possible |
+| T6 | Duplicate / similar names | Aliases collide | Wrong recipient package | Normalized alias names unique per apartment; substring search without silent merging; flat (apartment `address_label`) only when displayed names collide across apartments; ambiguity → offline fallback, never broadcast | Human misselection remains possible |
 | T7 | Malicious / spam packages | Repeat false packages | Noise, harassment | Per-member `cache.incr` limits; no broadcast; organizer revocation | Proportional, not identity surveillance |
 | T8 | Former resident retains access | Stale membership | Privacy breach | Immediate revocation; direct sends re-check membership; no queued jobs | Data already received cannot be recalled |
 | T9 | Cross-household access | Forged callback IDs | Data leak | Server-side scope checks on every call; opaque numeric IDs; wrong building denied | None expected |
@@ -235,7 +235,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and c
 | T12 | Leaked tokens / logs | Committed secrets, verbose logs | Impersonation, privacy | `.tgcloud/` git-ignored; digest-only tokens; redacted structured logs; no raw payloads/aliases/plan refs | Infrastructure operators retain privileged access |
 | T13 | Notification send failure | Blocked bot, 429, crash, network | Missed notice; duplicate or missing message | Persist package before direct send; re-check membership; redacted failure logs; package remains source of truth; no retry outbox (ADR-0024) | Higher than a durable outbox: a transient failure can leave the recipient unnotified; ambiguous response can duplicate a message |
 | T14 | Plan image exposure | Unauthorized fetch, log leak | Privacy | Blob in DB; authorized members only; no public URL; never logged | Building members can screenshot plans |
-| T15 | Enumeration | Probing errors/search | Household discovery | Generic errors; all active household aliases searchable only within building; minimum 2 chars; max 5 results; rate limits | Active household aliases are visible to building members by design; an authenticated member can probe prefixes |
+| T15 | Enumeration | Probing errors/search | Household discovery | Generic errors; all active household aliases searchable only within building; minimum 2 chars; max 5 results; rate limits | Active household aliases are visible to building members by design; an authenticated member can probe substrings |
 | T16 | Data loss | No backups | Loss of pilot data | Accepted and documented; re-provision path | Unrecoverable loss remains possible |
 | T17 | Platform trust | Telegram / runtime access | Metadata exposure | Stated in privacy notice; not sold as E2E or anonymous | Trust in Telegram and organizer remains |
 

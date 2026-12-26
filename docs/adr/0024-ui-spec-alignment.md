@@ -6,7 +6,7 @@
 
 - Keep multiple active Telegram members per household, one active household per Telegram account per building, and no owner role (therefore ADR 0003 and ADR 0005 stand).
 - Non-Telegram occupants and organizations remain delivery aliases, not person records (ADR 0006 stands). Each Telegram member's own name becomes a delivery alias that can be renamed but cannot be removed while the member is active.
-- All household aliases are searchable automatically. The per-alias publish/unpublish opt-in is removed, superseding ADR 0014 and amending ADR 0007. Search still returns only aliases in the caller's building, never the caller's own household, capped at 5 results with at least 2 characters, case-insensitive prefix matching with diacritic folding. The flat is shown only to disambiguate duplicate displayed names and is the apartment's `address_label`.
+- All household aliases are searchable automatically. The per-alias publish/unpublish opt-in is removed, superseding ADR 0014 and amending ADR 0007. Search still returns only aliases in the caller's building, never the caller's own household, capped at 5 results with at least 2 characters, case-insensitive substring matching with diacritic folding. The flat is shown only to disambiguate duplicate displayed names and is the apartment's `address_label`.
 
 ## Onboarding and physical structure
 

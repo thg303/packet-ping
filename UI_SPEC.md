@@ -144,7 +144,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 
 **Text:**
 > Who is the package for?
-> Type the first letters of their name.
+> Type part of their name.
 
 **Keyboard:**
 
@@ -174,7 +174,7 @@ Sets state `search`.
 
 **Search rules:**
 - Search all active delivery aliases of active households in the caller's building. Aliases are published automatically; there is no publish opt-in. Matches include Telegram members' own aliases and non-Telegram occupant or organization aliases.
-- Case-insensitive prefix match on the alias label. Also ignore diacritics, so "Muller" finds "Müller".
+- Case-insensitive substring match anywhere in the alias label. Also ignore diacritics, so "Muller" finds "Müller" and "pani" finds "Al John Panic".
 - Never list the searcher's own household.
 - Show at most 5 results, and require at least 2 typed characters, so the whole building cannot be listed.
 - Show `· flat {flat}` only when two or more results have the same displayed name. Otherwise show the name alone. `{flat}` is the apartment's `address_label`.

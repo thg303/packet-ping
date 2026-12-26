@@ -16,7 +16,7 @@ test('validates search text within the UI_SPEC 2 to 50 character bounds', () => 
   });
 });
 
-test('prefix-matches normalized aliases, folds diacritics, caps at 5, and marks duplicate names', () => {
+test('matches any part of normalized aliases, folds diacritics, caps at 5, and marks duplicate names', () => {
   const aliases = [
     { id: 1, displayLabel: 'Müller', normalizedSearchLabel: 'muller', flat: 'Flat 1' },
     { id: 2, displayLabel: 'Müller', normalizedSearchLabel: 'muller', flat: 'Flat 2' },
@@ -41,6 +41,13 @@ test('prefix-matches normalized aliases, folds diacritics, caps at 5, and marks 
   ], 'm', { limit: 5 });
   assert.equal(cappedMatches.length, 5);
 
+  const fullName = [
+    { id: 11, displayLabel: 'Al John Panic', normalizedSearchLabel: 'al john panic', flat: 'Flat 11' },
+    { id: 12, displayLabel: 'Müller', normalizedSearchLabel: 'muller', flat: 'Flat 12' },
+  ];
+  assert.deepEqual(matchAliases(fullName, 'pani').map((item) => item.id), [11]);
+  assert.deepEqual(matchAliases(fullName, 'ohn pan').map((item) => item.id), [11]);
+  assert.deepEqual(matchAliases(fullName, 'ller').map((item) => item.id), [12]);
 });
 
 test('matches legacy stored normalization and folds Arabic diacritics', () => {
@@ -52,7 +59,7 @@ test('matches legacy stored normalization and folds Arabic diacritics', () => {
   assert.deepEqual(matchAliases(legacy, 'محمد').map((item) => item.id), [10]);
 });
 
-test('returns no matches for empty or overlong prefixes', () => {
+test('returns no matches for empty or overlong queries', () => {
   const aliases = [{ id: 1, displayLabel: 'Ada', normalizedSearchLabel: 'ada', flat: 'Flat 1' }];
   assert.deepEqual(matchAliases(aliases, ''), []);
   assert.deepEqual(matchAliases(aliases, 'Ada'), aliases.map((alias) => ({ ...alias, showFlat: false })));

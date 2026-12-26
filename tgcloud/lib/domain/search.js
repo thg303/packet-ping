@@ -13,12 +13,12 @@ export function validateSearchQuery(raw) {
 }
 
 export function matchAliases(aliases, query, { limit = DEFAULT_RESULT_LIMIT } = {}) {
-  const prefix = normalizeAliasLabel(query);
-  if (!prefix) return [];
+  const needle = normalizeAliasLabel(query);
+  if (!needle) return [];
   const matches = aliases
     .filter((alias) => (
-      alias.normalizedSearchLabel.startsWith(prefix)
-      || normalizeAliasLabel(alias.displayLabel).startsWith(prefix)
+      alias.normalizedSearchLabel.includes(needle)
+      || normalizeAliasLabel(alias.displayLabel).includes(needle)
     ))
     .slice(0, limit);
   const nameCounts = new Map();
