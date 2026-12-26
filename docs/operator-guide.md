@@ -156,7 +156,7 @@ You can run cleanup manually with `npx tgcloud run tasks/cleanup '{}'`. There ar
 npx tgcloud run tasks/operatorWipe '{}'
 ```
 
-To wipe resident data while keeping the stored privacy URL and organizer contact, pass `keepSettings`:
+To wipe resident data while keeping the stored privacy URL, organizer contact, and owner Telegram user ID, pass `keepSettings`:
 
 ```sh
 npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'

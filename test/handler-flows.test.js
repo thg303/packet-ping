@@ -391,6 +391,21 @@ test('non-owner, unset-owner, group, document, and malformed photo messages are 
     null,
   );
   assert.equal(await handleMessage(ownerPhotoMessage(900, { photo: [] })), null);
+  assert.equal(
+    await handleMessage(ownerPhotoMessage(900, {
+      chat: { id: 901, type: 'private' },
+    })),
+    null,
+  );
+  assert.equal(
+    await handleMessage(ownerPhotoMessage(900, {
+      photo: [
+        { file_id: 'valid-id', width: 800, height: 600 },
+        { file_id: 'malformed-id', width: 0, height: 10 },
+      ],
+    })),
+    null,
+  );
   assert.equal(runtimeSdkState().sentMessages.length, 0);
 
   resetRuntimeDb({

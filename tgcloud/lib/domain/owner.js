@@ -1,10 +1,14 @@
 import { invalidInput } from './operator-error.js';
 import { object } from './operator-input.js';
 
+export function isOwnerTelegramUserId(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
 export function validateOwnerInput(input) {
   object(input, ['ownerTelegramUserId'], 'input');
   const ownerTelegramUserId = input.ownerTelegramUserId;
-  if (!Number.isSafeInteger(ownerTelegramUserId) || ownerTelegramUserId < 1) {
+  if (!isOwnerTelegramUserId(ownerTelegramUserId)) {
     throw invalidInput('ownerTelegramUserId');
   }
   return { ownerTelegramUserId };

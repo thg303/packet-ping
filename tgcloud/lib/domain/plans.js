@@ -76,6 +76,14 @@ export function selectPhotoSize(photoSizes) {
   ));
 }
 
+export function selectPlanPhotoSize(photo, path = 'photo') {
+  if (!Array.isArray(photo) || photo.length < 1 || photo.length > MAX_PHOTO_SIZES) {
+    throw invalidInput(path);
+  }
+  const sizes = photo.map((item, index) => normalizePhotoItem(item, `${path}[${index}]`));
+  return selectPhotoSize(sizes);
+}
+
 function normalizePhotoItem(item, path) {
   object(item, ['file_id', 'file_unique_id', 'width', 'height', 'file_size'], path);
   const normalized = {
@@ -112,15 +120,7 @@ export function validatePlanInput(input) {
     };
   }
 
-  if (!Array.isArray(input.photo)
-    || input.photo.length < 1
-    || input.photo.length > MAX_PHOTO_SIZES) {
-    throw invalidInput('photo');
-  }
-  const sizes = input.photo.map((item, index) => normalizePhotoItem(item, `photo[${index}]`));
-  const selected = selectPhotoSize(sizes);
-  if (!selected) throw invalidInput('photo');
-  return { buildingKey, apartmentKey, selected };
+  return { buildingKey, apartmentKey, selected: selectPlanPhotoSize(input.photo) };
 }
 
 export function authorizePlanAccess({ member, packageRow, recipientHousehold }) {

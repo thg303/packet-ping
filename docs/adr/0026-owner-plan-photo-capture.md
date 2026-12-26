@@ -1,0 +1,5 @@
+# Owner-only plan photo capture is a narrow exception to CLI-only organizer operations
+
+Telegram `file_id`s are bot-specific, so obtaining one for `operatorPlan` or the CSV provisioning command requires the plan photo to reach this bot. The bot owner sends a photo to the bot in a private chat and receives the selected size's `fileId` as plain text. The owner is the Telegram account configured through `operatorOwner` in `operator_settings.owner_telegram_user_id`. The handler stores no plan or member state, logs no file ID, and ignores other senders, groups, an unset owner, documents, and malformed photo arrays.
+
+This amends ADR-0020. Organizer operations otherwise remain local CLI tasks, and this owner-only credential capture adds no resident-facing admin screen or stored state. We rejected polling `getUpdates` or deleting the platform webhook because that disrupts the bot, and rejected accepting file IDs from other bots because Telegram file IDs are bot-specific. Plan storage stays with `operatorPlan`.

@@ -10,7 +10,7 @@ import {
   validatePickupNote,
   validatePickupTimes,
 } from '../lib/domain/pickup.js';
-import { selectPhotoSize } from '../lib/domain/plans.js';
+import { selectPlanPhotoSize } from '../lib/domain/plans.js';
 import { matchAliases, validateSearchQuery } from '../lib/domain/search.js';
 import {
   consentScreen,
@@ -545,30 +545,28 @@ async function handleFreeText(message, chatType, ctx) {
 
 async function handleOwnerPhoto(message, chatType, ctx) {
   const fields = { chat_type: chatType };
-  if (chatType !== 'private') {
-    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_non_private' });
+  const ignore = (outcome) => {
+    writeLog('owner_plan_file_id', { ...fields, outcome });
     return null;
-  }
+  };
+  if (chatType !== 'private') return ignore('ignored_non_private');
   const chatId = message.chat?.id;
   const senderId = message.from?.id;
   if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(senderId)) {
-    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_invalid_sender' });
-    return null;
+    return ignore('ignored_invalid_sender');
   }
   const ownerTelegramUserId = await getOwnerTelegramUserId();
-  if (ownerTelegramUserId === null) {
-    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_unconfigured' });
-    return null;
+  if (ownerTelegramUserId === null) return ignore('ignored_unconfigured');
+  if (senderId !== ownerTelegramUserId || chatId !== ownerTelegramUserId) {
+    return ignore('ignored_not_owner');
   }
-  if (senderId !== ownerTelegramUserId) {
-    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_not_owner' });
-    return null;
+  let selected;
+  try {
+    selected = selectPlanPhotoSize(message.photo);
+  } catch {
+    return ignore('ignored_invalid_photo');
   }
-  const selected = selectPhotoSize(message.photo);
-  if (!selected) {
-    writeLog('owner_plan_file_id', { ...fields, outcome: 'ignored_invalid_photo' });
-    return null;
-  }
+  if (!selected) return ignore('ignored_invalid_photo');
   return sendReply({ chatId, text: selected.fileId }, 'owner_plan_file_id', fields, ctx);
 }
 

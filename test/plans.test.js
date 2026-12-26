@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   authorizePlanAccess,
   selectPhotoSize,
+  selectPlanPhotoSize,
   toBytes,
   validatePlanInput,
 } from '../tgcloud/lib/domain/plans.js';
@@ -26,6 +27,20 @@ test('validates operator plan input and selects a downscaled Telegram photo size
     apartmentKey,
     selected: { fileId: 'medium', width: 800, height: 600, fileSize: 900 },
   });
+});
+
+test('validates every Telegram photo size before selecting one', () => {
+  assert.equal(selectPlanPhotoSize([
+    { file_id: 'small', width: 90, height: 90 },
+    { file_id: 'large', width: 2560, height: 1920 },
+  ]).fileId, 'small');
+  assert.throws(
+    () => selectPlanPhotoSize([
+      { file_id: 'valid', width: 800, height: 600 },
+      { file_id: 'malformed', width: 0, height: 10 },
+    ]),
+    (error) => error.code === 'INVALID_INPUT' && error.field === 'photo[1].width',
+  );
 });
 
 test('accepts a direct Telegram file id as the plan source', () => {
