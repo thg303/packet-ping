@@ -11,6 +11,7 @@
     "status": "tgcloud status",
     "run": "tgcloud run",
     "test": "node --test test/*.test.js",
-    "check:bot": "npm test && npx tgcloud push && npx tgcloud migrate --dry-run"
+    "check:bot": "npm test && npx tgcloud push && npx tgcloud migrate --dry-run",
+    "provision:apartments": "node scripts/provision-apartments.mjs"
   }
 }

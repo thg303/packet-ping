@@ -76,6 +76,18 @@ npx tgcloud run tasks/operatorProvision '{
 - Apartment keys are unique per building.
 - Residents do not belong to pre-created households. Each accepted operator invitation creates a new household in its target apartment.
 
+### CSV-driven provisioning
+
+Fill a copy of `docs/apartments-template.csv` and run the local script:
+
+```sh
+npm run provision:apartments -- docs/apartments.csv
+```
+
+The exact header order is `buildingKey,apartmentKey,floor,addressLabel,planFileId`. The file is RFC 4180 CSV with quoted commas, escaped quotes, and newlines inside fields. It must contain one building with 1–200 apartment rows, unique `apartmentKey` values, and the same non-empty `buildingKey` on every row. Whitespace around keys and `planFileId` is ignored; empty `planFileId` means no plan upload.
+
+The script validates the rows locally and reports the CSV row number and field on failure. It then runs `tasks/operatorProvision`; after provisioning succeeds, each row with a `planFileId` runs `tasks/operatorPlan` with `{ buildingKey, apartmentKey, fileId }` and prints the plan outcome (`stored`, `replaced`, or `unchanged`). If provisioning fails, no plans are uploaded. If a plan upload fails, the failing row and `planFileId` field are reported and the command exits non-zero. Identical re-runs are safe: provisioning is idempotent and unchanged plans report `unchanged`; conflicting provisioning changes still fail.
+
 ## 4. Issue physical invitations
 
 Each operator invitation targets an apartment, is single-use, and is valid for 14 days. Accepting it creates a new household in that apartment. Run invitation issuance locally; raw deep links are printed only to local stdout between `PAKETPING_INVITATION_V1` markers.
