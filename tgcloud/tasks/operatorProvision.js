@@ -7,7 +7,7 @@ export default async function operatorProvision(rawInput) {
   try {
     const input = validateProvisioningInput(rawInput);
     const result = await provision(input);
-    const created = result.created.buildings + result.created.apartments + result.created.households;
+    const created = result.created.buildings + result.created.apartments;
     writeLog('operator.provision', {
       operation: 'create',
       outcome: created === 0 ? 'unchanged' : 'completed',

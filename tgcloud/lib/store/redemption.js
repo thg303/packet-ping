@@ -18,9 +18,10 @@ async function releaseInvitation(invitationId, nowSeconds) {
   )).run();
 }
 
-async function adoptExistingAlias({ householdId, memberId, label, normalized }) {
+async function adoptExistingAlias({ householdId, apartmentId, memberId, label, normalized }) {
   const candidate = await db.select().from(deliveryAliases).where(and(
     eq(deliveryAliases.householdId, householdId),
+    eq(deliveryAliases.apartmentId, apartmentId),
     eq(deliveryAliases.normalizedSearchLabel, normalized),
     isNull(deliveryAliases.memberId),
   )).orderBy(asc(deliveryAliases.id)).limit(1).get();
@@ -32,10 +33,18 @@ async function adoptExistingAlias({ householdId, memberId, label, normalized }) 
   }).where(and(
     eq(deliveryAliases.id, candidate.id),
     eq(deliveryAliases.householdId, householdId),
+    eq(deliveryAliases.apartmentId, apartmentId),
     isNull(deliveryAliases.memberId),
   )).returning().run();
   if (claimed.length === 0) return null;
   return { alias: claimed[0], previous: candidate };
+}
+
+async function normalizedAliasExistsInApartment({ apartmentId, normalized }) {
+  return db.select().from(deliveryAliases).where(and(
+    eq(deliveryAliases.apartmentId, apartmentId),
+    eq(deliveryAliases.normalizedSearchLabel, normalized),
+  )).get();
 }
 
 export async function validateInvitation({
@@ -163,6 +172,7 @@ export async function redeemPendingInvitation({
     try {
       const adopted = await adoptExistingAlias({
         householdId: household.id,
+        apartmentId: household.apartmentId,
         memberId,
         label,
         normalized,
@@ -171,8 +181,17 @@ export async function redeemPendingInvitation({
         alias = adopted.alias;
         adoptedFrom = adopted.previous;
       } else {
+        if (await normalizedAliasExistsInApartment({
+          apartmentId: household.apartmentId,
+          normalized,
+        })) {
+          await db.delete(members).where(eq(members.id, memberId)).run();
+          await releaseInvitation(invitation.id, nowSeconds);
+          return { ok: false, reason: 'duplicate_alias' };
+        }
         const aliasRows = await db.insert(deliveryAliases).values({
           householdId: household.id,
+          apartmentId: household.apartmentId,
           memberId,
           displayLabel: label,
           normalizedSearchLabel: normalized,
@@ -180,7 +199,7 @@ export async function redeemPendingInvitation({
         if (aliasRows.length === 0) {
           await db.delete(members).where(eq(members.id, memberId)).run();
           await releaseInvitation(invitation.id, nowSeconds);
-          return { ok: false };
+          return { ok: false, reason: 'duplicate_alias' };
         }
         alias = aliasRows[0];
       }

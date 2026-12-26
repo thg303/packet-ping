@@ -11,20 +11,16 @@ The authorization boundary for the pilot; a building contains apartments.
 _Avoid_: complex, property, site
 
 **Apartment**:
-A physical dwelling and address within a building, shared by the households that use its mailboxes; stores the floor, address label, and floor plan.
+A physical dwelling and address within a building, shared by the households that occupy it; stores the floor, address label, and floor plan.
 _Avoid_: unit, household
 
 **Flat**:
 The user-facing flat label shown in the UI; it is the apartment's `address_label`, not a separate entity or a field on the household.
 _Avoid_: duplicate flat record
 
-**Mailbox**:
-The physical delivery point for exactly one household; an apartment may have several mailboxes.
-_Avoid_: address, letterbox
-
 **Household**:
-The delivery and authorization unit, associated with exactly one mailbox in one apartment; may contain several Telegram members, surnames, and delivery aliases.
-_Avoid_: family, apartment
+The delivery and authorization unit, belonging to one apartment; an apartment may contain several households. May contain several Telegram members, surnames, and delivery aliases.
+_Avoid_: family, apartment, mailbox
 
 **Floor plan**:
 A photo of an apartment's layout, used by visitors to locate the unit.
@@ -33,7 +29,7 @@ _Avoid_: map, diagram
 ### Membership and access
 
 **Organizer**:
-The trusted person who provisions apartments and households, prints invitations and places them in physical mailboxes; not necessarily a member.
+The trusted person who provisions buildings and apartments, prints invitations for new households, and places them for residents; not necessarily a member.
 _Avoid_: admin, operator
 
 **Bot owner**:
@@ -53,11 +49,11 @@ The timestamp and policy version recorded when a resident accepts the privacy po
 _Avoid_: shadow directory
 
 **Invitation**:
-A short-lived, single-use bearer credential delivered physically to a mailbox.
+A short-lived, single-use bearer credential issued by the organizer for an apartment; accepting it creates a new household in that apartment.
 _Avoid_: code, link, token
 
 **Delegated invitation**:
-A short-lived, single-use invitation created by an active household member for another Telegram occupant of the same household; delegated authorization, not independent mailbox verification.
+A short-lived, single-use invitation created by an active household member for another Telegram occupant of the same household; accepting it adds the member to the inviter's household automatically.
 _Avoid_: member invite, referral
 
 ### Packages and pickup

@@ -56,6 +56,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'name_text',
     'name_error_empty',
     'name_error_too_long',
+    'name_duplicate',
     'name_retry',
     'search_rate_limited',
     'flat_confirm_text',

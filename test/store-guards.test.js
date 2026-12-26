@@ -118,6 +118,7 @@ test('createPackage derives scope and alias snapshot from the active member', as
   const alias = {
     id: 5,
     householdId: 30,
+    apartmentId: 2,
     memberId: null,
     displayLabel: 'Ada',
     normalizedSearchLabel: 'ada',
@@ -126,8 +127,8 @@ test('createPackage derives scope and alias snapshot from the active member', as
     members: [holder],
     delivery_aliases: [alias],
     households: [
-      { id: 20, buildingId: 5, apartmentId: 1, mailboxKey: 'm1', status: 'active' },
-      { id: 30, buildingId: 5, apartmentId: 2, mailboxKey: 'm2', status: 'active' },
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 2, status: 'active' },
     ],
     apartments: [
       { id: 1, buildingId: 5, addressLabel: 'Flat A' },
@@ -150,7 +151,7 @@ test('createPackage derives scope and alias snapshot from the active member', as
     members: [holder],
     delivery_aliases: [{ ...alias, id: 6, householdId: 20 }],
     households: [
-      { id: 20, buildingId: 5, apartmentId: 1, mailboxKey: 'm1', status: 'active' },
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
     ],
     apartments: [{ id: 1, buildingId: 5, addressLabel: 'Flat A' }],
     packages: [],

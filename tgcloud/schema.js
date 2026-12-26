@@ -31,7 +31,7 @@ export const households = table('households', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   buildingId: integer('building_id').notNull(),
   apartmentId: integer('apartment_id').notNull(),
-  mailboxKey: text('mailbox_key').notNull(),
+  mailboxKey: text('mailbox_key').notNull().deprecated('removed in ADR-0027'),
   status: text('status').notNull(),
   disambiguator: text('disambiguator'),
   inactiveAt: integer('inactive_at', { mode: 'timestamp' }),
@@ -39,7 +39,8 @@ export const households = table('households', {
 }, (t) => ({
   buildingStatusIdx: index('idx_households_building_status').on(t.buildingId, t.status),
   apartmentIdx: index('idx_households_apartment').on(t.apartmentId),
-  buildingMailboxIdx: uniqueIndex('uidx_households_building_mailbox').on(t.buildingId, t.mailboxKey),
+  buildingMailboxIdx: uniqueIndex('uidx_households_building_mailbox').on(t.buildingId, t.mailboxKey)
+    .deprecated('removed in ADR-0027'),
 }));
 
 export const pickupPreferences = table('pickup_preferences', {
@@ -79,6 +80,7 @@ export const operatorSettings = table('operator_settings', {
 export const deliveryAliases = table('delivery_aliases', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),
+  apartmentId: integer('apartment_id').notNull(),
   memberId: integer('member_id'),
   displayLabel: text('display_label').notNull(),
   normalizedSearchLabel: text('normalized_search_label').notNull(),
@@ -87,6 +89,8 @@ export const deliveryAliases = table('delivery_aliases', {
 }, (t) => ({
   householdIdx: index('idx_delivery_aliases_household').on(t.householdId),
   normalizedLabelIdx: index('idx_delivery_aliases_normalized_label').on(t.normalizedSearchLabel),
+  apartmentLabelIdx: uniqueIndex('uidx_delivery_aliases_apartment_label')
+    .on(t.apartmentId, t.normalizedSearchLabel),
   memberAliasIdx: uniqueIndex('uidx_delivery_aliases_member').on(t.memberId)
     .where(sql`${t.memberId} IS NOT NULL`),
 }));
@@ -122,6 +126,7 @@ export const consentRecords = table('consent_records', {
 export const invitations = table('invitations', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),
+  apartmentId: integer('apartment_id').notNull(),
   requestId: text('request_id').notNull(),
   tokenDigest: text('token_digest').notNull(),
   purpose: text('purpose').notNull(),
@@ -134,6 +139,7 @@ export const invitations = table('invitations', {
   tokenDigestIdx: uniqueIndex('uidx_invitations_token_digest').on(t.tokenDigest),
   householdConsumedIdx: index('idx_invitations_household_consumed').on(t.householdId, t.consumedAt),
   householdRequestIdx: uniqueIndex('uidx_invitations_household_request').on(t.householdId, t.requestId),
+  apartmentRequestIdx: uniqueIndex('uidx_invitations_apartment_request').on(t.apartmentId, t.requestId),
   openBootstrapIdx: uniqueIndex('uidx_invitations_open_bootstrap').on(t.householdId)
     .where(sql`${t.purpose} = 'bootstrap' AND ${t.consumedAt} IS NULL AND ${t.revokedAt} IS NULL`),
 }));

@@ -42,9 +42,9 @@ function seedHouseholds(db) {
     INSERT INTO apartments
       (id, building_id, provisioning_key, floor, address_label, status, created_at)
       VALUES (1, 1, 'apt-1', 'EG', 'Hauptstr. 1', 'active', ${ago(100)});
-    INSERT INTO households (id, building_id, apartment_id, mailbox_key, status, created_at) VALUES
-      (1, 1, 1, 'mailbox-1', 'active', ${ago(100)}),
-      (2, 1, 1, 'mailbox-2', 'active', ${ago(100)});
+    INSERT INTO households (id, building_id, apartment_id, status, created_at) VALUES
+      (1, 1, 1, 'active', ${ago(100)}),
+      (2, 1, 1, 'active', ${ago(100)});
   `);
 }
 
@@ -121,24 +121,24 @@ test('deletes old invitations and redacted security logs after 90 days', async (
   const db = await createDb();
   seedHouseholds(db);
   db.exec(`
-    INSERT INTO households (id, building_id, apartment_id, mailbox_key, status, created_at) VALUES
-      (3, 1, 1, 'mailbox-3', 'inactive', ${ago(100)}),
-      (4, 1, 1, 'mailbox-4', 'active', ${ago(100)}),
-      (5, 1, 1, 'mailbox-5', 'active', ${ago(100)});
+    INSERT INTO households (id, building_id, apartment_id, status, created_at) VALUES
+      (3, 1, 1, 'inactive', ${ago(100)}),
+      (4, 1, 1, 'active', ${ago(100)}),
+      (5, 1, 1, 'active', ${ago(100)});
     INSERT INTO invitations
-      (id, household_id, request_id, token_digest, purpose, expires_at,
+      (id, household_id, apartment_id, request_id, token_digest, purpose, expires_at,
        consumed_at, revoked_at, created_at)
     VALUES
-      (1, 1, 'r1', 'd1', 'bootstrap', ${ago(91)}, NULL, NULL, ${ago(100)}),
-      (2, 2, 'r2', 'd2', 'bootstrap', ${ago(89)}, NULL, NULL, ${ago(100)}),
-      (3, 4, 'r3', 'd3', 'bootstrap', ${NOW_SECONDS - INVITATION_RETENTION_SECONDS}, NULL, NULL, ${ago(100)}),
-      (4, 1, 'r4', 'd4', 'delegated', ${ago(78)}, ${ago(91)}, NULL, ${ago(92)}),
-      (5, 1, 'r5', 'd5', 'delegated', ${ago(78)}, ${ago(89)}, NULL, ${ago(92)}),
-      (6, 1, 'r6', 'd6', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, ${ago(91)}, ${ago(92)}),
-      (7, 1, 'r7', 'd7', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, ${ago(89)}, ${ago(90)}),
-      (8, 5, 'r8', 'd8', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
-      (9, 3, 'r9', 'd9', 'delegated', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
-      (10, 3, 'r10', 'd10', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)});
+      (1, 1, 1, 'r1', 'd1', 'bootstrap', ${ago(91)}, NULL, NULL, ${ago(100)}),
+      (2, 2, 1, 'r2', 'd2', 'bootstrap', ${ago(89)}, NULL, NULL, ${ago(100)}),
+      (3, 4, 1, 'r3', 'd3', 'bootstrap', ${NOW_SECONDS - INVITATION_RETENTION_SECONDS}, NULL, NULL, ${ago(100)}),
+      (4, 1, 1, 'r4', 'd4', 'delegated', ${ago(78)}, ${ago(91)}, NULL, ${ago(92)}),
+      (5, 1, 1, 'r5', 'd5', 'delegated', ${ago(78)}, ${ago(89)}, NULL, ${ago(92)}),
+      (6, 1, 1, 'r6', 'd6', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, ${ago(91)}, ${ago(92)}),
+      (7, 1, 1, 'r7', 'd7', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, ${ago(89)}, ${ago(90)}),
+      (8, 5, 1, 'r8', 'd8', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
+      (9, 3, 1, 'r9', 'd9', 'delegated', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
+      (10, 3, 1, 'r10', 'd10', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)});
     INSERT INTO security_log (id, event, created_at) VALUES
       (1, 'old', ${ago(91)}),
       (2, 'recent', ${ago(89)}),
@@ -186,13 +186,13 @@ test('sweeps orphans, stale aliases and deactivated-household invitations', asyn
     VALUES
       (1, 1, 'apt-1', 'EG', 'Hauptstr. 1', 'active', ${ago(100)}),
       (2, 999, 'apt-2', 'EG', 'Hauptstr. 2', 'active', ${ago(100)});
-    INSERT INTO households (id, building_id, apartment_id, mailbox_key, status, created_at)
+    INSERT INTO households (id, building_id, apartment_id, status, created_at)
     VALUES
-      (1, 1, 1, 'mailbox-1', 'active', ${ago(100)}),
-      (2, 1, 999, 'mailbox-2', 'active', ${ago(100)}),
-      (3, 999, 1, 'mailbox-3', 'active', ${ago(100)}),
-      (4, 1, 2, 'mailbox-4', 'active', ${ago(100)}),
-      (5, 1, 1, 'mailbox-5', 'inactive', ${ago(50)});
+      (1, 1, 1, 'active', ${ago(100)}),
+      (2, 1, 999, 'active', ${ago(100)}),
+      (3, 999, 1, 'active', ${ago(100)}),
+      (4, 1, 2, 'active', ${ago(100)}),
+      (5, 1, 1, 'inactive', ${ago(50)});
     INSERT INTO members
       (id, telegram_user_id, private_chat_id, household_id, building_id, status,
        language, consumed_invitation_id, joined_at)
@@ -202,14 +202,14 @@ test('sweeps orphans, stale aliases and deactivated-household invitations', asyn
       (3, 103, 103, 1, 999, 'active', 'de', NULL, ${ago(100)}),
       (4, 104, 104, 1, 1, 'active', 'de', NULL, ${ago(100)});
     INSERT INTO delivery_aliases
-      (id, household_id, member_id, display_label, normalized_search_label, created_at)
+      (id, household_id, apartment_id, member_id, display_label, normalized_search_label, created_at)
     VALUES
-      (1, 1, NULL, 'Occupant', 'occupant', ${ago(10)}),
-      (2, 1, 1, 'Member', 'member', ${ago(10)}),
-      (3, 2, NULL, 'Orphan household', 'orphan household', ${ago(10)}),
-      (4, 1, 999, 'Missing member', 'missing member', ${ago(10)}),
-      (5, 5, NULL, 'Deactivated household', 'deactivated household', ${ago(10)}),
-      (6, 1, 3, 'Orphaned member', 'orphaned member', ${ago(10)});
+      (1, 1, 1, NULL, 'Occupant', 'occupant', ${ago(10)}),
+      (2, 1, 1, 1, 'Member', 'member', ${ago(10)}),
+      (3, 2, 999, NULL, 'Orphan household', 'orphan household', ${ago(10)}),
+      (4, 1, 1, 999, 'Missing member', 'missing member', ${ago(10)}),
+      (5, 5, 1, NULL, 'Deactivated household', 'deactivated household', ${ago(10)}),
+      (6, 1, 1, 3, 'Orphaned member', 'orphaned member', ${ago(10)});
     INSERT INTO pickup_preferences (id, household_id, updated_at) VALUES
       (1, 1, ${ago(10)}),
       (2, 999, ${ago(10)});
@@ -222,12 +222,12 @@ test('sweeps orphans, stale aliases and deactivated-household invitations', asyn
       (3, 1, 999, 1, 1, 'Occupant', 'waiting', ${ago(10)}, NULL),
       (4, 1, 1, 999, 1, 'Occupant', 'waiting', ${ago(10)}, NULL);
     INSERT INTO invitations
-      (id, household_id, request_id, token_digest, purpose, expires_at,
+      (id, household_id, apartment_id, request_id, token_digest, purpose, expires_at,
        consumed_at, revoked_at, created_at)
     VALUES
-      (1, 1, 'r1', 'd1', 'bootstrap', ${ago(91)}, NULL, NULL, ${ago(100)}),
-      (2, 999, 'r2', 'd2', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
-      (3, 5, 'r3', 'd3', 'delegated', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)});
+      (1, 1, 1, 'r1', 'd1', 'bootstrap', ${ago(91)}, NULL, NULL, ${ago(100)}),
+      (2, 999, 2, 'r2', 'd2', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
+      (3, 5, 1, 'r3', 'd3', 'delegated', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)});
     INSERT INTO consent_records (id, telegram_user_id, policy_version, consented_at) VALUES
       (1, NULL, 'v1', ${ago(200)}),
       (2, 42, 'v1', ${ago(200)});
@@ -265,13 +265,20 @@ test('deletes inactive households and emptied apartments after 3 years and keeps
       (5, 1, 'apt-5', 'EG', 'Flat 5', 'active', ${ago(3 * 365 + 10)}),
       (6, 1, 'apt-6', 'EG', 'Flat 6', 'active', ${ago(3 * 365 + 10)});
     INSERT INTO households
-      (id, building_id, apartment_id, mailbox_key, status, inactive_at, created_at)
+      (id, building_id, apartment_id, status, inactive_at, created_at)
     VALUES
-      (1, 1, 1, 'mailbox-1', 'inactive', ${ago(3 * 365 + 5)}, ${ago(3 * 365 + 10)}),
-      (2, 1, 2, 'mailbox-2', 'inactive', ${ago(3 * 365 - 5)}, ${ago(3 * 365 + 10)}),
-      (3, 1, 3, 'mailbox-3', 'active', NULL, ${ago(100)}),
-      (4, 1, 4, 'mailbox-4', 'pending', NULL, ${ago(1)}),
-      (5, 1, 5, 'mailbox-5', 'inactive', ${NOW_SECONDS - INACTIVE_RETENTION_SECONDS}, ${ago(3 * 365 + 10)});
+      (1, 1, 1, 'inactive', ${ago(3 * 365 + 5)}, ${ago(3 * 365 + 10)}),
+      (2, 1, 2, 'inactive', ${ago(3 * 365 - 5)}, ${ago(3 * 365 + 10)}),
+      (3, 1, 3, 'active', NULL, ${ago(100)}),
+      (4, 1, 4, 'pending', NULL, ${ago(1)}),
+      (5, 1, 5, 'inactive', ${NOW_SECONDS - INACTIVE_RETENTION_SECONDS}, ${ago(3 * 365 + 10)}),
+      (6, 1, 6, 'pending', NULL, ${ago(1)});
+    INSERT INTO invitations
+      (id, household_id, apartment_id, request_id, token_digest, purpose, expires_at,
+       consumed_at, revoked_at, created_at)
+    VALUES
+      (1, 4, 4, 'open-4', 'open-4', 'bootstrap', ${NOW_SECONDS + DAY}, NULL, NULL, ${ago(1)}),
+      (2, 6, 6, 'expired-6', 'expired-6', 'bootstrap', ${ago(1)}, NULL, NULL, ${ago(2)});
     INSERT INTO pickup_preferences (id, household_id, updated_at) VALUES
       (1, 1, ${ago(3 * 365 + 5)}),
       (2, 2, ${ago(3 * 365 - 5)}),

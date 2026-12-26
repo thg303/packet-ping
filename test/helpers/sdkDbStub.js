@@ -28,6 +28,7 @@ class Column {
   }
 
   deprecated() {
+    this.flags.deprecated = true;
     return this;
   }
 
@@ -51,6 +52,11 @@ class Index {
 
   where(expression) {
     this._where = expression;
+    return this;
+  }
+
+  deprecated() {
+    this.isDeprecated = true;
     return this;
   }
 }

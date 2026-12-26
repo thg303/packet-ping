@@ -306,6 +306,21 @@ async function handleFreeText(message, chatType, ctx) {
         }, ctx);
       }
 
+      if (result.reason === 'duplicate_alias') {
+        writeLog('name_duplicate', {
+          chat_type: chatType,
+          language,
+          outcome: 'rejected',
+        });
+        return sendReply({
+          chatId,
+          text: translate(language, 'name_duplicate', translations),
+        }, 'name_duplicate', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+
       await clearAwaiting(telegramUserId);
       await clearPendingInvitation(telegramUserId);
       if (!result.ok) {
@@ -360,7 +375,6 @@ async function handleFreeText(message, chatType, ctx) {
         }, ctx);
       }
 
-      await clearPromptKeyboard(awaiting, ctx);
       const label = validation.value;
       const normalizedSearchLabel = normalizeAliasLabel(label);
 
@@ -370,6 +384,26 @@ async function handleFreeText(message, chatType, ctx) {
           displayLabel: label,
           normalizedSearchLabel,
         });
+        if (created.kind === 'duplicate') {
+          return sendReply({
+            chatId,
+            text: translate(language, 'name_duplicate', translations),
+          }, 'alias_duplicate', {
+            chat_type: chatType,
+            language,
+          }, ctx);
+        }
+        if (created.kind !== 'created') {
+          await clearAwaiting(telegramUserId);
+          return sendReply({
+            chatId,
+            text: translate(language, 'alias_not_found'),
+          }, 'alias_not_found', {
+            chat_type: chatType,
+            language,
+          }, ctx);
+        }
+        await clearPromptKeyboard(awaiting, ctx);
         await clearAwaiting(telegramUserId);
         return sendHouseholdUpdated({
           chatId,
@@ -378,7 +412,7 @@ async function handleFreeText(message, chatType, ctx) {
           chatType,
           ctx,
           notificationKey: 'alias_notify_added',
-          label: created.displayLabel,
+          label: created.alias.displayLabel,
         });
       }
 
@@ -388,8 +422,18 @@ async function handleFreeText(message, chatType, ctx) {
         displayLabel: label,
         normalizedSearchLabel,
       });
+      if (updated.kind === 'duplicate') {
+        return sendReply({
+          chatId,
+          text: translate(language, 'name_duplicate', translations),
+        }, 'alias_duplicate', {
+          chat_type: chatType,
+          language,
+        }, ctx);
+      }
+      await clearPromptKeyboard(awaiting, ctx);
       await clearAwaiting(telegramUserId);
-      if (!updated) {
+      if (updated.kind !== 'updated') {
         return sendReply({
           chatId,
           text: translate(language, 'alias_not_found'),
@@ -406,7 +450,7 @@ async function handleFreeText(message, chatType, ctx) {
         chatType,
         ctx,
         notificationKey: 'alias_notify_updated',
-        label: updated.displayLabel,
+        label: updated.alias.displayLabel,
       });
     }
 

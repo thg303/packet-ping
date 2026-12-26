@@ -48,12 +48,12 @@ function householdTables(alias) {
       id: 1,
       buildingId: 1,
       apartmentId: 1,
-      mailboxKey: 'm1',
       status: alias.householdStatus,
     }],
     invitations: [{
       id: 1,
       householdId: 1,
+      apartmentId: 1,
       requestId: 'r1',
       tokenDigest: 'digest',
       purpose: alias.purpose,
@@ -66,6 +66,7 @@ function householdTables(alias) {
     delivery_aliases: [{
       id: 1,
       householdId: 1,
+      apartmentId: 1,
       memberId: null,
       displayLabel: 'Ada',
       normalizedSearchLabel: 'ada',

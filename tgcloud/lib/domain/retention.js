@@ -65,6 +65,22 @@ export function retentionStatements(cutoffs) {
       params: { ':inactiveBefore': cutoffs.inactiveBefore },
     },
     {
+      name: 'abandonedPendingHouseholds',
+      sql: `DELETE FROM households
+        WHERE status = 'pending'
+          AND NOT EXISTS (
+            SELECT 1 FROM invitations
+            WHERE invitations.household_id = households.id
+              AND invitations.consumed_at IS NULL
+              AND invitations.revoked_at IS NULL
+              AND invitations.expires_at > :nowSeconds
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM members WHERE members.household_id = households.id
+          )`,
+      params: { ':nowSeconds': cutoffs.nowSeconds },
+    },
+    {
       name: 'orphanMembers',
       sql: `DELETE FROM members
         WHERE NOT EXISTS (

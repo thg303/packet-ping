@@ -6,17 +6,33 @@ import { classifyRevocation, validateRevokeInput } from '../tgcloud/lib/domain/r
 
 const valid = {
   buildingKey: 'pilot-building',
-  mailboxKey: 'apt-01-a',
+  apartmentKey: 'apt-01',
+  alias: '  Müller  ',
   telegramUserId: 123456789,
 };
 
 test('validates organizer revocation input with safe field paths', () => {
-  assert.deepEqual(validateRevokeInput(valid), valid);
+  assert.deepEqual(validateRevokeInput(valid), {
+    buildingKey: 'pilot-building',
+    apartmentKey: 'apt-01',
+    alias: 'Müller',
+    normalizedAlias: 'muller',
+    telegramUserId: 123456789,
+  });
+  const withoutId = validateRevokeInput({
+    buildingKey: 'pilot-building',
+    apartmentKey: 'apt-01',
+    alias: 'Müller',
+  });
+  assert.equal(withoutId.telegramUserId, null);
+
   const cases = [
     [null, 'input'],
     [{ ...valid, extra: true }, 'extra'],
     [{ ...valid, buildingKey: 'bad key' }, 'buildingKey'],
-    [{ ...valid, mailboxKey: '' }, 'mailboxKey'],
+    [{ ...valid, apartmentKey: '' }, 'apartmentKey'],
+    [{ ...valid, alias: '   ' }, 'alias'],
+    [{ ...valid, alias: 'a'.repeat(51) }, 'alias'],
     [{ ...valid, telegramUserId: 0 }, 'telegramUserId'],
     [{ ...valid, telegramUserId: '123' }, 'telegramUserId'],
     [{ ...valid, telegramUserId: 1.5 }, 'telegramUserId'],

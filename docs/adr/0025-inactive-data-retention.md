@@ -1,5 +1,7 @@
 # Inactive household and apartment data is deleted after 3 years
 
+Status: amended by ADR-0027 (abandoned pending placeholder households are deleted when they have no open invitation).
+
 Status: accepted. Amends ADR-0015 (retention policy) alongside ADR-0024.
 
 When the last member leaves, a household becomes `inactive`; its aliases are removed, delegated invitations revoked, and waiting packages cancelled, but the household row, its pickup preferences, the apartment row, and the plan blob were never scheduled for deletion. Section 6 of the privacy notice promises deletion after the same 3-year window used for unlinked consent records. To deliver that, we record `households.inactive_at` when a household is deactivated, and the scheduled cleanup deletes an inactive household 3 years later; the same run sweeps its members, pickup preferences, and any other dependent rows.

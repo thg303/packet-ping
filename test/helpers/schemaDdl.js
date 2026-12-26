@@ -27,11 +27,14 @@ function renderExpression(value) {
 function renderSchema(schema) {
   const statements = [];
   for (const descriptor of Object.values(schema)) {
-    if (!descriptor?.__table) continue;
-    const columns = Object.values(descriptor.columns).map(renderColumn).join(', ');
+    if (!descriptor?.__table || descriptor.isDeprecated) continue;
+    const columns = Object.values(descriptor.columns)
+      .filter((column) => !column.flags.deprecated)
+      .map(renderColumn)
+      .join(', ');
     statements.push(`CREATE TABLE ${descriptor.name} (${columns})`);
     for (const extra of Object.values(descriptor.extras)) {
-      if (!extra?.name) continue;
+      if (!extra?.name || extra.isDeprecated) continue;
       const unique = extra.unique ? 'UNIQUE ' : '';
       const columnsSql = extra.columns.map(renderExpression).join(', ');
       const where = extra._where ? ` WHERE ${renderExpression(extra._where)}` : '';

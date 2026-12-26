@@ -6,7 +6,7 @@ The interface is available in German, English, Russian, Ukrainian, Turkish, and 
 
 ## Joining
 
-1. You receive a sealed invitation in your mailbox. Open the link in Telegram, or send `/start <token>` to the bot.
+1. You receive a sealed invitation for your apartment. Open the link in Telegram, or send `/start <token>` to the bot.
 2. Read the consent screen and tap `✅ I agree`. The bot shows the privacy policy link and stores nothing before you agree.
 3. Enter your name. Neighbours will find you by this name, so a first name is enough. You can change it later.
 4. Check the flat shown on screen. If it is correct, tap `✅ Yes, that's my flat`. If it is wrong, contact the organizer.
@@ -50,7 +50,7 @@ Times and note are free text. Do not include anything sensitive, such as periods
 
 ## Your household
 
-A household is your mailbox and the people using it. It can have several Telegram members, and there is no owner: every active member can manage names. Each Telegram member's own name is listed as `{name} (you)` and can be renamed, but not removed while that member is active.
+A household is the delivery and notification unit inside your apartment. An apartment can have several households. A household can have several Telegram members, and there is no owner: every active member can manage names. Each Telegram member's own name is listed as `{name} (you)` and can be renamed, but not removed while that member is active. Names must be unique within your apartment.
 
 Tap `🏠 My household` to:
 
@@ -58,7 +58,7 @@ Tap `🏠 My household` to:
 - `✏️ Edit name` — rename any name in the household, including your own.
 - `➖ Remove person` — remove a non-Telegram name. Telegram members' own names are removed by leaving from Account.
 
-All names in your household are searchable by neighbours in the building immediately. Changes notify your other active household members.
+All names in your household are searchable by neighbours in the building immediately. Changes notify your other active household members. A non-Telegram name or rename that duplicates another alias in your apartment is rejected; choose another.
 
 ## Inviting another member of your household
 

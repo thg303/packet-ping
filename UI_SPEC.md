@@ -9,7 +9,8 @@ This file is the source of truth for the bot's UI. Code must match it. When you 
 A Telegram bot for neighbours in one building. When a neighbour receives a package for someone else, they find that person in the bot, and the bot notifies them. The recipient then picks the package up and marks it as picked up.
 
 - One Telegram account equals one member. A household may have several Telegram members, and has no owner role; each account holds at most one active household per building.
-- Non-Telegram occupants (spouse, children, parents) and organizations are represented as delivery aliases under the household. Each Telegram member's own name is also a delivery alias that can be renamed but not removed while the member is active.
+- An apartment may contain several households. The organizer provisions apartments and issues single-use invitations per new household; accepted operator invitations create a new household in that apartment. Existing members invite additional Telegram members into their own household.
+- Non-Telegram occupants (spouse, children, parents) and organizations are represented as delivery aliases under the household. Each Telegram member's own name is also a delivery alias that can be renamed but not removed while the member is active. Normalized alias names are unique within an apartment.
 - All active household aliases are searchable automatically. Every active household member receives notifications in their own chat.
 - Neighbours find each other by typing a name. There is no list of all residents.
 - The UI is plain Telegram: messages, inline keyboards, and typed replies. No Mini Apps, no web views, no HTML widgets.
@@ -97,7 +98,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 
 **Keyboard:** none. Sets state `name`.
 
-**Behaviour:** on a valid name, atomically consume the pending invitation, create the active Telegram member, and create that member's own delivery alias with the given name. If the household already has a non-Telegram alias with the same normalized name, adopt that alias as the member's own instead of creating a duplicate. The member's alias is auto-published and non-deletable while the member is active. Then show `flat_confirm` as a new message.
+**Behaviour:** on a valid name, atomically consume the pending invitation, create the active Telegram member, and create that member's own delivery alias with the given name. If the target household already has a non-Telegram alias with the same normalized name, adopt that alias as the member's own instead of creating a duplicate. If the normalized name is used by any other alias in the apartment, reject the name with the duplicate-name error and keep the invitation pending for a retry. The member's alias is auto-published and non-deletable while the member is active. Then show `flat_confirm` as a new message.
 
 ### flat_confirm
 
@@ -262,7 +263,7 @@ Alias changes notify the other active household members. All aliases are searcha
 | 1 | 🔗 Invite with a link | `hh:invite` | delegated invitation |
 | 2 | ⬅️ Cancel | `hh:open` | `household` |
 
-Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram occupant or organization (not a Telegram member), auto-published, and show `household` as a new message. Tapping the invite button clears the pending `hh_add` state and shows the delegated-invitation link.
+Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram occupant or organization (not a Telegram member), auto-published, and show `household` as a new message. A normalized name already used anywhere in the apartment is rejected and the `hh_add` state stays active. Tapping the invite button clears the pending `hh_add` state and shows the delegated-invitation link; accepting that link adds the Telegram member to the inviter's household automatically.
 
 ### household_rename
 
@@ -280,7 +281,7 @@ Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram 
 **Text:**
 > Enter the new name for {current_name}.
 
-**Keyboard:** ⬅️ Cancel (`hh:open`). Sets state `hh_edit:<alias_id>`. On a valid name, update it and show `household` as a new message. If the alias belongs to the calling member, also update the name shown in `main_menu` and in search. Any household alias can be renamed but never emptied (see validation).
+**Keyboard:** ⬅️ Cancel (`hh:open`). Sets state `hh_edit:<alias_id>`. On a valid name, update it and show `household` as a new message. If the alias belongs to the calling member, also update the name shown in `main_menu` and in search. A normalized name already used by another alias in the apartment is rejected and the `hh_edit` state stays active. Any household alias can be renamed but never emptied (see validation).
 
 ### household_remove
 
@@ -514,7 +515,7 @@ flowchart TD
 
 | Input | Rule | Error message |
 |---|---|---|
-| Name (own, household alias) | Trim whitespace. 1 to 50 characters. Cannot be empty. | Empty: "Enter a name". Too long: "Name must be 1 to 50 characters" |
+| Name (own, household alias) | Trim whitespace. 1 to 50 characters. Cannot be empty. Normalized name must be unique across all aliases in the apartment (case, spacing, and diacritics ignored). | Empty: "Enter a name". Too long: "Name must be 1 to 50 characters". Duplicate: "That name is already used in this apartment. Please choose another." |
 | Search text | Trim whitespace. 2 to 50 characters. | Too short: "Type at least 2 letters". Too long: "Type at most 50 letters" |
 | Pickup times | Trim whitespace. 1 to 200 characters. | Empty: "Enter your pickup times". Too long: "Keep it under 200 characters" |
 | Note | Trim whitespace. 1 to 200 characters. Remove it with the "Remove note" button, not by sending empty text. | Empty: "Enter a note". Too long: "Keep it under 200 characters" |

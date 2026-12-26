@@ -15,6 +15,14 @@ export default async function operatorRevoke(rawInput) {
         event: 'member_revoked_notify',
       });
     }
+    if (result.aliasNotifyMembers.length > 0) {
+      await notifyMembersWithKey({
+        members: result.aliasNotifyMembers,
+        key: 'alias_notify_removed',
+        params: { label: result.aliasLabel },
+        event: 'alias_notify_removed',
+      });
+    }
     if (result.cancellationNotifyMembers.length > 0) {
       await notifyPackageCancelledMembers(result.cancellationNotifyMembers);
     }

@@ -12,16 +12,16 @@ const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const IPV6_GROUP_PATTERN = /^[0-9A-Fa-f]{1,4}$/;
 
 export function validateInvitationInput(input) {
-  object(input, ['buildingKey', 'requestId', 'replace', 'mailboxKeys', 'organizerContact', 'privacyNoticeUrl'], 'input');
+  object(input, ['buildingKey', 'requestId', 'replace', 'apartmentKeys', 'organizerContact', 'privacyNoticeUrl'], 'input');
   if (input.replace !== undefined && typeof input.replace !== 'boolean') throw invalidInput('replace');
 
-  const mailboxInput = list(input.mailboxKeys, 1, 200, 'mailboxKeys');
+  const apartmentInput = list(input.apartmentKeys, 1, 200, 'apartmentKeys');
   const seen = new Set();
-  const mailboxKeys = mailboxInput.map((value, index) => {
-    const mailboxKey = key(value, `mailboxKeys[${index}]`);
-    if (seen.has(mailboxKey)) throw invalidInput(`mailboxKeys[${index}]`);
-    seen.add(mailboxKey);
-    return mailboxKey;
+  const apartmentKeys = apartmentInput.map((value, index) => {
+    const apartmentKey = key(value, `apartmentKeys[${index}]`);
+    if (seen.has(apartmentKey)) throw invalidInput(`apartmentKeys[${index}]`);
+    seen.add(apartmentKey);
+    return apartmentKey;
   });
 
   let privacyNoticeUrl = null;
@@ -37,22 +37,29 @@ export function validateInvitationInput(input) {
     buildingKey: key(input.buildingKey, 'buildingKey'),
     requestId: key(input.requestId, 'requestId'),
     replace: input.replace ?? false,
-    mailboxKeys,
+    apartmentKeys,
     organizerContact,
     privacyNoticeUrl,
   };
 }
 
-export function classifyInvitation({ household, requestExists, historyCount, replace }) {
+export function classifyApartmentInvitation({
+  apartment,
+  requestExists,
+  openInvitationExists,
+  historyCount,
+  replace,
+}) {
   if (requestExists) return { kind: 'already_processed' };
-  if (!household) return { kind: 'error', code: 'HOUSEHOLD_NOT_FOUND' };
-  if (household.status !== 'pending') return { kind: 'error', code: 'HOUSEHOLD_NOT_PENDING' };
+  if (!apartment) return { kind: 'error', code: 'APARTMENT_NOT_FOUND' };
+  if (apartment.status !== 'active') return { kind: 'error', code: 'APARTMENT_NOT_ACTIVE' };
   if (replace) {
-    return historyCount === 0
+    return !openInvitationExists && historyCount === 0
       ? { kind: 'error', code: 'INVITATION_NOT_FOUND' }
       : { kind: 'replace' };
   }
-  return historyCount === 0 ? { kind: 'issue' } : { kind: 'already_issued' };
+  if (openInvitationExists) return { kind: 'already_issued' };
+  return { kind: 'issue' };
 }
 
 export function invitationWindow(now) {
@@ -98,7 +105,7 @@ export function formatPrintableInvitation(details) {
   const deepLink = buildDeepLink(details.botUsername, details.token);
   return [
     'PAKETPING_INVITATION_V1',
-    `Verteilung: ${details.buildingKey} / ${details.apartmentKey} / ${details.mailboxKey}`,
+    `Verteilung: ${details.buildingKey} / ${details.apartmentKey}`,
     `Adresse: ${details.addressLabel}`,
     'PaketPing hilft Nachbar:innen dabei, entgegengenommene Pakete zu finden.',
     'Die Teilnahme ist freiwillig.',

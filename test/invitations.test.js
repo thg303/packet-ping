@@ -7,7 +7,7 @@ import {
   INVITATION_LIFETIME_SECONDS,
   buildDeepLink,
   canIssueDelegatedInvitation,
-  classifyInvitation,
+  classifyApartmentInvitation,
   delegatedInvitationWindow,
   formatBerlinExpiry,
   formatPrintableInvitation,
@@ -18,7 +18,7 @@ import {
 const valid = {
   buildingKey: 'pilot-building',
   requestId: 'bootstrap-2026-01',
-  mailboxKeys: ['apt-01-a'],
+  apartmentKeys: ['apt-01'],
   organizerContact: 'Organizer, organizer@example.test',
   privacyNoticeUrl: 'https://example.test/privacy',
 };
@@ -28,7 +28,7 @@ test('normalizes invitation input and defaults replace to false', () => {
   assert.equal(result.replace, false);
   assert.equal(result.requestId, 'bootstrap-2026-01');
 
-  assert.throws(() => validateInvitationInput({ ...valid, mailboxKeys: ['same', 'same'] }), /mailboxKeys\[1\]/);
+  assert.throws(() => validateInvitationInput({ ...valid, apartmentKeys: ['same', 'same'] }), /apartmentKeys\[1\]/);
   assert.throws(() => validateInvitationInput({ ...valid, privacyNoticeUrl: 'http://example.test' }), /privacyNoticeUrl/);
   assert.throws(() => validateInvitationInput({ ...valid, replace: 'yes' }), /replace/);
   assert.throws(
@@ -41,7 +41,7 @@ test('omits organizer contact and privacy URL so the task can fall back to store
   const result = validateInvitationInput({
     buildingKey: 'pilot-building',
     requestId: 'bootstrap-2026-01',
-    mailboxKeys: ['apt-01-a'],
+    apartmentKeys: ['apt-01'],
   });
   assert.equal(result.organizerContact, null);
   assert.equal(result.privacyNoticeUrl, null);
@@ -52,36 +52,64 @@ test('omits organizer contact and privacy URL so the task can fall back to store
 });
 
 test('enforces invitation key, contact, URL, and batch bounds', () => {
-  const mailboxKeys = (count) => Array.from({ length: count }, (_, index) => `mailbox-${index}`);
+  const apartmentKeys = (count) => Array.from({ length: count }, (_, index) => `apartment-${index}`);
   assert.doesNotThrow(() => validateInvitationInput({
     ...valid,
     requestId: 'r'.repeat(64),
-    mailboxKeys: mailboxKeys(200),
+    apartmentKeys: apartmentKeys(200),
     organizerContact: 'c'.repeat(200),
   }));
   assert.throws(() => validateInvitationInput({ ...valid, requestId: 'r'.repeat(65) }), /requestId/);
-  assert.throws(() => validateInvitationInput({ ...valid, mailboxKeys: mailboxKeys(201) }), /mailboxKeys/);
+  assert.throws(() => validateInvitationInput({ ...valid, apartmentKeys: apartmentKeys(201) }), /apartmentKeys/);
   assert.throws(() => validateInvitationInput({ ...valid, organizerContact: 'c'.repeat(201) }), /organizerContact/);
   assert.throws(() => validateInvitationInput({ ...valid, privacyNoticeUrl: 'https://user:pass@example.test/privacy' }), /privacyNoticeUrl/);
   assert.throws(() => validateInvitationInput({ ...valid, privacyNoticeUrl: `https://example.test/${'x'.repeat(500)}` }), /privacyNoticeUrl/);
   assert.throws(() => validateInvitationInput({ ...valid, unexpected: true }), /unexpected/);
 });
 
-test('classifies exact retries before checking household status', () => {
+test('classifies exact retries before checking apartment status', () => {
   assert.deepEqual(
-    classifyInvitation({ household: { status: 'active' }, requestExists: true, historyCount: 1, replace: false }),
+    classifyApartmentInvitation({
+      apartment: { status: 'inactive' },
+      requestExists: true,
+      openInvitationExists: false,
+      historyCount: 1,
+      replace: false,
+    }),
     { kind: 'already_processed' },
   );
 });
 
-test('classifies issue, prior history, replacement, and eligibility errors', () => {
-  const household = { status: 'pending' };
-  assert.deepEqual(classifyInvitation({ household, requestExists: false, historyCount: 0, replace: false }), { kind: 'issue' });
-  assert.deepEqual(classifyInvitation({ household, requestExists: false, historyCount: 1, replace: false }), { kind: 'already_issued' });
-  assert.deepEqual(classifyInvitation({ household, requestExists: false, historyCount: 1, replace: true }), { kind: 'replace' });
-  assert.deepEqual(classifyInvitation({ household, requestExists: false, historyCount: 0, replace: true }), { kind: 'error', code: 'INVITATION_NOT_FOUND' });
-  assert.deepEqual(classifyInvitation({ household: null, requestExists: false, historyCount: 0, replace: false }), { kind: 'error', code: 'HOUSEHOLD_NOT_FOUND' });
-  assert.deepEqual(classifyInvitation({ household: { status: 'inactive' }, requestExists: false, historyCount: 2, replace: true }), { kind: 'error', code: 'HOUSEHOLD_NOT_PENDING' });
+test('classifies issue, open invitation, replacement, and eligibility errors', () => {
+  const apartment = { status: 'active' };
+  assert.deepEqual(
+    classifyApartmentInvitation({ apartment, requestExists: false, openInvitationExists: false, historyCount: 0, replace: false }),
+    { kind: 'issue' },
+  );
+  assert.deepEqual(
+    classifyApartmentInvitation({ apartment, requestExists: false, openInvitationExists: true, historyCount: 1, replace: false }),
+    { kind: 'already_issued' },
+  );
+  assert.deepEqual(
+    classifyApartmentInvitation({ apartment, requestExists: false, openInvitationExists: true, historyCount: 1, replace: true }),
+    { kind: 'replace' },
+  );
+  assert.deepEqual(
+    classifyApartmentInvitation({ apartment, requestExists: false, openInvitationExists: false, historyCount: 1, replace: true }),
+    { kind: 'replace' },
+  );
+  assert.deepEqual(
+    classifyApartmentInvitation({ apartment, requestExists: false, openInvitationExists: false, historyCount: 0, replace: true }),
+    { kind: 'error', code: 'INVITATION_NOT_FOUND' },
+  );
+  assert.deepEqual(
+    classifyApartmentInvitation({ apartment: null, requestExists: false, openInvitationExists: false, historyCount: 0, replace: false }),
+    { kind: 'error', code: 'APARTMENT_NOT_FOUND' },
+  );
+  assert.deepEqual(
+    classifyApartmentInvitation({ apartment: { status: 'inactive' }, requestExists: false, openInvitationExists: false, historyCount: 2, replace: true }),
+    { kind: 'error', code: 'APARTMENT_NOT_ACTIVE' },
+  );
 });
 
 test('uses one UTC timestamp and exactly fourteen days', () => {
@@ -128,7 +156,6 @@ test('builds the Telegram deep link and formats every printable field', () => {
     ...valid,
     apartmentKey: 'apt-01',
     addressLabel: 'Example entrance',
-    mailboxKey: 'apt-01-a',
     botUsername: 'example_bot',
     token,
     expiresAt,
@@ -136,7 +163,7 @@ test('builds the Telegram deep link and formats every printable field', () => {
   for (const expected of [
     'PAKETPING_INVITATION_V1',
     'END_PAKETPING_INVITATION_V1',
-    'pilot-building / apt-01 / apt-01-a',
+    'pilot-building / apt-01',
     'Example entrance',
     `https://t.me/example_bot?start=${token}`,
     valid.organizerContact,
@@ -146,6 +173,7 @@ test('builds the Telegram deep link and formats every printable field', () => {
   ]) {
     assert.ok(output.includes(expected), expected);
   }
+  assert.equal(output.includes('apt-01-a'), false);
 });
 
 test('validates privacy URLs without the global URL implementation', () => {

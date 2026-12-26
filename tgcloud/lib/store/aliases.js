@@ -11,6 +11,26 @@ function aliasScope(aliasId, householdId) {
   );
 }
 
+function isUniqueConstraintError(error) {
+  return /UNIQUE constraint failed|SQLITE_CONSTRAINT/i.test(
+    `${error?.code ?? ''} ${error?.message ?? ''}`,
+  );
+}
+
+async function householdApartmentId(householdId) {
+  const household = await db.select().from(households)
+    .where(eq(households.id, householdId)).get();
+  return household?.apartmentId ?? null;
+}
+
+async function duplicateAliasInApartment({ apartmentId, normalizedSearchLabel, excludeAliasId = null }) {
+  const rows = await db.select().from(deliveryAliases).where(and(
+    eq(deliveryAliases.apartmentId, apartmentId),
+    eq(deliveryAliases.normalizedSearchLabel, normalizedSearchLabel),
+  )).all();
+  return rows.find((alias) => alias.id !== excludeAliasId) ?? null;
+}
+
 export async function listHouseholdAliases(householdId) {
   return db.select().from(deliveryAliases)
     .where(eq(deliveryAliases.householdId, householdId))
@@ -80,13 +100,26 @@ export async function createAlias({
   displayLabel,
   normalizedSearchLabel,
 }) {
-  const rows = await db.insert(deliveryAliases).values({
-    householdId,
-    memberId,
-    displayLabel,
-    normalizedSearchLabel,
-  }).returning().run();
-  return rows[0];
+  const apartmentId = await householdApartmentId(householdId);
+  if (apartmentId === null) return { kind: 'not_found' };
+  const duplicate = await duplicateAliasInApartment({ apartmentId, normalizedSearchLabel });
+  if (duplicate) return { kind: 'duplicate' };
+
+  let rows;
+  try {
+    rows = await db.insert(deliveryAliases).values({
+      householdId,
+      apartmentId,
+      memberId,
+      displayLabel,
+      normalizedSearchLabel,
+    }).onConflictDoNothing().returning().run();
+  } catch (error) {
+    if (isUniqueConstraintError(error)) return { kind: 'duplicate' };
+    throw error;
+  }
+  if (rows.length === 0) return { kind: 'duplicate' };
+  return { kind: 'created', alias: rows[0] };
 }
 
 export async function updateAliasLabel({
@@ -95,11 +128,30 @@ export async function updateAliasLabel({
   displayLabel,
   normalizedSearchLabel,
 }) {
-  const rows = await db.update(deliveryAliases)
-    .set({ displayLabel, normalizedSearchLabel })
-    .where(aliasScope(aliasId, householdId))
-    .returning().run();
-  return rows[0] ?? null;
+  const existing = await db.select().from(deliveryAliases)
+    .where(aliasScope(aliasId, householdId)).get();
+  if (!existing) return { kind: 'not_found' };
+  const apartmentId = existing.apartmentId ?? await householdApartmentId(householdId);
+  if (apartmentId === null) return { kind: 'not_found' };
+  const duplicate = await duplicateAliasInApartment({
+    apartmentId,
+    normalizedSearchLabel,
+    excludeAliasId: aliasId,
+  });
+  if (duplicate) return { kind: 'duplicate' };
+
+  let rows;
+  try {
+    rows = await db.update(deliveryAliases)
+      .set({ displayLabel, normalizedSearchLabel })
+      .where(aliasScope(aliasId, householdId))
+      .returning().run();
+  } catch (error) {
+    if (isUniqueConstraintError(error)) return { kind: 'duplicate' };
+    throw error;
+  }
+  if (rows.length === 0) return { kind: 'not_found' };
+  return { kind: 'updated', alias: rows[0] };
 }
 
 export async function deleteAlias({ householdId, aliasId }) {

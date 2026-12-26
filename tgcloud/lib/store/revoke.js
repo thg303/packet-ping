@@ -1,6 +1,7 @@
-import db, { and, asc, desc, eq, isNull } from 'sdk/db';
+import db, { and, eq, inArray, isNull } from 'sdk/db';
 
 import {
+  apartments,
   buildings,
   deliveryAliases,
   households,
@@ -12,37 +13,52 @@ import { classifyRevocation } from '../domain/revoke.js';
 import { deactivateHouseholdIfEmpty } from './households.js';
 import { findActiveUnpausedMembers } from './members.js';
 
-async function findMember(householdId, telegramUserId, status) {
-  const conditions = [
+async function findMemberById(householdId, memberId) {
+  return db.select().from(members).where(and(
+    eq(members.id, memberId),
     eq(members.householdId, householdId),
-    eq(members.telegramUserId, telegramUserId),
-  ];
-  if (status) conditions.push(eq(members.status, status));
-  return db.select().from(members)
-    .where(and(...conditions))
-    .orderBy(status ? asc(members.id) : desc(members.id))
-    .limit(1).get();
+  )).get();
 }
 
-export async function revokeMember({
-  buildingKey,
-  mailboxKey,
-  telegramUserId,
-  now = new Date(),
-}) {
+function resolveAliasMatch(matches, aliasMembers, telegramUserId) {
+  if (telegramUserId !== null) {
+    const matched = matches
+      .map((alias) => ({ alias, member: aliasMembers.get(alias.id) }))
+      .find(({ member }) => member?.telegramUserId === telegramUserId);
+    if (!matched) {
+      throw new OperatorError('MEMBER_NOT_FOUND', 'Member not found');
+    }
+    return matched;
+  }
+  if (matches.length > 1) {
+    throw new OperatorError('ALIAS_AMBIGUOUS', 'Alias is ambiguous');
+  }
+  const [alias] = matches;
+  return { alias, member: aliasMembers.get(alias.id) ?? null };
+}
+
+async function removeNonMemberAlias({ alias, household }) {
+  const removed = await db.delete(deliveryAliases).where(and(
+    eq(deliveryAliases.id, alias.id),
+    eq(deliveryAliases.householdId, household.id),
+    isNull(deliveryAliases.memberId),
+  )).returning().run();
+  if (removed.length === 0) {
+    throw new OperatorError('ALIAS_NOT_FOUND', 'Alias not found');
+  }
+  const aliasNotifyMembers = await findActiveUnpausedMembers(household.id);
+  return {
+    outcome: 'alias_removed',
+    aliasLabel: removed[0].displayLabel,
+    householdDeactivated: false,
+    memberNotifyMembers: [],
+    aliasNotifyMembers,
+    cancellationNotifyMembers: [],
+  };
+}
+
+async function revokeAliasMember({ alias, member, household, now }) {
   const nowDate = new Date(Math.floor(now.getTime() / 1000) * 1000);
-  const building = await db.select().from(buildings)
-    .where(eq(buildings.provisioningKey, buildingKey)).get();
-  if (!building) throw new OperatorError('BUILDING_NOT_FOUND', 'Building not found');
-
-  const household = await db.select().from(households).where(and(
-    eq(households.buildingId, building.id),
-    eq(households.mailboxKey, mailboxKey),
-  )).get();
-  if (!household) throw new OperatorError('HOUSEHOLD_NOT_FOUND', 'Household not found');
-
-  let member = await findMember(household.id, telegramUserId, 'active');
-  if (!member) member = await findMember(household.id, telegramUserId);
   const decision = classifyRevocation(member);
   if (decision.kind === 'not_found') {
     throw new OperatorError('MEMBER_NOT_FOUND', 'Member not found');
@@ -91,8 +107,67 @@ export async function revokeMember({
 
   return {
     outcome: transitioned ? 'revoked' : 'already_revoked',
+    aliasLabel: alias.displayLabel,
     householdDeactivated: deactivation.householdDeactivated,
     memberNotifyMembers,
+    aliasNotifyMembers: [],
     cancellationNotifyMembers: deactivation.cancellationNotifyMembers,
   };
+}
+
+export async function revokeMember({
+  buildingKey,
+  apartmentKey,
+  normalizedAlias,
+  telegramUserId = null,
+  now = new Date(),
+}) {
+  const building = await db.select().from(buildings)
+    .where(eq(buildings.provisioningKey, buildingKey)).get();
+  if (!building) throw new OperatorError('BUILDING_NOT_FOUND', 'Building not found');
+
+  const apartment = await db.select().from(apartments).where(and(
+    eq(apartments.buildingId, building.id),
+    eq(apartments.provisioningKey, apartmentKey),
+  )).get();
+  if (!apartment) throw new OperatorError('APARTMENT_NOT_FOUND', 'Apartment not found');
+
+  const apartmentHouseholds = await db.select().from(households).where(and(
+    eq(households.buildingId, building.id),
+    eq(households.apartmentId, apartment.id),
+  )).all();
+  if (apartmentHouseholds.length === 0) {
+    throw new OperatorError('ALIAS_NOT_FOUND', 'Alias not found');
+  }
+  const householdById = new Map(
+    apartmentHouseholds.map((household) => [household.id, household]),
+  );
+  const householdIds = apartmentHouseholds.map((household) => household.id);
+
+  const matches = await db.select().from(deliveryAliases).where(and(
+    inArray(deliveryAliases.householdId, householdIds),
+    eq(deliveryAliases.normalizedSearchLabel, normalizedAlias),
+  )).all();
+  if (matches.length === 0) {
+    throw new OperatorError('ALIAS_NOT_FOUND', 'Alias not found');
+  }
+
+  const aliasMembers = new Map();
+  for (const candidate of matches) {
+    if (candidate.memberId === null || candidate.memberId === undefined) continue;
+    const member = await findMemberById(candidate.householdId, candidate.memberId);
+    if (member) aliasMembers.set(candidate.id, member);
+  }
+  const { alias: matchedAlias, member } = resolveAliasMatch(
+    matches,
+    aliasMembers,
+    telegramUserId,
+  );
+  const household = householdById.get(matchedAlias.householdId);
+  if (!household) throw new OperatorError('ALIAS_NOT_FOUND', 'Alias not found');
+
+  if (!member) {
+    return removeNonMemberAlias({ alias: matchedAlias, household });
+  }
+  return revokeAliasMember({ alias: matchedAlias, member, household, now });
 }

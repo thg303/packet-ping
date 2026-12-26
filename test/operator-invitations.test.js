@@ -1,0 +1,202 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+import { resetRuntimeDb, runtimeTable } from './helpers/runtimeSdkDb.js';
+import { resetRuntimeSdk } from './helpers/runtimeSdk.js';
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === 'sdk') {
+      return {
+        url: new URL('./helpers/runtimeSdk.js', import.meta.url).href,
+        shortCircuit: true,
+      };
+    }
+    if (specifier === 'sdk/db') {
+      return {
+        url: new URL('./helpers/runtimeSdkDb.js', import.meta.url).href,
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const {
+  issueDelegatedInvitation,
+  prepareInvitations,
+  processInvitation,
+} = await import('../tgcloud/lib/store/invitations.js');
+
+function apartmentTables(extraHouseholds = []) {
+  return {
+    buildings: [{ id: 1, provisioningKey: 'pilot-building', status: 'active' }],
+    apartments: [
+      {
+        id: 1,
+        buildingId: 1,
+        provisioningKey: 'apt-01',
+        floor: '1',
+        addressLabel: 'Example flat',
+        status: 'active',
+      },
+      {
+        id: 2,
+        buildingId: 1,
+        provisioningKey: 'apt-02',
+        floor: '2',
+        addressLabel: 'Second flat',
+        status: 'active',
+      },
+    ],
+    households: extraHouseholds,
+    invitations: [],
+    members: [],
+  };
+}
+
+test('operator apartment invitation reserves a pending household and is idempotent', async () => {
+  resetRuntimeDb(apartmentTables());
+  resetRuntimeSdk();
+  const input = {
+    buildingKey: 'pilot-building',
+    requestId: 'r1',
+    replace: false,
+    apartmentKeys: ['apt-01'],
+  };
+
+  const prepared = await prepareInvitations(input);
+  assert.equal(prepared[0].action, 'issue');
+  assert.equal(prepared[0].apartmentKey, 'apt-01');
+
+  const first = await processInvitation(prepared[0], { requestId: 'r1', replace: false });
+  assert.equal(first.kind, 'issued');
+  assert.equal(first.token.length, 22);
+  assert.equal(runtimeTable('households').length, 1);
+  assert.equal(runtimeTable('households')[0].status, 'pending');
+  assert.equal(runtimeTable('households')[0].apartmentId, 1);
+  assert.equal(runtimeTable('invitations')[0].apartmentId, 1);
+  assert.equal(runtimeTable('invitations')[0].purpose, 'bootstrap');
+
+  const retry = await processInvitation(prepared[0], { requestId: 'r1', replace: false });
+  assert.deepEqual(retry, { kind: 'already_processed' });
+  assert.equal(runtimeTable('households').length, 1);
+  assert.equal(runtimeTable('invitations').length, 1);
+
+  const preparedSecond = await prepareInvitations({ ...input, requestId: 'r2' });
+  assert.equal(preparedSecond[0].action, 'already_issued');
+});
+
+test('operator replacement revokes the open apartment invitation and its pending household', async () => {
+  resetRuntimeDb(apartmentTables());
+  resetRuntimeSdk();
+  const preparedFirst = await prepareInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'r1',
+    replace: false,
+    apartmentKeys: ['apt-01'],
+  });
+  await processInvitation(preparedFirst[0], { requestId: 'r1', replace: false });
+
+  const preparedReplace = await prepareInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'r2',
+    replace: true,
+    apartmentKeys: ['apt-01'],
+  });
+  assert.equal(preparedReplace[0].action, 'replace');
+  const replaced = await processInvitation(preparedReplace[0], {
+    requestId: 'r2',
+    replace: true,
+  });
+
+  assert.equal(replaced.kind, 'replaced');
+  const invitations = runtimeTable('invitations');
+  assert.equal(invitations.length, 2);
+  assert.equal(invitations[0].revokedAt instanceof Date, true);
+  assert.equal(invitations[1].revokedAt ?? null, null);
+  const households = runtimeTable('households');
+  assert.equal(households.length, 1);
+  assert.equal(households[0].id, invitations[1].householdId);
+});
+
+test('a new apartment invitation after acceptance can create another household in the same apartment', async () => {
+  resetRuntimeDb(apartmentTables());
+  resetRuntimeSdk();
+  const firstPrepare = await prepareInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'r1',
+    replace: false,
+    apartmentKeys: ['apt-01'],
+  });
+  await processInvitation(firstPrepare[0], { requestId: 'r1', replace: false });
+  const firstInvitation = runtimeTable('invitations')[0];
+  firstInvitation.consumedAt = new Date();
+  runtimeTable('households')[0].status = 'active';
+
+  const secondPrepare = await prepareInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'r2',
+    replace: false,
+    apartmentKeys: ['apt-01'],
+  });
+  assert.equal(secondPrepare[0].action, 'issue');
+  const second = await processInvitation(secondPrepare[0], { requestId: 'r2', replace: false });
+  assert.equal(second.kind, 'issued');
+  assert.equal(runtimeTable('households').length, 2);
+  assert.deepEqual(
+    runtimeTable('households').map((household) => household.apartmentId),
+    [1, 1],
+  );
+});
+
+test('operator apartment invitations enforce the per-apartment household cap', async () => {
+  const households = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 1,
+    buildingId: 1,
+    apartmentId: 1,
+    status: 'active',
+  }));
+  resetRuntimeDb(apartmentTables(households));
+  resetRuntimeSdk();
+  const prepared = await prepareInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'r1',
+    replace: false,
+    apartmentKeys: ['apt-01'],
+  });
+
+  await assert.rejects(
+    processInvitation(prepared[0], { requestId: 'r1', replace: false }),
+    (error) => error.code === 'HOUSEHOLD_LIMIT_REACHED',
+  );
+  assert.equal(runtimeTable('households').length, 20);
+});
+
+test('delegated invitation records its apartment for scoping', async () => {
+  resetRuntimeDb({
+    ...apartmentTables([{
+      id: 10,
+      buildingId: 1,
+      apartmentId: 1,
+      status: 'active',
+    }]),
+    members: [{
+      id: 5,
+      telegramUserId: 500,
+      privateChatId: 500,
+      householdId: 10,
+      buildingId: 1,
+      status: 'active',
+      language: 'en',
+      notificationsPausedAt: null,
+    }],
+  });
+  resetRuntimeSdk();
+  const member = runtimeTable('members')[0];
+  const issued = await issueDelegatedInvitation({ member, now: new Date('2026-06-01T00:00:00Z') });
+  assert.equal(issued.ok, true);
+  assert.equal(runtimeTable('invitations')[0].purpose, 'delegated');
+  assert.equal(runtimeTable('invitations')[0].apartmentId, 1);
+});

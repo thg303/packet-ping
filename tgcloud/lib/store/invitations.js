@@ -1,105 +1,126 @@
-import db, { and, eq, isNull } from 'sdk/db';
+import db, { and, asc, eq, isNull } from 'sdk/db';
 
 import { apartments, buildings, households, invitations, members } from '../../schema.js';
 import {
   canIssueDelegatedInvitation,
-  classifyInvitation,
+  classifyApartmentInvitation,
   delegatedInvitationWindow,
   invitationWindow,
 } from '../domain/invitations.js';
 import { asOperatorError, OperatorError } from '../domain/operator-error.js';
 import { generateInvitationToken } from '../tokens.js';
 
+export const MAX_HOUSEHOLDS_PER_APARTMENT = 20;
+export const MAX_HOUSEHOLDS_PER_BUILDING = 500;
+
 function actionError(action) {
   if (action.kind !== 'error') return action;
   throw new OperatorError(action.code, action.code.replaceAll('_', ' ').toLowerCase());
 }
 
-async function requestRow(householdId, requestId) {
+async function requestRow(apartmentId, requestId) {
   return db.select().from(invitations).where(and(
-    eq(invitations.householdId, householdId),
+    eq(invitations.apartmentId, apartmentId),
     eq(invitations.requestId, requestId),
   )).get();
 }
 
-async function historyCount(householdId) {
-  return db.$count(invitations, and(
-    eq(invitations.householdId, householdId),
+async function historyCount(apartmentId) {
+  const rows = await db.select().from(invitations).where(and(
+    eq(invitations.apartmentId, apartmentId),
     eq(invitations.purpose, 'bootstrap'),
-  ));
+  )).all();
+  return rows.length;
 }
 
-async function contextByMailbox(buildingKey, mailboxKey) {
+async function openBootstrapInvitations(apartmentId) {
+  return db.select().from(invitations).where(and(
+    eq(invitations.apartmentId, apartmentId),
+    eq(invitations.purpose, 'bootstrap'),
+    isNull(invitations.consumedAt),
+    isNull(invitations.revokedAt),
+  )).orderBy(asc(invitations.id)).all();
+}
+
+async function contextByApartment(buildingKey, apartmentKey) {
   const building = await db.select().from(buildings)
     .where(eq(buildings.provisioningKey, buildingKey)).get();
-  if (!building) return { household: null };
+  if (!building) return { building: null, apartment: null };
 
-  const household = await db.select().from(households).where(and(
-    eq(households.buildingId, building.id),
-    eq(households.mailboxKey, mailboxKey),
+  const apartment = await db.select().from(apartments).where(and(
+    eq(apartments.buildingId, building.id),
+    eq(apartments.provisioningKey, apartmentKey),
   )).get();
-  if (!household) return { household: null };
-
-  const apartment = await db.select().from(apartments)
-    .where(eq(apartments.id, household.apartmentId)).get();
-  if (!apartment) return { household: null };
-
-  return {
-    building,
-    apartment,
-    household,
-    buildingKey,
-    mailboxKey,
-  };
+  return { building, apartment: apartment ?? null };
 }
 
 async function contextByIds(item) {
   const building = await db.select().from(buildings).where(eq(buildings.id, item.buildingId)).get();
-  const apartment = await db.select().from(apartments).where(eq(apartments.id, item.apartmentId)).get();
-  const household = await db.select().from(households).where(and(
-    eq(households.id, item.householdId),
-    eq(households.buildingId, item.buildingId),
-    eq(households.apartmentId, item.apartmentId),
+  const apartment = await db.select().from(apartments).where(and(
+    eq(apartments.id, item.apartmentId),
+    eq(apartments.buildingId, item.buildingId),
   )).get();
-  if (!building || !apartment || !household) return { household: null };
-  return {
-    building,
-    apartment,
-    household,
-    buildingKey: building.provisioningKey,
-    mailboxKey: household.mailboxKey,
-  };
+  if (!building || !apartment) return { building: null, apartment: null };
+  return { building, apartment };
 }
 
 async function classifiedContext(context, requestId, replace) {
-  const existingRequest = context.household
-    ? await requestRow(context.household.id, requestId)
+  const existingRequest = context.apartment
+    ? await requestRow(context.apartment.id, requestId)
     : null;
-  const count = context.household ? await historyCount(context.household.id) : 0;
-  const action = classifyInvitation({
-    household: context.household,
+  const count = context.apartment ? await historyCount(context.apartment.id) : 0;
+  const openInvitations = context.apartment ? await openBootstrapInvitations(context.apartment.id) : [];
+  const action = classifyApartmentInvitation({
+    apartment: context.apartment,
     requestExists: Boolean(existingRequest),
+    openInvitationExists: openInvitations.length > 0,
     historyCount: count,
     replace,
   });
-  return { context, existingRequest, count, action: actionError(action) };
+  return {
+    context,
+    existingRequest,
+    openInvitations,
+    count,
+    action: actionError(action),
+  };
+}
+
+async function assertHouseholdCapacity({ buildingId, apartmentId }) {
+  const apartmentHouseholds = await db.select().from(households).where(
+    eq(households.apartmentId, apartmentId),
+  ).all();
+  const apartmentCount = apartmentHouseholds.filter(
+    (household) => household.status !== 'inactive',
+  ).length;
+  if (apartmentCount >= MAX_HOUSEHOLDS_PER_APARTMENT) {
+    throw new OperatorError('HOUSEHOLD_LIMIT_REACHED', 'Household limit reached');
+  }
+
+  const buildingHouseholds = await db.select().from(households).where(
+    eq(households.buildingId, buildingId),
+  ).all();
+  const buildingCount = buildingHouseholds.filter(
+    (household) => household.status !== 'inactive',
+  ).length;
+  if (buildingCount >= MAX_HOUSEHOLDS_PER_BUILDING) {
+    throw new OperatorError('HOUSEHOLD_LIMIT_REACHED', 'Household limit reached');
+  }
 }
 
 export async function prepareInvitations(input) {
   try {
     const prepared = [];
-    for (const mailboxKey of input.mailboxKeys) {
-      const context = await contextByMailbox(input.buildingKey, mailboxKey);
+    for (const apartmentKey of input.apartmentKeys) {
+      const context = await contextByApartment(input.buildingKey, apartmentKey);
       const state = await classifiedContext(context, input.requestId, input.replace);
       prepared.push({
         action: state.action.kind,
         buildingKey: input.buildingKey,
         buildingId: context.building?.id,
-        apartmentKey: context.apartment?.provisioningKey,
+        apartmentKey,
         apartmentId: context.apartment?.id,
         addressLabel: context.apartment?.addressLabel,
-        mailboxKey,
-        householdId: context.household?.id,
       });
     }
     return prepared;
@@ -109,10 +130,26 @@ export async function prepareInvitations(input) {
 }
 
 async function insertCredential(item, options, now) {
+  await assertHouseholdCapacity({
+    buildingId: item.buildingId,
+    apartmentId: item.apartmentId,
+  });
+
   const { createdAt, expiresAt } = invitationWindow(now);
+  const placeholder = await db.insert(households).values({
+    buildingId: item.buildingId,
+    apartmentId: item.apartmentId,
+    status: 'pending',
+  }).returning().run();
+  if (placeholder.length === 0) {
+    throw new OperatorError('INVITATION_RACE', 'Household reservation failed');
+  }
+  const householdId = placeholder[0].id;
+
   const generated = await generateInvitationToken(options.cryptoImpl ?? globalThis.crypto);
   const rows = await db.insert(invitations).values({
-    householdId: item.householdId,
+    householdId,
+    apartmentId: item.apartmentId,
     requestId: options.requestId,
     tokenDigest: generated.digest,
     purpose: 'bootstrap',
@@ -122,14 +159,22 @@ async function insertCredential(item, options, now) {
   }).onConflictDoNothing().returning().run();
 
   if (rows.length === 0) {
-    const existing = await requestRow(item.householdId, options.requestId);
+    await db.delete(households).where(and(
+      eq(households.id, householdId),
+      eq(households.status, 'pending'),
+    )).run();
+    const existing = await requestRow(item.apartmentId, options.requestId);
     if (existing) return { kind: 'already_processed' };
     throw new OperatorError('INVITATION_RACE', 'Invitation state changed concurrently');
   }
 
   const persisted = await db.select().from(invitations)
     .where(eq(invitations.id, rows[0].id)).get();
-  if (!persisted || persisted.consumedAt !== null || persisted.revokedAt !== null) {
+  if (!persisted || persisted.consumedAt != null || persisted.revokedAt != null) {
+    await db.delete(households).where(and(
+      eq(households.id, householdId),
+      eq(households.status, 'pending'),
+    )).run();
     throw new OperatorError('INVITATION_RACE', 'Invitation was replaced before printing');
   }
   return { kind: options.replace ? 'replaced' : 'issued', token: generated.token, invitation: persisted };
@@ -159,6 +204,7 @@ export async function issueDelegatedInvitation({
   const { createdAt, expiresAt } = delegatedInvitationWindow(now);
   const rows = await db.insert(invitations).values({
     householdId: household.id,
+    apartmentId: household.apartmentId,
     requestId: `delegated:${generated.digest}`,
     tokenDigest: generated.digest,
     purpose: 'delegated',
@@ -191,26 +237,21 @@ export async function processInvitation(item, options) {
 
     const now = options.now ? options.now() : new Date();
     if (action === 'replace') {
-      const current = await db.select().from(invitations).where(and(
-        eq(invitations.householdId, item.householdId),
-        eq(invitations.purpose, 'bootstrap'),
-        isNull(invitations.consumedAt),
-        isNull(invitations.revokedAt),
-      )).get();
-
-      if (current) {
+      for (const current of state.openInvitations) {
         const revoked = await db.update(invitations).set({ revokedAt: now }).where(and(
           eq(invitations.id, current.id),
           isNull(invitations.consumedAt),
           isNull(invitations.revokedAt),
         )).returning().run();
         if (revoked.length === 0) {
-          const existing = await requestRow(item.householdId, options.requestId);
+          const existing = await requestRow(item.apartmentId, options.requestId);
           if (existing) return { kind: 'already_processed' };
           throw new OperatorError('INVITATION_RACE', 'Invitation revocation changed concurrently');
         }
-      } else if (state.count === 0) {
-        throw new OperatorError('INVITATION_NOT_FOUND', 'No bootstrap invitation to replace');
+        await db.delete(households).where(and(
+          eq(households.id, current.householdId),
+          eq(households.status, 'pending'),
+        )).run();
       }
     }
 

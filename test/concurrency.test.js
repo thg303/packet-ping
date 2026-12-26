@@ -27,8 +27,8 @@ test('concurrent invitation redemption has a single member winner', async () => 
   const db = await createDb();
   db.prepare(`
     INSERT INTO invitations
-      (id, household_id, request_id, token_digest, purpose, expires_at)
-    VALUES (1, 20, 'bootstrap-1', 'digest', 'bootstrap', ${NOW_SECONDS + 3600})
+      (id, household_id, apartment_id, request_id, token_digest, purpose, expires_at)
+    VALUES (1, 20, 5, 'bootstrap-1', 'digest', 'bootstrap', ${NOW_SECONDS + 3600})
   `).run();
 
   const first = runStatement(db, consumeInvitationStatement({
@@ -67,16 +67,32 @@ test('invitation consumption rejects expired, revoked, and already-consumed invi
   const db = await createDb();
   db.exec(`
     INSERT INTO invitations
-      (id, household_id, request_id, token_digest, purpose, expires_at, consumed_at, revoked_at)
+      (id, household_id, apartment_id, request_id, token_digest, purpose, expires_at, consumed_at, revoked_at)
     VALUES
-      (1, 20, 'expired', 'expired', 'bootstrap', ${NOW_SECONDS}, NULL, NULL),
-      (2, 20, 'revoked', 'revoked', 'bootstrap', ${NOW_SECONDS + 3600}, NULL, ${NOW_SECONDS}),
-      (3, 20, 'consumed', 'consumed', 'bootstrap', ${NOW_SECONDS + 3600}, ${NOW_SECONDS}, NULL);
+      (1, 20, 5, 'expired', 'expired', 'bootstrap', ${NOW_SECONDS}, NULL, NULL),
+      (2, 20, 5, 'revoked', 'revoked', 'bootstrap', ${NOW_SECONDS + 3600}, NULL, ${NOW_SECONDS}),
+      (3, 20, 5, 'consumed', 'consumed', 'bootstrap', ${NOW_SECONDS + 3600}, ${NOW_SECONDS}, NULL);
   `);
   for (const invitationId of [1, 2, 3]) {
     const result = runStatement(db, consumeInvitationStatement({ invitationId, now: NOW }));
     assert.equal(result.changes, 0, String(invitationId));
   }
+  db.close();
+});
+
+test('apartment alias names are unique at the database level', async () => {
+  const db = await createDb();
+  const insertAlias = db.prepare(`
+    INSERT INTO delivery_aliases
+      (id, household_id, apartment_id, member_id, display_label, normalized_search_label, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, 1)
+  `);
+  insertAlias.run(1, 10, 1, null, 'Müller', 'muller');
+  assert.throws(
+    () => insertAlias.run(2, 20, 1, null, 'MULLER', 'muller'),
+    /UNIQUE/,
+  );
+  assert.doesNotThrow(() => insertAlias.run(3, 30, 2, null, 'Muller', 'muller'));
   db.close();
 });
 

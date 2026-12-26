@@ -119,12 +119,12 @@ async function onboardingTables(token, privacyPolicyUrl) {
       id: 1,
       buildingId: 1,
       apartmentId: 1,
-      mailboxKey: 'm1',
       status: 'pending',
     }],
     invitations: [{
       id: 1,
       householdId: 1,
+      apartmentId: 1,
       requestId: 'r1',
       tokenDigest: await sha256Hex(token),
       purpose: 'bootstrap',
@@ -259,8 +259,8 @@ test('package notification includes the holding household pickup times and note'
   resetRuntimeDb({
     members: [holderMember, recipientMember],
     households: [
-      { id: 20, buildingId: 5, apartmentId: 1, mailboxKey: 'm1', status: 'active' },
-      { id: 30, buildingId: 5, apartmentId: 2, mailboxKey: 'm2', status: 'active' },
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 2, status: 'active' },
     ],
     apartments: [
       { id: 1, buildingId: 5, floor: '1', addressLabel: 'Flat 1', status: 'active' },
@@ -270,6 +270,7 @@ test('package notification includes the holding household pickup times and note'
       {
         id: 4,
         householdId: 20,
+        apartmentId: 1,
         memberId: 1,
         displayLabel: 'Owner',
         normalizedSearchLabel: 'owner',
@@ -277,6 +278,7 @@ test('package notification includes the holding household pickup times and note'
       {
         id: 5,
         householdId: 30,
+        apartmentId: 2,
         memberId: 2,
         displayLabel: 'Ada',
         normalizedSearchLabel: 'ada',
@@ -441,6 +443,142 @@ test('duplicate owner photo updates are deduplicated', async () => {
   assert.equal(runtimeSdkState().sentMessages.length, 1);
 });
 
+test('adding or renaming to an alias already used in the apartment keeps the prompt active', async () => {
+  const member = {
+    ...holder,
+    id: 1,
+    telegramUserId: 10,
+    privateChatId: 10,
+    householdId: 20,
+    buildingId: 5,
+    language: 'en',
+  };
+  const base = {
+    members: [member],
+    households: [
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 1, status: 'active' },
+    ],
+    delivery_aliases: [
+      {
+        id: 1,
+        householdId: 30,
+        apartmentId: 1,
+        memberId: null,
+        displayLabel: 'Müller',
+        normalizedSearchLabel: 'muller',
+      },
+      {
+        id: 2,
+        householdId: 20,
+        apartmentId: 1,
+        memberId: null,
+        displayLabel: 'Bo',
+        normalizedSearchLabel: 'bo',
+      },
+    ],
+    state_entries: [{
+      id: 1,
+      key: 'awaiting:10',
+      value: { state: 'hh_add', promptChatId: 10, promptMessageId: 50 },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  };
+  resetRuntimeDb(base);
+  resetRuntimeSdk();
+
+  const addReply = await handleMessage(privateMessage('MULLER', 10), {});
+  assert.equal(addReply.text, 'That name is already used in this apartment. Please choose another.');
+  assert.equal(
+    runtimeTable('state_entries').find((entry) => entry.key === 'awaiting:10').value.state,
+    'hh_add',
+  );
+  assert.equal(runtimeTable('delivery_aliases').length, 2);
+
+  resetRuntimeDb({
+    ...base,
+    state_entries: [{
+      id: 1,
+      key: 'awaiting:10',
+      value: { state: 'hh_edit:2', aliasId: 2, promptChatId: 10, promptMessageId: 50 },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  });
+  resetRuntimeSdk();
+  const editReply = await handleMessage(privateMessage('Muller', 10), {});
+  assert.equal(editReply.text, 'That name is already used in this apartment. Please choose another.');
+  assert.equal(
+    runtimeTable('state_entries').find((entry) => entry.key === 'awaiting:10').value.state,
+    'hh_edit:2',
+  );
+  assert.equal(
+    runtimeTable('delivery_aliases').find((alias) => alias.id === 2).displayLabel,
+    'Bo',
+  );
+});
+
+test('onboarding duplicate name in the apartment keeps the invitation pending for a retry', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const privacyPolicyUrl = 'https://resident.example/policy/opaque-path';
+  const tables = await onboardingTables(token, privacyPolicyUrl);
+  tables.households.push({
+    id: 2,
+    buildingId: 1,
+    apartmentId: 1,
+    status: 'active',
+  });
+  tables.delivery_aliases = [{
+    id: 1,
+    householdId: 2,
+    apartmentId: 1,
+    memberId: null,
+    displayLabel: 'Müller',
+    normalizedSearchLabel: 'muller',
+  }];
+  resetRuntimeDb(tables);
+  resetRuntimeSdk();
+  const pendingUser = 456;
+
+  const consent = await handleMessage({
+    chat: { id: pendingUser, type: 'private' },
+    from: { id: pendingUser, language_code: 'en' },
+    text: `/start ${token}`,
+  }, {});
+  assert.match(consent.text, /Welcome!/);
+  await handleCallbackQuery({
+    id: 'cb-consent',
+    from: { id: pendingUser, language_code: 'en' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: pendingUser, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 701 } });
+
+  queueRawRunResult({ rowsAffected: 1 });
+  const duplicate = await handleMessage({
+    chat: { id: pendingUser, type: 'private' },
+    from: { id: pendingUser, language_code: 'en' },
+    text: 'MULLER',
+  }, { update: { update_id: 702 } });
+  assert.equal(duplicate.text, 'That name is already used in this apartment. Please choose another.');
+  assert.equal(runtimeTable('members').length, 0);
+  assert.equal(runtimeTable('delivery_aliases').length, 1);
+  assert.equal(
+    runtimeTable('state_entries').find((entry) => entry.key === `awaiting:${pendingUser}`).value.state,
+    'name',
+  );
+  assert.ok(runtimeTable('state_entries').some((entry) => entry.key === `onboarding:${pendingUser}`));
+  assert.equal(runtimeTable('invitations')[0].consumedAt ?? null, null);
+
+  queueRawRunResult({ rowsAffected: 1 });
+  const flatConfirm = await handleMessage({
+    chat: { id: pendingUser, type: 'private' },
+    from: { id: pendingUser, language_code: 'en' },
+    text: 'New Name',
+  }, { update: { update_id: 703 } });
+  assert.match(flatConfirm.text, /Is this your flat\?/);
+  assert.equal(runtimeTable('members').length, 1);
+  assert.equal(runtimeTable('delivery_aliases').length, 2);
+});
+
 test('household invite button issues a 48-hour delegated invitation link', async () => {
   const member = { ...holder, language: 'en' };
   resetRuntimeDb({
@@ -449,7 +587,6 @@ test('household invite button issues a 48-hour delegated invitation link', async
       id: 20,
       buildingId: 5,
       apartmentId: 1,
-      mailboxKey: 'm1',
       status: 'active',
     }],
     invitations: [],

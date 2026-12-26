@@ -1,0 +1,9 @@
+# Households belong to apartments without mailbox keys
+
+Status: accepted. Supersedes ADR-0001's one-mailbox-per-household model and amends ADR-0005, ADR-0010, and ADR-0025.
+
+A household is a delivery and authorization unit inside one apartment. An apartment may contain several households, but households no longer have organizer-visible `mailbox_key` values or one-mailbox mapping. The organizer provisions buildings and apartments only. An operator invitation targets an apartment and, when accepted, creates a new household in that apartment. Existing household members continue to invite additional Telegram members into their own household with a 48-hour single-use delegated link; acceptance joins the inviter's household automatically with no separate choice screen. Residents cannot create new households.
+
+Household creation is capped at 20 non-inactive households per apartment and 500 per building. Pending households are created as placeholders for outstanding operator invitations and are removed when the invitation is replaced, revoked, or abandoned. Normalized delivery alias names are unique across all households in an apartment, enforced by a database unique index, so duplicate names in the same flat cannot occur. The organizer revokes by apartment, alias, and an optional Telegram user ID; an alias without a Telegram member is removed without needing a Telegram account.
+
+This removes the physical-mailbox-per-household key while keeping apartments as the shared address and floor-plan unit. We rejected retaining mailbox keys because the operator now invites whole apartments; we rejected letting residents create new households because that expands building access beyond organizer-controlled invitations; and we rejected alias removal by mutable Telegram names without apartment scoping because names could collide or be renamed.
