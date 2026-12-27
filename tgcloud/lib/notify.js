@@ -6,6 +6,8 @@ import { deliverNotifications } from './domain/notifications.js';
 import { packageNotificationScreen } from './domain/screens.js';
 import { writeLog } from './log.js';
 import { findNotifiableMember, findOtherActiveMembers } from './store/members.js';
+import { setPlanFileId } from './store/plans.js';
+import { sendPlanPhoto } from './telegram.js';
 
 function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
@@ -36,10 +38,11 @@ export async function notifyPackageWaiting({
   holderTimes = null,
   holderNote = null,
   packageId,
-  planPackageId = null,
+  plan = null,
   ctx,
 }) {
   if (!ctx?.update) return [];
+  const planState = plan ? { ...plan } : null;
   return deliverNotifications({
     recipients: members,
     isEligible: isStillNotifiable,
@@ -51,12 +54,58 @@ export async function notifyPackageWaiting({
         holderTimes,
         holderNote,
         packageId,
-        planPackageId,
       });
+      if (planState && screen.text.length <= 1024) {
+        try {
+          const sent = await sendPlanPhoto({
+            chatId: member.privateChatId,
+            blob: planState.blob,
+            fileId: planState.fileId,
+            caption: screen.text,
+            replyMarkup: screen.reply_markup,
+          });
+          if (!sent.ok) throw new Error('PLAN_UNAVAILABLE');
+          if (sent.cacheFileId && sent.cacheFileId !== planState.fileId) {
+            planState.fileId = sent.cacheFileId;
+            try {
+              await setPlanFileId({
+                apartmentId: planState.apartmentId,
+                fileId: sent.cacheFileId,
+              });
+            } catch (error) {
+              writeLog('package_plan', {
+                chat_type: 'private',
+                language: member.language,
+                outcome: 'failed',
+                error_name: errorName(error),
+              });
+            }
+          }
+          return;
+        } catch (error) {
+          writeLog('package_notify_photo', {
+            chat_type: 'private',
+            language: member.language,
+            outcome: 'failed',
+            error_name: errorName(error),
+          });
+        }
+      }
+      const fallback = planState
+        ? packageNotificationScreen(member.language, {
+          personName,
+          holderName,
+          holderFlat,
+          holderTimes,
+          holderNote,
+          packageId,
+          planPackageId: packageId,
+        })
+        : screen;
       await api.sendMessage({
         chat_id: member.privateChatId,
-        text: screen.text,
-        reply_markup: screen.reply_markup,
+        text: fallback.text,
+        reply_markup: fallback.reply_markup,
       });
     },
     onOutcome: notifyOutcomeLogger('package_notify'),

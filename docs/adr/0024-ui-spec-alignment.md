@@ -17,7 +17,7 @@
 ## Packages
 
 - Replace parcel reports and their relayed message thread with the simple package model from `UI_SPEC.md` (supersedes ADR 0011 and ADR 0023): a package has a holding household, a recipient household, the selected recipient alias, status `waiting` or `picked_up`, and a created time. No parcel count, share/reject/cancel actions, or message thread exist. Household deactivation or last-member deletion cancels waiting packages with holders notified (internal terminal status `cancelled`).
-- Any active member of the recipient household can mark a waiting package picked up; the holder household cannot do so. A selected recipient is resolved through its alias; the holder is shown as a household-level label, not the reporting member. Every active member of the recipient household receives the notification in their own chat.
+- Any active member of the recipient household can mark a waiting package picked up; the holder household cannot do so. A selected recipient is resolved through its alias; the holder is shown as a household-level label, not the reporting member. The selected member receives the notification when the alias belongs to a Telegram account; for a non-Telegram alias every active member of the recipient household receives it in their own chat (amended by ADR-0031).
 - Notifications are sent directly in the handler after the package record is persisted, with no durable notification-job outbox, retry states, or notification worker (supersedes ADR 0013). Send failures are logged without credentials or personal data; the package record remains the source of truth.
 - ADR 0012's no-auto-expiry and no-reminders rule now applies to waiting packages.
 

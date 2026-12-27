@@ -56,6 +56,30 @@ export async function setPlanFileId({ apartmentId, fileId }) {
   return updated.rowsAffected > 0;
 }
 
+function apartmentPlan(apartment) {
+  const blob = toBytes(apartment?.planBlob);
+  if (!blob || blob.length === 0) return null;
+  return {
+    apartmentId: apartment.id,
+    blob,
+    fileId: typeof apartment.planFileId === 'string' && apartment.planFileId
+      ? apartment.planFileId
+      : null,
+  };
+}
+
+export async function getHoldingPlanForHousehold({ buildingId, householdId }) {
+  const household = await db.select().from(households)
+    .where(eq(households.id, householdId)).get();
+  if (!household || household.buildingId !== buildingId || household.status !== 'active') {
+    return null;
+  }
+  const apartment = await db.select().from(apartments)
+    .where(eq(apartments.id, household.apartmentId)).get();
+  if (!apartment || apartment.buildingId !== buildingId) return null;
+  return apartmentPlan(apartment);
+}
+
 export async function getPlanForPackage({ telegramUserId, packageId }) {
   const access = await requirePackageAccess(telegramUserId, packageId, { as: 'recipient' });
   if (!access.ok) return { kind: access.reason };
@@ -75,15 +99,8 @@ export async function getPlanForPackage({ telegramUserId, packageId }) {
   if (!apartment || apartment.buildingId !== packageRow.buildingId) {
     return { kind: 'forbidden' };
   }
-  const blob = toBytes(apartment.planBlob);
-  if (!blob || blob.length === 0) return { kind: 'no_plan' };
+  const plan = apartmentPlan(apartment);
+  if (!plan) return { kind: 'no_plan' };
 
-  return {
-    kind: 'ok',
-    apartmentId: apartment.id,
-    blob,
-    fileId: typeof apartment.planFileId === 'string' && apartment.planFileId
-      ? apartment.planFileId
-      : null,
-  };
+  return { kind: 'ok', ...plan };
 }

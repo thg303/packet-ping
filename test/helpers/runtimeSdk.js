@@ -1,6 +1,7 @@
 const state = {
   sentMessages: [],
   editedMessages: [],
+  editedCaptions: [],
   answeredCallbacks: [],
   clearedMarkups: [],
   photoMessages: [],
@@ -8,11 +9,18 @@ const state = {
   cache: new Map(),
   nextMessageId: 1,
   kvUnavailable: false,
+  photoError: null,
+  photoResult: { photo: [] },
 };
 
-export function resetRuntimeSdk({ kvUnavailable = false } = {}) {
+export function resetRuntimeSdk({
+  kvUnavailable = false,
+  photoError = null,
+  photoResult = { photo: [] },
+} = {}) {
   state.sentMessages = [];
   state.editedMessages = [];
+  state.editedCaptions = [];
   state.answeredCallbacks = [];
   state.clearedMarkups = [];
   state.photoMessages = [];
@@ -20,6 +28,8 @@ export function resetRuntimeSdk({ kvUnavailable = false } = {}) {
   state.cache = new Map();
   state.nextMessageId = 1;
   state.kvUnavailable = kvUnavailable;
+  state.photoError = photoError;
+  state.photoResult = photoResult;
 }
 
 function unavailable() {
@@ -50,6 +60,10 @@ export const api = {
     state.editedMessages.push(payload);
     return payload;
   },
+  async editMessageCaption(payload) {
+    state.editedCaptions.push(payload);
+    return payload;
+  },
   async answerCallbackQuery(payload) {
     state.answeredCallbacks.push(payload);
     return true;
@@ -65,8 +79,9 @@ export const api = {
     return new Uint8Array([1, 2, 3]);
   },
   async sendPhoto(payload) {
+    if (state.photoError) throw state.photoError;
     state.photoMessages.push(payload);
-    return { photo: [] };
+    return state.photoResult;
   },
 };
 

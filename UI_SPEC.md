@@ -11,7 +11,7 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 - One Telegram account equals one member. A household may have several Telegram members, and has no owner role; each account holds at most one active household per building.
 - An apartment may contain several households. The organizer provisions apartments and issues single-use invitations per new household; accepted operator invitations create a new household in that apartment. Existing members invite additional Telegram members into their own household.
 - Non-Telegram occupants (spouse, children, parents) and organizations are represented as delivery aliases under the household. Each Telegram member's own name is also a delivery alias that can be renamed but not removed while the member is active. Normalized alias names are unique within an apartment.
-- All active household aliases are searchable automatically. Every active household member receives notifications in their own chat.
+- All active household aliases are searchable automatically. A notification for a member-backed alias goes to that member's chat; for a non-Telegram alias it goes to every active household member's own chat.
 - Neighbours find each other by typing a name. There is no list of all residents.
 - The UI is plain Telegram: messages, inline keyboards, and typed replies. No Mini Apps, no web views, no HTML widgets.
 
@@ -194,7 +194,7 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 |---|---|---|---|
 | 1 | ⬅️ Back to menu | `menu:main` | `main_menu` |
 
-**Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6 to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household. The floor plan is the holding apartment's plan: the recipient notification includes a `🏠 View floor plan` button when that apartment has a plan. Any active member of the recipient household is authorized to view it from that package context, repeated taps resend the photo, and the plan never appears in search results or logs. The holder cannot view the recipient apartment's plan.
+**Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6: to the selected member if the alias belongs to a Telegram account, otherwise to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household. The floor plan is the holding apartment's plan: when that apartment has a plan, the notification is sent as a photo message with the plan image and the notification text as its caption. No separate plan message is sent and the notification does not include a plan button unless photo delivery falls back to text. The plan never appears in search results or logs. The holder cannot view the recipient apartment's plan.
 
 ### mine
 
@@ -394,7 +394,9 @@ The policy and terms are hosted pages, so these are URL buttons, not callbacks.
 
 ### Package notification
 
-Sent to every active member of the recipient household when a neighbour selects an alias in `results`.
+Sent when a neighbour selects an alias in `results`: to the selected member if the alias belongs to a Telegram account, otherwise to every active, unpaused member of the recipient household.
+
+**Photo:** when the holding apartment has a plan, the notification is sent as one photo message with that plan image and the text below as the caption. No separate plan message is sent. If photo delivery fails, fall back to the text message below with a `🏠 View floor plan` button (`pkg:plan:<package_id>`).
 
 **Text:**
 > 📦 A package for {person_name} is waiting at {holder_name} (flat {holder_flat}).
@@ -411,11 +413,10 @@ Sent to every active member of the recipient household when a neighbour selects 
 
 | Row | Label | callback_data |
 |---|---|---|
-| 1 | 🏠 View floor plan (only when the holding apartment has a plan) | `pkg:plan:<package_id>` |
-| 2 | ✅ Picked up | `pkg:picked:<package_id>` |
-| 2 | 📬 Packages for me | `pkg:mine` |
+| 1 | ✅ Picked up | `pkg:picked:<package_id>` |
+| 1 | 📬 Packages for me | `pkg:mine` |
 
-After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard. Any active member of the recipient household may do this; stale copies in other members' chats stay harmless and revalidate authorization server-side.
+After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard; for a photo notification edit the caption and keep the photo. From a photo notification, "Packages for me" opens a fresh text screen. Any active member of the recipient household may mark the package picked up; stale copies in other chats stay harmless and revalidate authorization server-side.
 
 ### Delegated invitation
 
@@ -487,7 +488,7 @@ flowchart TD
 | `pkg:for:<alias_id>` | Notify the household owning this alias |
 | `pkg:mine` | Show packages waiting for my household |
 | `pkg:picked:<package_id>` | Mark a package as picked up |
-| `pkg:plan:<package_id>` | Send the holding apartment floor plan to a recipient household member in package context |
+| `pkg:plan:<package_id>` | Fallback/legacy: send the holding apartment floor plan to a recipient household member in package context |
 | `hh:open` | Show the household |
 | `hh:add` | Add a non-Telegram delivery alias or invite a Telegram member |
 | `hh:invite` | Issue a 48-hour delegated invitation link |

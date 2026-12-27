@@ -58,7 +58,11 @@ import {
   resolveRecipientAlias,
 } from '../lib/store/packages.js';
 import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
-import { getPlanForPackage, setPlanFileId } from '../lib/store/plans.js';
+import {
+  getHoldingPlanForHousehold,
+  getPlanForPackage,
+  setPlanFileId,
+} from '../lib/store/plans.js';
 import { clearSearchResults, getSearchResults } from '../lib/store/searchContext.js';
 import { sendPlanPhoto } from '../lib/telegram.js';
 import {
@@ -107,6 +111,61 @@ async function editScreen(query, ctx, screen, event, fields) {
   try {
     await api.editMessageText(payload);
     writeLog(`${event}_sent`, { ...fields, outcome: 'edited' });
+    return payload;
+  } catch (error) {
+    writeLog(`${event}_failed`, {
+      ...fields,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return null;
+  }
+}
+
+async function editPhotoCaption(query, ctx, screen, event, fields) {
+  const chatId = query.message?.chat?.id;
+  const messageId = query.message?.message_id;
+  const payload = {
+    chat_id: chatId,
+    message_id: messageId,
+    caption: screen.text,
+    reply_markup: screen.reply_markup ?? { inline_keyboard: [] },
+  };
+
+  if (!ctx?.update) {
+    writeLog(`${event}_previewed`, { ...fields, outcome: 'preview' });
+    return payload;
+  }
+
+  try {
+    await api.editMessageCaption(payload);
+    writeLog(`${event}_sent`, { ...fields, outcome: 'edited' });
+    return payload;
+  } catch (error) {
+    writeLog(`${event}_failed`, {
+      ...fields,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return null;
+  }
+}
+
+async function sendScreenMessage(query, ctx, screen, event, fields) {
+  const payload = {
+    chat_id: query.message?.chat?.id,
+    text: screen.text,
+    reply_markup: screen.reply_markup ?? { inline_keyboard: [] },
+  };
+
+  if (!ctx?.update) {
+    writeLog(`${event}_previewed`, { ...fields, outcome: 'preview' });
+    return payload;
+  }
+
+  try {
+    await api.sendMessage(payload);
+    writeLog(`${event}_sent`, { ...fields, outcome: 'sent' });
     return payload;
   } catch (error) {
     writeLog(`${event}_failed`, {
@@ -279,14 +338,18 @@ async function handlePickupCallback(parsed, query, ctx, telegramUserId, fallback
   return ctx?.update ? null : { ignored: true };
 }
 
-async function editMineScreen(query, ctx, member, fields) {
+async function mineScreenFor(member) {
   const waiting = await listWaitingPackagesForHousehold(member.householdId);
-  const screen = mineScreen(member.language, waiting.map((pkg) => ({
+  return mineScreen(member.language, waiting.map((pkg) => ({
     id: pkg.id,
     holderName: pkg.holderName,
     holderFlat: pkg.holderFlat,
     receivedTime: formatReceivedTime(member.language, pkg.createdAt),
   })));
+}
+
+async function editMineScreen(query, ctx, member, fields) {
+  const screen = await mineScreenFor(member);
   return editScreen(query, ctx, screen, 'mine', {
     ...fields,
     language: member.language,
@@ -351,6 +414,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     });
   }
   const member = auth.member;
+  const photoMessage = Array.isArray(query.message?.photo) && query.message.photo.length > 0;
 
   if (parsed.key === 'pkg:new') {
     await clearSearchResults(telegramUserId);
@@ -358,6 +422,12 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
   }
 
   if (parsed.key === 'pkg:mine') {
+    if (photoMessage) {
+      return sendScreenMessage(query, ctx, await mineScreenFor(member), 'mine', {
+        ...fields,
+        language: member.language,
+      });
+    }
     return editMineScreen(query, ctx, member, fields);
   }
 
@@ -399,6 +469,12 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       await notifyPackagePickedUp(holders, result.package.recipientLabel, ctx);
     }
     if (fromMine) return editMineScreen(query, ctx, member, fields);
+    if (photoMessage) {
+      return editPhotoCaption(query, ctx, packageMarkedScreen(member.language), 'package_marked', {
+        ...fields,
+        language: member.language,
+      });
+    }
     return editScreen(query, ctx, packageMarkedScreen(member.language), 'package_marked', {
       ...fields,
       language: member.language,
@@ -454,7 +530,23 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     }
     const duplicate = searchResults.find((item) => item.id === parsed.id)?.showFlat ?? false;
     const holdingPickup = await getPickupInfo(holding.household.id);
-    const recipients = await findActiveUnpausedMembers(resolved.household.id);
+    let holdingPlan = null;
+    try {
+      holdingPlan = await getHoldingPlanForHousehold({
+        buildingId: member.buildingId,
+        householdId: holding.household.id,
+      });
+    } catch (error) {
+      writeLog('package_plan', {
+        ...fields,
+        language: member.language,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+    const recipients = resolved.member
+      ? [resolved.member]
+      : await findActiveUnpausedMembers(resolved.household.id);
     await notifyPackageWaiting({
       members: recipients,
       personName: created.recipientLabel,
@@ -463,7 +555,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       holderTimes: holdingPickup.times,
       holderNote: holdingPickup.note,
       packageId: created.id,
-      planPackageId: holding.hasPlan ? created.id : null,
+      plan: holdingPlan,
       ctx,
     });
     return editScreen(query, ctx, sentScreen(member.language, {

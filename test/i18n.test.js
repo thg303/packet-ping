@@ -218,6 +218,19 @@ test('ships aligned alias and pickup strings in all six languages', () => {
   }
 });
 
+test('package notification captions fit within 1024 characters in every language', () => {
+  for (const strings of Object.values(translations)) {
+    const text = strings.package_notification_text
+      .replace('{person_name}', 'x'.repeat(50))
+      .replace('{holder_name}', 'x'.repeat(50))
+      .replace('{holder_flat}', 'x'.repeat(160))
+      + '\n\n' + strings.sent_times_heading + '\n' + 'x'.repeat(200)
+      + '\n\n' + strings.sent_note_heading.replace('{name}', 'x'.repeat(50))
+      + '\n' + 'x'.repeat(200);
+    assert.ok(text.length <= 1024, `caption length ${text.length}`);
+  }
+});
+
 test('ships the same complete key set in all six languages with preserved placeholders and emoji', () => {
   const languages = ['de', 'en', 'ru', 'uk', 'tr', 'ar'];
   assert.deepEqual(Object.keys(translations).sort(), [...languages].sort());

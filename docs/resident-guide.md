@@ -30,7 +30,7 @@ Send `/menu` to show the menu again. Send `/cancel` to cancel a text prompt. Any
 1. Tap `📦 I received a package`.
 2. Type at least two letters from anywhere in the recipient's name and send it. Search ignores case and German diacritics, so "Muller" finds "Müller" and "pani" finds "Al John Panic", and does not show your own household.
 3. Pick the recipient from up to five results. If several neighbours share a name, the flat is shown to help you choose the right one.
-4. The recipient household is notified in every active member's private chat. The recipient notification also shows your household's pickup times and note when set, plus a `🏠 View floor plan` button if your apartment has a plan so they can find where to pick up the package.
+4. The recipient is notified: if you picked a name that belongs to a Telegram member, only that member is notified; if you picked a name without a Telegram account, every active member of the household is notified. The notification also shows your household's pickup times and note when set, and includes your apartment's floor plan as the notification photo when a plan is stored so they can find where to pick up the package.
 
 If you cannot find the recipient, do not guess. Leave the package as usual or speak to neighbours directly.
 
@@ -38,7 +38,7 @@ If you cannot find the recipient, do not guess. Leave the package as usual or sp
 
 Tap `📬 Packages for me` to see packages waiting for your household, including who is holding each one, their flat, and when it was received. When you have collected a package, tap `✅ Picked up from …`.
 
-Any active member of your household can mark a package as picked up. The notification message is then updated to "✅ Marked as picked up." and its buttons disappear. The active members of the household holding the package are notified that it was picked up.
+Any active member of your household can mark a package as picked up. The notification message is then updated to "✅ Marked as picked up." (a photo notification keeps its photo) and its buttons disappear. The active members of the household holding the package are notified that it was picked up.
 
 Packages you mark as picked up are automatically deleted after 30 days. Waiting packages stay visible until marked picked up.
 

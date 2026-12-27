@@ -2,10 +2,20 @@ import { api, InputFile } from 'sdk';
 
 import { selectPhotoSize } from './domain/plans.js';
 
-export async function sendPlanPhoto({ chatId, blob, fileId }) {
+export async function sendPlanPhoto({
+  chatId,
+  blob,
+  fileId,
+  caption = undefined,
+  replyMarkup = undefined,
+}) {
+  const extra = {};
+  if (caption !== undefined) extra.caption = caption;
+  if (replyMarkup !== undefined) extra.reply_markup = replyMarkup;
+
   if (typeof fileId === 'string' && fileId.length > 0) {
     try {
-      await api.sendPhoto({ chat_id: chatId, photo: fileId });
+      await api.sendPhoto({ chat_id: chatId, photo: fileId, ...extra });
       return { ok: true, via: 'file_id', cacheFileId: null };
     } catch {}
   }
@@ -17,6 +27,7 @@ export async function sendPlanPhoto({ chatId, blob, fileId }) {
   const sent = await api.sendPhoto({
     chat_id: chatId,
     photo: new InputFile(blob, 'plan.jpg', { type: 'image/jpeg' }),
+    ...extra,
   });
   const selected = selectPhotoSize(Array.isArray(sent) ? sent : sent?.photo);
   return {
