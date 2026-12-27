@@ -79,13 +79,15 @@ function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
 }
 
-async function answerCallback(query, ctx, fields) {
+async function answerCallback(query, ctx, fields, text = null) {
   if (!ctx?.update) {
     writeLog('callback_answered_previewed', { ...fields, outcome: 'preview' });
     return;
   }
   try {
-    await api.answerCallbackQuery({ callback_query_id: query.id });
+    const payload = { callback_query_id: query.id };
+    if (text) payload.text = text.slice(0, 200);
+    await api.answerCallbackQuery(payload);
     writeLog('callback_answered', { ...fields, outcome: 'answered' });
   } catch (error) {
     writeLog('callback_answer_failed', {
@@ -143,6 +145,30 @@ async function editPhotoCaption(query, ctx, screen, event, fields) {
   try {
     await api.editMessageCaption(payload);
     writeLog(`${event}_sent`, { ...fields, outcome: 'edited' });
+    return payload;
+  } catch (error) {
+    writeLog(`${event}_failed`, {
+      ...fields,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return null;
+  }
+}
+
+async function deleteMessage(query, ctx, event, fields) {
+  const chatId = query.message?.chat?.id;
+  const messageId = query.message?.message_id;
+  const payload = { chat_id: chatId, message_id: messageId };
+
+  if (!ctx?.update) {
+    writeLog(`${event}_previewed`, { ...fields, outcome: 'preview' });
+    return payload;
+  }
+
+  try {
+    await api.deleteMessage(payload);
+    writeLog(`${event}_deleted`, { ...fields, outcome: 'deleted' });
     return payload;
   } catch (error) {
     writeLog(`${event}_failed`, {
@@ -408,9 +434,10 @@ async function deliverPackagePlan(ctx, member, packageId, fields) {
   }
 }
 
-async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields, answer) {
   const auth = await requireMember(telegramUserId);
   if (!auth.ok) {
+    if (parsed.key === 'pkg:picked') await answer();
     return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
       ...fields,
       language: fallbackLanguage,
@@ -445,6 +472,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     const fromMine = isMineScreenText(query.message?.text);
     const limit = await checkActionRateLimit('packagePickup', member.id);
     if (!limit.allowed) {
+      await answer();
       writeLog('package_pickup_rejected', {
         chat_type: 'private',
         language: member.language,
@@ -459,6 +487,7 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       now: new Date(),
     });
     if (result.kind !== 'picked_up') {
+      await answer();
       writeLog('package_pickup_rejected', {
         chat_type: 'private',
         language: member.language,
@@ -471,14 +500,47 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       const holders = await findActiveUnpausedMembers(result.package.holdingHouseholdId);
       await notifyPackagePickedUp(holders, result.package.recipientLabel, ctx);
     }
-    if (fromMine) return editMineScreen(query, ctx, member, fields);
+    let details = null;
+    if (result.package) {
+      try {
+        const holding = await getHoldingContext({
+          buildingId: result.package.buildingId,
+          householdId: result.package.holdingHouseholdId,
+        });
+        if (holding) {
+          details = {
+            personName: result.package.recipientLabel,
+            holderName: holding.holderName,
+            holderFlat: holding.holderFlat,
+          };
+        }
+      } catch (error) {
+        writeLog('package_marked_detail', {
+          ...fields,
+          language: member.language,
+          outcome: 'failed',
+          error_name: errorName(error),
+        });
+      }
+    }
+    const marked = packageMarkedScreen(member.language, details);
+    if (fromMine) {
+      await answer(marked.text);
+      return editMineScreen(query, ctx, member, fields);
+    }
+    const deleted = await deleteMessage(query, ctx, 'package_marked', {
+      ...fields,
+      language: member.language,
+    });
+    await answer(marked.text);
+    if (deleted) return deleted;
     if (photoMessage) {
-      return editPhotoCaption(query, ctx, packageMarkedScreen(member.language), 'package_marked', {
+      return editPhotoCaption(query, ctx, marked, 'package_marked_fallback', {
         ...fields,
         language: member.language,
       });
     }
-    return editScreen(query, ctx, packageMarkedScreen(member.language), 'package_marked', {
+    return editScreen(query, ctx, marked, 'package_marked_fallback', {
       ...fields,
       language: member.language,
     });
@@ -716,13 +778,23 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     : 'unknown';
   const fallbackLanguage = resolveLanguage(query?.from?.language_code);
   const fields = { chat_type: chatType, language: fallbackLanguage };
-  if (query?.id !== undefined) await answerCallback(query, ctx, fields);
+  const parsed = parseCallbackData(query?.data);
+  const deferAnswer = parsed?.key === 'pkg:picked';
+  let answered = query?.id === undefined;
+  const answer = async (text = null) => {
+    if (answered) return;
+    answered = true;
+    await answerCallback(query, ctx, fields, text);
+  };
+  if (!deferAnswer) await answer();
   if (ctx?.update?.update_id !== undefined && await isDuplicateUpdate(ctx.update.update_id)) {
+    await answer();
     writeLog('update_duplicate', { chat_type: chatType, outcome: 'ignored' });
     return null;
   }
 
   if (chatType !== 'private') {
+    await answer();
     writeLog('callback_ignored', { chat_type: chatType, outcome: 'ignored' });
     return null;
   }
@@ -733,12 +805,13 @@ export default async function handleCallbackQuery(query, ctx = {}) {
   if (!Number.isSafeInteger(chatId)
     || !Number.isSafeInteger(messageId)
     || !Number.isSafeInteger(telegramUserId)) {
+    await answer();
     writeLog('callback_ignored', { chat_type: chatType, outcome: 'ignored' });
     return null;
   }
 
-  const parsed = parseCallbackData(query.data);
   if (!parsed) {
+    await answer();
     writeLog('callback_invalid', { ...fields, outcome: 'ignored' });
     return ctx?.update ? null : { ignored: true };
   }
@@ -760,7 +833,15 @@ export default async function handleCallbackQuery(query, ctx = {}) {
       return await handlePickupCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
     if (parsed.area === 'pkg') {
-      return await handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+      return await handlePackageCallback(
+        parsed,
+        query,
+        ctx,
+        telegramUserId,
+        fallbackLanguage,
+        fields,
+        answer,
+      );
     }
     if (parsed.area === 'hist') {
       return await handleHistoryCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
@@ -769,9 +850,11 @@ export default async function handleCallbackQuery(query, ctx = {}) {
       return await handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
+    await answer();
     writeLog('callback_unhandled', { ...fields, outcome: 'ignored' });
     return ctx?.update ? null : { ignored: true };
   } catch (error) {
+    await answer();
     writeLog('callback_failed', {
       ...fields,
       outcome: 'failed',

@@ -340,8 +340,20 @@ export function historyScreen(language, role, items, { page = 1, hasMore = false
   return { text, reply_markup: keyboard(rows) };
 }
 
-export function packageMarkedScreen(language) {
-  return { text: translate(language, 'package_marked_text', translations) };
+export function packageMarkedScreen(language, details = null) {
+  const text = details
+    ? translate(language, 'package_marked_detail_text', translations, {
+      person_name: details.personName,
+      holder_name: details.holderName,
+      holder_flat: details.holderFlat,
+    })
+    : translate(language, 'package_marked_text', translations);
+  return {
+    text,
+    reply_markup: keyboard([
+      [button(language, 'fallback_menu_button', 'menu:main')],
+    ]),
+  };
 }
 
 export function accountScreen(language, { paused = false } = {}) {

@@ -513,11 +513,35 @@ test('package notification falls back to text with a plan button when photo deli
   }]);
 });
 
-test('picking up from a photo notification edits the caption and removes the keyboard', async () => {
-  resetRuntimeDb({
-    members: [{ ...recipient, language: 'en' }],
-    packages: [packageRow],
-  });
+function pickupFixture({ packages = [packageRow] } = {}) {
+  return {
+    ...notificationFixture(),
+    packages,
+  };
+}
+
+test('picking up from a notification deletes it and shows a detailed toast', async () => {
+  resetRuntimeDb(pickupFixture());
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 1 });
+
+  await handleCallbackQuery({
+    id: 'cb-pickup-text',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:picked:7',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  }, { update: { update_id: 631 } });
+
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{ chat_id: 20, message_id: 77 }]);
+  assert.equal(runtimeSdkState().editedMessages.length, 0);
+  assert.deepEqual(runtimeSdkState().answeredCallbacks, [{
+    callback_query_id: 'cb-pickup-text',
+    text: '✅ Picked up package for Ada from Owner (flat Flat 1).',
+  }]);
+});
+
+test('picking up from a photo notification deletes the photo message', async () => {
+  resetRuntimeDb(pickupFixture());
   resetRuntimeSdk();
   queueRawRunResult({ rowsAffected: 1 });
 
@@ -533,11 +557,102 @@ test('picking up from a photo notification edits the caption and removes the key
     },
   }, { update: { update_id: 641 } });
 
-  assert.equal(runtimeSdkState().editedMessages.length, 0);
-  const captions = runtimeSdkState().editedCaptions;
-  assert.equal(captions.length, 1);
-  assert.equal(captions[0].caption, '✅ Marked as picked up.');
-  assert.deepEqual(captions[0].reply_markup, { inline_keyboard: [] });
+  assert.equal(runtimeSdkState().editedCaptions.length, 0);
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{ chat_id: 20, message_id: 77 }]);
+  assert.equal(
+    runtimeSdkState().answeredCallbacks.at(-1).text,
+    '✅ Picked up package for Ada from Owner (flat Flat 1).',
+  );
+});
+
+test('a stale pickup still deletes the notification and shows details without notifying holders', async () => {
+  resetRuntimeDb(pickupFixture({ packages: [{ ...packageRow, status: 'picked_up' }] }));
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 0 });
+
+  await handleCallbackQuery({
+    id: 'cb-pickup-stale',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:picked:7',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  }, { update: { update_id: 642 } });
+
+  assert.equal(runtimeSdkState().sentMessages.length, 0);
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{ chat_id: 20, message_id: 77 }]);
+  assert.equal(
+    runtimeSdkState().answeredCallbacks.at(-1).text,
+    '✅ Picked up package for Ada from Owner (flat Flat 1).',
+  );
+});
+
+test('picking up falls back to a detailed menu screen when deleting the notification fails', async () => {
+  resetRuntimeDb(pickupFixture());
+  resetRuntimeSdk({ deleteError: new Error('delete failed') });
+  queueRawRunResult({ rowsAffected: 1 });
+
+  await handleCallbackQuery({
+    id: 'cb-pickup-delete-failed',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:picked:7',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  }, { update: { update_id: 643 } });
+
+  assert.equal(runtimeSdkState().deletedMessages.length, 0);
+  assert.equal(runtimeSdkState().editedMessages.length, 1);
+  assert.equal(
+    runtimeSdkState().editedMessages[0].text,
+    '✅ Picked up package for Ada from Owner (flat Flat 1).',
+  );
+  assert.deepEqual(runtimeSdkState().editedMessages[0].reply_markup, {
+    inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'menu:main' }]],
+  });
+  assert.equal(
+    runtimeSdkState().answeredCallbacks.at(-1).text,
+    '✅ Picked up package for Ada from Owner (flat Flat 1).',
+  );
+});
+
+test('the pickup toast stays within the Telegram callback text limit', async () => {
+  const fixture = pickupFixture({
+    packages: [{ ...packageRow, recipientLabel: 'R'.repeat(50) }],
+  });
+  fixture.apartments[0].addressLabel = 'A'.repeat(160);
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 1 });
+
+  await handleCallbackQuery({
+    id: 'cb-pickup-long-toast',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:picked:7',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  }, { update: { update_id: 645 } });
+
+  assert.equal(runtimeSdkState().answeredCallbacks.at(-1).text.length, 200);
+});
+
+test('picking up from Packages for me refreshes the screen and shows a detailed toast', async () => {
+  resetRuntimeDb(pickupFixture());
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 1 });
+
+  await handleCallbackQuery({
+    id: 'cb-pickup-mine',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:picked:7',
+    message: {
+      message_id: 78,
+      chat: { id: 20, type: 'private' },
+      text: 'Packages waiting for you:',
+    },
+  }, { update: { update_id: 644 } });
+
+  assert.equal(runtimeSdkState().deletedMessages.length, 0);
+  assert.equal(runtimeSdkState().editedMessages.length, 1);
+  assert.equal(
+    runtimeSdkState().answeredCallbacks.at(-1).text,
+    '✅ Picked up package for Ada from Owner (flat Flat 1).',
+  );
 });
 
 test('packages-for-me from a photo notification opens a fresh text screen', async () => {

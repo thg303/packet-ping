@@ -189,7 +189,7 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 
 - Verify active membership and recipient-household scope; reject holder-side callbacks.
 - Apply one conditional update `UPDATE packages SET status='picked_up', picked_up_at=now WHERE id=? AND status='waiting' AND recipient_household_id=?` returning the row; repeated or stale callbacks are harmless.
-- Edit the message that carried the button to "✅ Marked as picked up." and remove its keyboard. Other active members may have their own notification copy; stale buttons there revalidate server-side and stay harmless.
+- Delete the message that carried the button (text or photo) and answer the callback with a detailed pickup toast; if deletion fails, edit the message to the detailed confirmation with a Menu button. Pickup from `pkg:mine` refreshes that screen and shows the toast without deleting it. Other active members may have their own notification copy; stale buttons there revalidate server-side, delete that stale copy, and show the same toast.
 - On the first successful pickup, every active unpaused member of the holding household is notified directly with the package's recipient alias. There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up and cancelled packages are retained until their household is deleted.
 
 ### 5.5 Package history

@@ -417,8 +417,23 @@ test('isolates mixed-direction Arabic sent screen text and keeps callbacks', () 
   ]]);
 });
 
-test('builds the marked-as-picked-up notification text', () => {
-  assert.deepEqual(packageMarkedScreen('en'), { text: '✅ Marked as picked up.' });
+test('builds the picked-up confirmation with details and a menu fallback', () => {
+  assert.deepEqual(packageMarkedScreen('en'), {
+    text: '✅ Marked as picked up.',
+    reply_markup: {
+      inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'menu:main' }]],
+    },
+  });
+  assert.deepEqual(packageMarkedScreen('en', {
+    personName: 'Ada',
+    holderName: 'Owner',
+    holderFlat: 'Flat 1',
+  }), {
+    text: '✅ Picked up package for Ada from Owner (flat Flat 1).',
+    reply_markup: {
+      inline_keyboard: [[{ text: '🏠 Menu', callback_data: 'menu:main' }]],
+    },
+  });
 });
 
 test('builds the account screen with pause and resume states', () => {
@@ -527,7 +542,11 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
         recipientLabel: 'Müller',
         pickedUpTime: '01.06.2026 12:00',
       }], { page: 2, hasMore: false }),
-      packageMarkedScreen(language),
+      packageMarkedScreen(language, {
+        personName: 'Müller',
+        holderName: 'Ada',
+        holderFlat: '3B',
+      }),
       accountScreen(language, { paused: false }),
       accountScreen(language, { paused: true }),
       accountDeleteConfirmScreen(language),

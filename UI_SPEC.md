@@ -218,7 +218,7 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 | one row per package | ✅ Picked up from {holder_name} | `pkg:picked:<package_id>` | `mine` (refreshed) |
 | last | ⬅️ Back | `menu:main` | `main_menu` |
 
-**Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. On the first successful pickup, every active unpaused member of the holding household is notified per section 6. A package's notification message is edited to "✅ Marked as picked up." with its keyboard removed (section 6).
+**Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. On the first successful pickup, every active unpaused member of the holding household is notified per section 6. A package's notification message is deleted and the callback shows a detailed pickup confirmation toast (section 6).
 
 ### history
 
@@ -472,7 +472,7 @@ Sent when a neighbour selects an alias in `results`: to the selected member if t
 | 1 | ✅ Picked up | `pkg:picked:<package_id>` |
 | 1 | 📬 Packages for me | `pkg:mine` |
 
-After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard; for a photo notification edit the caption and keep the photo. From a photo notification, "Packages for me" opens a fresh text screen. Any active member of the recipient household may mark the package picked up; stale copies in other chats stay harmless and revalidate authorization server-side.
+After "Picked up", delete that message (text or photo) and answer the callback with a toast: "✅ Picked up package for {person_name} from {holder_name} (flat {holder_flat})." The toast is capped at Telegram's 200-character callback limit. If deletion fails, edit the message to the same text with a single `🏠 Menu` button. When the holder details cannot be resolved, use "✅ Marked as picked up." Pickup from `Packages for me` refreshes that screen and shows the same toast without deleting it. From a photo notification, "Packages for me" opens a fresh text screen. Any active member of the recipient household may mark the package picked up; stale copies in other chats stay harmless and revalidate authorization server-side.
 
 ### Delegated invitation
 

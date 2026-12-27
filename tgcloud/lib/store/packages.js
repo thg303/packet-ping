@@ -170,7 +170,10 @@ export async function markPackagePickedUp({ packageId, telegramUserId, now = new
 
   const existing = await db.select().from(packages)
     .where(eq(packages.id, packageId)).get();
-  return classifyPackagePickup({ member: access.member, packageRow: existing });
+  const classification = classifyPackagePickup({ member: access.member, packageRow: existing });
+  return classification.kind === 'picked_up'
+    ? { ...classification, package: existing }
+    : classification;
 }
 
 export async function createPackage(member, recipientAliasId, { now = new Date() } = {}) {

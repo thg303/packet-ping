@@ -39,7 +39,7 @@ If you cannot find the recipient, do not guess. Leave the package as usual or sp
 
 Tap `📬 Packages for me` to see packages waiting for your household, including who is holding each one, their flat, and when it was received. When you have collected a package, tap `✅ Picked up from …`.
 
-Any active member of your household can mark a package as picked up. The notification message is then updated to "✅ Marked as picked up." (a photo notification keeps its photo) and its buttons disappear. The active members of the household holding the package are notified that it was picked up.
+Any active member of your household can mark a package as picked up. The notification message is then deleted and a short confirmation shows which package was picked up. The active members of the household holding the package are notified that it was picked up.
 
 Picked-up packages stay in your household's history until the household is deleted. Waiting packages stay visible until marked picked up.
 

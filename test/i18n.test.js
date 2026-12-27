@@ -120,6 +120,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'package_picked_up_button',
     'package_mine_button',
     'package_marked_text',
+    'package_marked_detail_text',
     'mine_header',
     'mine_package_line',
     'mine_empty_text',
@@ -193,6 +194,9 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.package_notification_text.includes('{holder_name}'));
     assert.ok(strings.package_notification_text.includes('{holder_flat}'));
     assert.ok(strings.package_picked_up_notify.includes('{person_name}'));
+    assert.ok(strings.package_marked_detail_text.includes('{person_name}'));
+    assert.ok(strings.package_marked_detail_text.includes('{holder_name}'));
+    assert.ok(strings.package_marked_detail_text.includes('{holder_flat}'));
     assert.ok(strings.mine_package_line.includes('{holder_name}'));
     assert.ok(strings.mine_package_line.includes('{holder_flat}'));
     assert.ok(strings.mine_package_line.includes('{time}'));

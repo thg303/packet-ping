@@ -2,6 +2,7 @@ const state = {
   sentMessages: [],
   editedMessages: [],
   editedCaptions: [],
+  deletedMessages: [],
   answeredCallbacks: [],
   clearedMarkups: [],
   photoMessages: [],
@@ -11,16 +12,19 @@ const state = {
   kvUnavailable: false,
   photoError: null,
   photoResult: { photo: [] },
+  deleteError: null,
 };
 
 export function resetRuntimeSdk({
   kvUnavailable = false,
   photoError = null,
   photoResult = { photo: [] },
+  deleteError = null,
 } = {}) {
   state.sentMessages = [];
   state.editedMessages = [];
   state.editedCaptions = [];
+  state.deletedMessages = [];
   state.answeredCallbacks = [];
   state.clearedMarkups = [];
   state.photoMessages = [];
@@ -30,6 +34,7 @@ export function resetRuntimeSdk({
   state.kvUnavailable = kvUnavailable;
   state.photoError = photoError;
   state.photoResult = photoResult;
+  state.deleteError = deleteError;
 }
 
 function unavailable() {
@@ -63,6 +68,11 @@ export const api = {
   async editMessageCaption(payload) {
     state.editedCaptions.push(payload);
     return payload;
+  },
+  async deleteMessage(payload) {
+    if (state.deleteError) throw state.deleteError;
+    state.deletedMessages.push(payload);
+    return true;
   },
   async answerCallbackQuery(payload) {
     state.answeredCallbacks.push(payload);
