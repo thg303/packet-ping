@@ -29,6 +29,7 @@ import {
   invitationInvalidScreen,
   inviteScreen,
   isMineScreenText,
+  legalScreen,
   mainMenuScreen,
   mineScreen,
   nameScreen,
@@ -70,6 +71,7 @@ import {
   resolveRecipientAlias,
 } from '../lib/store/packages.js';
 import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
+import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
 import {
   getHoldingPlanForHousehold,
   getPlanForPackage,
@@ -778,6 +780,22 @@ async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbac
   return ctx?.update ? null : { ignored: true };
 }
 
+async function handleLegalCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+  const language = auth.member.language;
+  const privacyUrl = await getPrivacyPolicyUrl();
+  return editScreen(query, ctx, legalScreen(language, privacyUrl), 'legal', {
+    ...fields,
+    language,
+  });
+}
+
 async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields) {
   const auth = await requireMember(telegramUserId);
   if (auth.ok) return showMemberMenu(query, ctx, auth.member, fallbackLanguage, fields);
@@ -890,6 +908,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'acct') {
       return await handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'legal') {
+      return await handleLegalCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
 
     await answer();

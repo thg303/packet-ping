@@ -75,6 +75,19 @@ export function privacyPolicyUnavailableScreen(language) {
   return { text: translate(language, 'privacy_policy_unavailable', translations) };
 }
 
+export function legalScreen(language, privacyUrl) {
+  return {
+    text: bold(translate(language, 'legal_text', translations)),
+    reply_markup: keyboard([
+      ...(privacyUrl ? [[{
+        text: translate(language, 'legal_privacy_button', translations),
+        url: privacyUrl,
+      }]] : []),
+      [button(language, 'legal_back_button', 'menu:main')],
+    ]),
+  };
+}
+
 export function nameScreen(language) {
   return { text: boldFirstLine(translate(language, 'name_text', translations)) };
 }

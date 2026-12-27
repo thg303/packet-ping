@@ -244,6 +244,27 @@ test('does not save pre-consent state when the private policy URL is not configu
   assert.equal(runtimeTable('state_entries').length, 0);
 });
 
+test('legal:open shows the configured privacy policy URL to members', async () => {
+  const privacyPolicyUrl = 'https://resident.example/policy/opaque-path';
+  resetRuntimeDb({
+    members: [recipient],
+    privacy_policy_settings: [{ id: 1, privacyPolicyUrl, updatedAt: NOW }],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-legal',
+    from: { id: 20, language_code: 'de' },
+    data: 'legal:open',
+    message: { message_id: 12, chat: { id: 20, type: 'private' }, text: 'menu' },
+  }, { update: { update_id: 551 } });
+
+  const edited = runtimeSdkState().editedMessages[0];
+  assert.equal(edited.text, '<b>Datenschutz und Rechtliches</b>');
+  assert.equal(edited.reply_markup.inline_keyboard[0][0].url, privacyPolicyUrl);
+  assert.equal(edited.reply_markup.inline_keyboard[0][0].text, '🔒 Datenschutzhinweise');
+});
+
 test('marking a package picked up notifies active unpaused holders once', async () => {
   resetRuntimeDb({
     members: [holder, pausedHolder, recipient],

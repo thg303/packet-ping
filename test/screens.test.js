@@ -18,6 +18,7 @@ import {
   invitationInvalidScreen,
   inviteScreen,
   isMineScreenText,
+  legalScreen,
   mainMenuScreen,
   mineScreen,
   nameScreen,
@@ -40,6 +41,24 @@ test('builds the consent screen with the hosted privacy policy URL and agree cal
         [{ text: '🔒 Privacy policy', url: 'https://example.test/privacy' }],
         [{ text: '✅ I agree', callback_data: 'consent:yes' }],
       ],
+    },
+  });
+});
+
+test('builds the legal screen with the hosted privacy policy URL and back to menu', () => {
+  assert.deepEqual(legalScreen('en', 'https://example.test/privacy'), {
+    text: '<b>Privacy and legal</b>',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🔒 Privacy policy', url: 'https://example.test/privacy' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+  assert.deepEqual(legalScreen('en', null), {
+    text: '<b>Privacy and legal</b>',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'menu:main' }]],
     },
   });
 });
