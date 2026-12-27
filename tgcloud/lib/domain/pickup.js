@@ -1,4 +1,4 @@
-import { isolateMixedDirection, translate } from './i18n.js';
+import { htmlText, translate } from './i18n.js';
 
 const MAX_PICKUP_TEXT_LENGTH = 200;
 
@@ -20,20 +20,20 @@ export function validatePickupNote(raw) {
 
 export function formatPickupInfo(language, { times = null, note = null } = {}) {
   const timesValue = times
-    ? isolateMixedDirection(language, times)
+    ? htmlText(language, times)
     : translate(language, 'pickup_times_unset');
   const noteValue = note
-    ? isolateMixedDirection(language, note)
+    ? htmlText(language, note)
     : translate(language, 'pickup_note_unset');
   return [
-    translate(language, 'pickup_header'),
+    `<b>${translate(language, 'pickup_header')}</b>`,
     '',
-    translate(language, 'pickup_times_label'),
+    `<b>${translate(language, 'pickup_times_label')}</b>`,
     timesValue,
     '',
-    translate(language, 'pickup_note_label'),
+    `<b>${translate(language, 'pickup_note_label')}</b>`,
     noteValue,
     '',
-    translate(language, 'pickup_screen_footer'),
+    `<i>${translate(language, 'pickup_screen_footer')}</i>`,
   ].join('\n');
 }

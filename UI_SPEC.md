@@ -19,7 +19,9 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 
 **Language:** Six interface languages: German (default and fallback), English, Russian, Ukrainian, Turkish, and Arabic. All user-facing strings live in one strings file, keyed by screen id, so every screen is translated consistently. The English copy below is the source copy; preserve meaning, placeholders, emoji, and callback_data in translations. Detect language from Telegram and let the member change it with `/language`. Apartment flat labels are operator-provided data: `address_label` is the canonical fallback and printed-invitation label, while optional per-language `address_labels` entries override it for a member's language. Missing entries fall back to `address_label`.
 
-**Parse mode:** none (plain text). Names and notes come from users, so they must never be interpreted as HTML or Markdown.
+**Parse mode:** HTML for message text and photo captions. Only static copy may contain tags (`<b>` for headings, labels, and key values; `<i>` for standalone helper or warning footers). Every interpolated user or operator value must be escaped once before insertion, so names and notes are never interpreted as HTML or Markdown. Inline keyboard labels and callback toasts remain plain text.
+
+**Formatting:** First lines or headings are bold, field labels are bold, and list rows use a `• ` prefix. Keep markers sparse: one-line confirmations and errors stay plain, and no Markdown is used.
 
 **Messages:**
 - A tap on an inline button edits the existing message (text and keyboard) instead of sending a new one.
@@ -202,10 +204,10 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 **Trigger:** `pkg:mine`.
 
 **Text (packages waiting):**
-> 📬 Packages waiting for you:
+> <b>📬 Packages waiting for you:</b>
 >
 > {for each package, separated by a blank line:
-> 📦 Held by {holder_name} (flat {holder_flat})
+> 📦 <b>Held by {holder_name}</b> (flat {holder_flat})
 > 🕒 Received {weekday} {HH:MM}}
 
 **Text (none):**
@@ -259,9 +261,9 @@ History is household-level: any active member of the household sees the same lis
 **Trigger:** `hist:received:<page>`.
 
 **Text (packages):**
-> Packages you received:
+> <b>Packages you received:</b>
 >
-> {for each package, newest first: "Held by {holder_name} (flat {holder_flat}) · picked up {date} {HH:MM}"}
+> {for each package, newest first: "• Held by {holder_name} (flat {holder_flat}) · picked up {date} {HH:MM}"}
 
 **Text (none):**
 > No picked-up packages you received yet.
@@ -281,9 +283,9 @@ History is household-level: any active member of the household sees the same lis
 **Trigger:** `hist:held:<page>`.
 
 **Text (packages):**
-> Packages you held for others:
+> <b>Packages you held for others:</b>
 >
-> {for each package, newest first: "For {recipient_label} · picked up {date} {HH:MM}"}
+> {for each package, newest first: "• For {recipient_label} · picked up {date} {HH:MM}"}
 
 **Text (none):**
 > No picked-up packages you held for others yet.
@@ -297,11 +299,11 @@ History is household-level: any active member of the household sees the same lis
 **Trigger:** `hh:open`, or after any household change.
 
 **Text:**
-> Your household:
+> <b>Your household:</b>
 >
-> {aliases, one per line; the caller's own alias as "{name} (you)", another Telegram member's alias as "{name} 📱", and non-Telegram aliases as "{name}"}
+> {aliases, one "• " line per alias; the caller's own alias as "{name} (you)", another Telegram member's alias as "{name} 📱", and non-Telegram aliases as "{name}"}
 >
-> Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.
+> <i>Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.</i>
 
 **Keyboard:**
 
@@ -369,15 +371,15 @@ Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram 
 **Trigger:** `times:open`, or after any change on this screen.
 
 **Text:**
-> Your pickup info:
+> <b>Your pickup info:</b>
 >
-> Best times:
+> <b>Best times:</b>
 > {times, or "Not set yet." if empty}
 >
-> Note:
+> <b>Note:</b>
 > {note, or "No note yet." if empty}
 >
-> Neighbours holding a package for you see this.
+> <i>Neighbours holding a package for you see this.</i>
 
 **Keyboard:**
 
@@ -472,12 +474,12 @@ Sent when a neighbour selects an alias in `results`: to the selected member if t
 **Photo:** when the holding apartment has a plan, the notification is sent as one photo message with that plan image and the text below as the caption. No separate plan message is sent. If photo delivery fails, fall back to the text message below with a `🏠 View floor plan` button (`pkg:plan:<package_id>`), which opens the `plan` screen and replaces the notification.
 
 **Text:**
-> 📦 A package for {person_name} is waiting at {holder_name} (flat {holder_flat}).
+> <b>📦 A package for {person_name} is waiting at {holder_name} (flat {holder_flat}).</b>
 >
-> Best pickup times:
+> <b>Best pickup times:</b>
 > {holder_times}
 >
-> Note from {holder_name}:
+> <b>Note from {holder_name}:</b>
 > {holder_note}
 
 `{person_name}` is the selected recipient alias. `{holder_name}` is the holding household's primary alias, or the holding apartment's address label when no alias remains. `{holder_flat}` is the holding household's apartment address label in the recipient member's language (`address_labels` when present, otherwise `address_label`). Leave out the "Best pickup times" block if the holding household has no times set, and the "Note" block if it has no note set. Times and note come from the holding household's pickup info.
@@ -489,13 +491,13 @@ Sent when a neighbour selects an alias in `results`: to the selected member if t
 | 1 | ✅ Picked up | `pkg:picked:<package_id>` |
 | 1 | 📬 Packages for me | `pkg:mine` |
 
-After "Picked up", delete that message (text or photo) and answer the callback with a toast: "✅ Picked up package for {person_name} from {holder_name} (flat {holder_flat})." `{holder_name}` and `{holder_flat}` use the recipient member's language and address-label fallback as above. The toast is capped at Telegram's 200-character callback limit. If deletion fails, edit the message to the same text with a single `🏠 Menu` button. When the holder details cannot be resolved, use "✅ Marked as picked up." Pickup from `Packages for me` refreshes that screen and shows the same toast without deleting it. From a photo notification, "Packages for me" opens a fresh text screen. Any active member of the recipient household may mark the package picked up; stale copies in other chats stay harmless and revalidate authorization server-side.
+After "Picked up", delete that message (text or photo) and answer the callback with a plain-text toast: "✅ Picked up package for {person_name} from {holder_name} (flat {holder_flat})." `{holder_name}` and `{holder_flat}` use the recipient member's language and address-label fallback as above. The toast is capped at Telegram's 200-character callback limit. If deletion fails, edit the message to the same text with a single `🏠 Menu` button. When the holder details cannot be resolved, use "✅ Marked as picked up." Pickup from `Packages for me` refreshes that screen and shows the same toast without deleting it. From a photo notification, "Packages for me" opens a fresh text screen. Any active member of the recipient household may mark the package picked up; stale copies in other chats stay harmless and revalidate authorization server-side.
 
 ### Delegated invitation
 
 Shown after `hh:invite` from an active member, with a back-to-household button:
 
-> Invite someone to your household
+> <b>Invite someone to your household</b>
 >
 > Send them this link. It works once and expires in 48 hours.
 >
@@ -505,7 +507,7 @@ If the invitation cannot be created, edit the message to: "Couldn't create an in
 
 ### Household and package status messages
 
-Plain text messages with no keyboard, sent to affected active, unpaused members:
+HTML parse-mode messages with no keyboard, sent to affected active, unpaused members:
 - When a member joins a household: "A new member joined your household."
 - When a member leaves a household that stays active: "A member left your household."
 - When the organizer revokes a member from a household that stays active: "A member was removed from your household."

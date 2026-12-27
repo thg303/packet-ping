@@ -10,18 +10,25 @@ import {
 test('formats pickup info with UI_SPEC copy and fallbacks', () => {
   assert.equal(
     formatPickupInfo('en', { times: 'Mon-Fri 18:00', note: 'Ring twice' }),
-    'Your pickup info:\n\nBest times:\nMon-Fri 18:00\n\nNote:\nRing twice\n\nNeighbours holding a package for you see this.',
+    '<b>Your pickup info:</b>\n\n<b>Best times:</b>\nMon-Fri 18:00\n\n<b>Note:</b>\nRing twice\n\n<i>Neighbours holding a package for you see this.</i>',
   );
   assert.equal(
     formatPickupInfo('en', { times: null, note: '' }),
-    'Your pickup info:\n\nBest times:\nNot set yet.\n\nNote:\nNo note yet.\n\nNeighbours holding a package for you see this.',
+    '<b>Your pickup info:</b>\n\n<b>Best times:</b>\nNot set yet.\n\n<b>Note:</b>\nNo note yet.\n\n<i>Neighbours holding a package for you see this.</i>',
+  );
+});
+
+test('escapes pickup values before inserting them into HTML text', () => {
+  assert.equal(
+    formatPickupInfo('en', { times: '<b>18:00</b> & later', note: 'Use <i>door</i>' }),
+    '<b>Your pickup info:</b>\n\n<b>Best times:</b>\n&lt;b&gt;18:00&lt;/b&gt; &amp; later\n\n<b>Note:</b>\nUse &lt;i&gt;door&lt;/i&gt;\n\n<i>Neighbours holding a package for you see this.</i>',
   );
 });
 
 test('isolates mixed-direction pickup values in Arabic', () => {
   assert.equal(
     formatPickupInfo('ar', { times: 'Mo-Fr 18:00', note: 'Ring twice' }),
-    'معلومات الاستلام الخاصة بك:\n\nأفضل الأوقات:\n\u2068Mo-Fr 18:00\u2069\n\nملاحظة:\n\u2068Ring twice\u2069\n\nالجيران الذين يحتفظون بطرودك يرون هذا.',
+    '<b>معلومات الاستلام الخاصة بك:</b>\n\n<b>أفضل الأوقات:</b>\n\u2068Mo-Fr 18:00\u2069\n\n<b>ملاحظة:</b>\n\u2068Ring twice\u2069\n\n<i>الجيران الذين يحتفظون بطرودك يرون هذا.</i>',
   );
 });
 

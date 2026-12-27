@@ -7,10 +7,12 @@ export async function sendPlanPhoto({
   blob,
   fileId,
   caption = undefined,
+  parseMode = undefined,
   replyMarkup = undefined,
 }) {
   const extra = {};
   if (caption !== undefined) extra.caption = caption;
+  if (parseMode !== undefined) extra.parse_mode = parseMode;
   if (replyMarkup !== undefined) extra.reply_markup = replyMarkup;
 
   if (typeof fileId === 'string' && fileId.length > 0) {

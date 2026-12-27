@@ -22,6 +22,7 @@ import {
   mineScreen,
   nameScreen,
   packageMarkedScreen,
+  packageMarkedToastText,
   packageNotificationScreen,
   pickupNoteEditScreen,
   pickupScreen,
@@ -33,7 +34,7 @@ import {
 
 test('builds the consent screen with the hosted privacy policy URL and agree callback', () => {
   assert.deepEqual(consentScreen('en', 'https://example.test/privacy'), {
-    text: 'Welcome! This bot tells your neighbours when a package for them has arrived.\n\nIt stores your name, your flat, and your Telegram ID. Neighbours can find you by name. Read the privacy policy before you continue.',
+    text: '<b>Welcome! This bot tells your neighbours when a package for them has arrived.</b>\n\nIt stores your name, your flat, and your Telegram ID. Neighbours can find you by name. Read the privacy policy before you continue.',
     reply_markup: {
       inline_keyboard: [
         [{ text: '🔒 Privacy policy', url: 'https://example.test/privacy' }],
@@ -45,13 +46,13 @@ test('builds the consent screen with the hosted privacy policy URL and agree cal
 
 test('builds the name screen copy', () => {
   assert.deepEqual(nameScreen('en'), {
-    text: "What's your name?\nNeighbours find you by it, so a first name is enough. You can change it later.",
+    text: "<b>What's your name?</b>\nNeighbours find you by it, so a first name is enough. You can change it later.",
   });
 });
 
 test('builds the flat confirmation screen from the apartment flat', () => {
   assert.deepEqual(flatConfirmScreen('en', 'Example flat 3'), {
-    text: 'Is this your flat?\nExample flat 3\n\nIf this is wrong, contact the organizer.',
+    text: '<b>Is this your flat?</b>\nExample flat 3\n\nIf this is wrong, contact the organizer.',
     reply_markup: {
       inline_keyboard: [
         [{ text: "✅ Yes, that's my flat", callback_data: 'onboarding:flat:confirm' }],
@@ -93,7 +94,7 @@ test('builds the household screen with Telegram member markers and actions', () 
     { id: 2, displayLabel: 'Guest', memberId: null },
   ];
   assert.deepEqual(householdScreen('en', aliases, 7), {
-    text: 'Your household:\n\nAda (you)\nBo 📱\nGuest\n\nNeighbours can find everyone listed here by name. Every active member receives notifications in their own chat.',
+    text: '<b>Your household:</b>\n\n• Ada (you)\n• Bo 📱\n• Guest\n\n<i>Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.</i>',
     reply_markup: {
       inline_keyboard: [
         [
@@ -109,7 +110,7 @@ test('builds the household screen with Telegram member markers and actions', () 
 
 test('builds the household add and edit prompts', () => {
   assert.deepEqual(householdAddScreen('en'), {
-    text: 'Who lives with you?\nEnter the name of a non-Telegram occupant, or invite a Telegram member with a link.',
+    text: '<b>Who lives with you?</b>\nEnter the name of a non-Telegram occupant, or invite a Telegram member with a link.',
     reply_markup: {
       inline_keyboard: [
         [{ text: '🔗 Invite with a link', callback_data: 'hh:invite' }],
@@ -145,7 +146,7 @@ test('builds the household rename picker with per-alias callbacks and Telegram m
 
 test('builds the household remove picker for removable aliases only', () => {
   assert.deepEqual(householdRemoveScreen('en', [{ id: 4, displayLabel: 'Guest', memberId: null }]), {
-    text: "Who should be removed?\nTelegram members' own names can't be removed; those members leave from Account.",
+    text: "<b>Who should be removed?</b>\nTelegram members' own names can't be removed; those members leave from Account.",
     reply_markup: {
       inline_keyboard: [
         [{ text: 'Guest', callback_data: 'hh:rm:4' }],
@@ -163,7 +164,7 @@ test('builds the household remove picker for removable aliases only', () => {
 
 test('builds the pickup screen with values, empty copy, and conditional remove note', () => {
   assert.deepEqual(pickupScreen('en', { times: 'Mon-Fri 18:00', note: 'Ring twice' }), {
-    text: 'Your pickup info:\n\nBest times:\nMon-Fri 18:00\n\nNote:\nRing twice\n\nNeighbours holding a package for you see this.',
+    text: '<b>Your pickup info:</b>\n\n<b>Best times:</b>\nMon-Fri 18:00\n\n<b>Note:</b>\nRing twice\n\n<i>Neighbours holding a package for you see this.</i>',
     reply_markup: {
       inline_keyboard: [
         [
@@ -176,7 +177,7 @@ test('builds the pickup screen with values, empty copy, and conditional remove n
     },
   });
   assert.deepEqual(pickupScreen('en', { times: null, note: null }), {
-    text: 'Your pickup info:\n\nBest times:\nNot set yet.\n\nNote:\nNo note yet.\n\nNeighbours holding a package for you see this.',
+    text: '<b>Your pickup info:</b>\n\n<b>Best times:</b>\nNot set yet.\n\n<b>Note:</b>\nNo note yet.\n\n<i>Neighbours holding a package for you see this.</i>',
     reply_markup: {
       inline_keyboard: [
         [
@@ -191,25 +192,25 @@ test('builds the pickup screen with values, empty copy, and conditional remove n
 
 test('builds pickup edit prompts with current value or fallback', () => {
   assert.deepEqual(pickupTimesEditScreen('en', 'Mon-Fri 18:00'), {
-    text: 'When can you pick up packages?\nCurrent: Mon-Fri 18:00',
+    text: '<b>When can you pick up packages?</b>\nCurrent: Mon-Fri 18:00',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
     },
   });
   assert.deepEqual(pickupTimesEditScreen('en', null), {
-    text: 'When can you pick up packages?',
+    text: '<b>When can you pick up packages?</b>',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
     },
   });
   assert.deepEqual(pickupNoteEditScreen('en', 'Ring twice'), {
-    text: "Write a note for whoever holds your package.\nCurrent: Ring twice\n\nNeighbours holding your package can see it. Don't include anything sensitive, like when you're away.",
+    text: "<b>Write a note for whoever holds your package.</b>\nCurrent: Ring twice\n\n<i>Neighbours holding your package can see it. Don't include anything sensitive, like when you're away.</i>",
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
     },
   });
   assert.deepEqual(pickupNoteEditScreen('en', null), {
-    text: "Write a note for whoever holds your package.\nExample: Please ring twice.\n\nNeighbours holding your package can see it. Don't include anything sensitive, like when you're away.",
+    text: "<b>Write a note for whoever holds your package.</b>\nExample: Please ring twice.\n\n<i>Neighbours holding your package can see it. Don't include anything sensitive, like when you're away.</i>",
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Cancel', callback_data: 'times:open' }]],
     },
@@ -218,7 +219,7 @@ test('builds pickup edit prompts with current value or fallback', () => {
 
 test('builds received and search result screens', () => {
   assert.deepEqual(receivedScreen('en'), {
-    text: 'Who is the package for?\nType part of their name.',
+    text: '<b>Who is the package for?</b>\nType part of their name.',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'menu:main' }]],
     },
@@ -227,7 +228,7 @@ test('builds received and search result screens', () => {
     { id: 1, displayLabel: 'Müller', showFlat: true, flat: 'Flat 1' },
     { id: 4, displayLabel: 'Ada', showFlat: false, flat: 'Flat 4' },
   ]), {
-    text: 'Pick the person:',
+    text: '<b>Pick the person:</b>',
     reply_markup: {
       inline_keyboard: [
         [{ text: 'Müller · flat Flat 1', callback_data: 'pkg:for:1' }],
@@ -257,7 +258,7 @@ test('renders apartment labels in the viewer language with canonical fallback', 
   };
   assert.equal(
     flatConfirmScreen('de', label).text,
-    'Ist das deine Wohnung?\nErdgeschoss, Eingang linke Tür\n\nWenn das nicht stimmt, kontaktiere den Organisator.',
+    '<b>Ist das deine Wohnung?</b>\nErdgeschoss, Eingang linke Tür\n\nWenn das nicht stimmt, kontaktiere den Organisator.',
   );
   assert.equal(
     searchResultsScreen('de', 'Ada', [
@@ -276,7 +277,7 @@ test('renders apartment labels in the viewer language with canonical fallback', 
       holderFlat: label,
       packageId: 42,
     }).text,
-    '📦 Ein Paket für Ada wartet bei Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür).',
+    '<b>📦 Ein Paket für Ada wartet bei Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür).</b>',
   );
   const mine = mineScreen('de', [{
     id: 42,
@@ -287,7 +288,7 @@ test('renders apartment labels in the viewer language with canonical fallback', 
   }]);
   assert.equal(
     mine.text,
-    '📬 Wartende Pakete für dich:\n\n📦 Bei Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür)\n🕒 Erhalten Mo 18:05',
+    '<b>📬 Wartende Pakete für dich:</b>\n\n📦 <b>Bei Erdgeschoss, Eingang linke Tür</b> (Wohnung Erdgeschoss, Eingang linke Tür)\n🕒 Erhalten Mo 18:05',
   );
   assert.deepEqual(mine.reply_markup.inline_keyboard[0], [
     { text: '✅ Abgeholt von Erdgeschoss, Eingang linke Tür', callback_data: 'pkg:picked:42' },
@@ -298,7 +299,7 @@ test('renders apartment labels in the viewer language with canonical fallback', 
       holderFlat: label,
       pickedUpTime: '01.06.2026 12:00',
     }]).text,
-    'Deine erhaltenen Pakete:\n\nAufbewahrt von Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür) · abgeholt 01.06.2026 12:00',
+    '<b>Deine erhaltenen Pakete:</b>\n\n• Aufbewahrt von Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür) · abgeholt 01.06.2026 12:00',
   );
   assert.equal(
     packageMarkedScreen('de', {
@@ -310,7 +311,7 @@ test('renders apartment labels in the viewer language with canonical fallback', 
   );
   assert.equal(
     flatConfirmScreen('tr', label).text,
-    'Daireniz bu mu?\nground floor, entrance left door\n\nBu yanlışsa organizatörle iletişime geçin.',
+    '<b>Daireniz bu mu?</b>\nground floor, entrance left door\n\nBu yanlışsa organizatörle iletişime geçin.',
   );
 });
 
@@ -336,7 +337,7 @@ test('builds the package notification message and buttons', () => {
     holderFlat: 'Flat 2',
     packageId: 42,
   }), {
-    text: '📦 A package for Müller is waiting at Ada (flat Flat 2).',
+    text: '<b>📦 A package for Müller is waiting at Ada (flat Flat 2).</b>',
     reply_markup: {
       inline_keyboard: [[
         { text: '✅ Picked up', callback_data: 'pkg:picked:42' },
@@ -354,7 +355,7 @@ test('adds a floor plan button to the package notification when the holding apar
     packageId: 42,
     planPackageId: 42,
   }), {
-    text: '📦 A package for Müller is waiting at Ada (flat Flat 2).',
+    text: '<b>📦 A package for Müller is waiting at Ada (flat Flat 2).</b>',
     reply_markup: {
       inline_keyboard: [
         [{ text: '🏠 View floor plan', callback_data: 'pkg:plan:42' }],
@@ -376,7 +377,7 @@ test('adds holder pickup times and note to the package notification when set', (
     holderNote: 'Ring twice',
     packageId: 42,
   }), {
-    text: '📦 A package for Müller is waiting at Ada (flat Flat 2).\n\nBest pickup times:\nEvenings\n\nNote from Ada:\nRing twice',
+    text: '<b>📦 A package for Müller is waiting at Ada (flat Flat 2).</b>\n\n<b>Best pickup times:</b>\nEvenings\n\n<b>Note from Ada:</b>\nRing twice',
     reply_markup: {
       inline_keyboard: [[
         { text: '✅ Picked up', callback_data: 'pkg:picked:42' },
@@ -404,7 +405,7 @@ test('builds the mine screen with package cards and plan buttons only when plans
     },
   ]);
   assert.deepEqual(populated, {
-    text: '📬 Packages waiting for you:\n\n📦 Held by Ada (flat Flat 1)\n🕒 Received Mon 18:05\n\n📦 Held by Ben (flat Flat 2)\n🕒 Received Tue 09:00',
+    text: '<b>📬 Packages waiting for you:</b>\n\n📦 <b>Held by Ada</b> (flat Flat 1)\n🕒 Received Mon 18:05\n\n📦 <b>Held by Ben</b> (flat Flat 2)\n🕒 Received Tue 09:00',
     reply_markup: {
       inline_keyboard: [
         [{ text: '🏠 Floor plan · Ada', callback_data: 'pkg:plan:42' }],
@@ -431,7 +432,7 @@ test('isolates mixed-direction Arabic labels, numbers, and buttons while preserv
     { id: 1, displayLabel: 'Müller', showFlat: true, flat: '3B' },
     { id: 4, displayLabel: 'ليلى', showFlat: false, flat: '4' },
   ]);
-  assert.equal(results.text, 'اختر الشخص:');
+  assert.equal(results.text, '<b>اختر الشخص:</b>');
   assert.deepEqual(results.reply_markup.inline_keyboard[0], [
     { text: '\u2068Müller\u2069 · شقة \u20683B\u2069', callback_data: 'pkg:for:1' },
   ]);
@@ -515,9 +516,64 @@ test('builds the picked-up confirmation with details and a menu fallback', () =>
   });
 });
 
+test('escapes user values in HTML text while keeping buttons plain', () => {
+  const aliases = [
+    { id: 1, displayLabel: '<b>Ada & Bo</b>', memberId: 7 },
+    { id: 2, displayLabel: '<i>Guest</i>', memberId: null },
+  ];
+  const household = householdScreen('en', aliases, 7);
+  assert.equal(
+    household.text,
+    '<b>Your household:</b>\n\n• &lt;b&gt;Ada &amp; Bo&lt;/b&gt; (you)\n• &lt;i&gt;Guest&lt;/i&gt;\n\n<i>Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.</i>',
+  );
+  assert.deepEqual(householdRenameScreen('en', aliases, 7).reply_markup.inline_keyboard[0], [
+    { text: '<b>Ada & Bo</b> (you)', callback_data: 'hh:edit:1' },
+  ]);
+
+  assert.equal(
+    packageNotificationScreen('en', {
+      personName: 'Ada & <Bo>',
+      holderName: '<b>Owner</b>',
+      holderFlat: 'Flat <1>',
+      holderTimes: '<b>Evenings</b>',
+      holderNote: 'Ring <twice>',
+      packageId: 42,
+    }).text,
+    '<b>📦 A package for Ada &amp; &lt;Bo&gt; is waiting at &lt;b&gt;Owner&lt;/b&gt; (flat Flat &lt;1&gt;).</b>\n\n<b>Best pickup times:</b>\n&lt;b&gt;Evenings&lt;/b&gt;\n\n<b>Note from &lt;b&gt;Owner&lt;/b&gt;:</b>\nRing &lt;twice&gt;',
+  );
+
+  assert.equal(
+    searchResultsScreen('en', '<b>zzz</b>', []).text,
+    'No match for "&lt;b&gt;zzz&lt;/b&gt;". Check the spelling and try again.',
+  );
+  assert.equal(
+    historyScreen('en', 'held', [{
+      recipientLabel: '<b>Ada & Bo</b>',
+      pickedUpTime: '01.06.2026 12:00',
+    }]).text,
+    '<b>Packages you held for others:</b>\n\n• For &lt;b&gt;Ada &amp; Bo&lt;/b&gt; · picked up 01.06.2026 12:00',
+  );
+  assert.equal(
+    packageMarkedScreen('en', {
+      personName: '<b>Ada</b>',
+      holderName: '<i>Owner</i>',
+      holderFlat: 'Flat & 1',
+    }).text,
+    '✅ Picked up package for &lt;b&gt;Ada&lt;/b&gt; from &lt;i&gt;Owner&lt;/i&gt; (flat Flat &amp; 1).',
+  );
+  assert.equal(
+    packageMarkedToastText('en', {
+      personName: '<b>Ada</b>',
+      holderName: '<i>Owner</i>',
+      holderFlat: 'Flat & 1',
+    }),
+    '✅ Picked up package for <b>Ada</b> from <i>Owner</i> (flat Flat & 1).',
+  );
+});
+
 test('builds the account screen with pause and resume states', () => {
   assert.deepEqual(accountScreen('en', { paused: false }), {
-    text: 'Account',
+    text: '<b>Account</b>',
     reply_markup: {
       inline_keyboard: [
         [
@@ -529,7 +585,7 @@ test('builds the account screen with pause and resume states', () => {
     },
   });
   assert.deepEqual(accountScreen('en', { paused: true }), {
-    text: 'Account\n\nNotifications are paused.',
+    text: '<b>Account</b>\n\n<i>Notifications are paused.</i>',
     reply_markup: {
       inline_keyboard: [
         [
@@ -544,7 +600,7 @@ test('builds the account screen with pause and resume states', () => {
 
 test('builds the delete confirmation and deleted confirmation screens', () => {
   assert.deepEqual(accountDeleteConfirmScreen('en'), {
-    text: "Delete your account and leave your household?\nThis removes your name alias and your access, and unlinks your Telegram ID from your consent record. If you are the last member, your household is deactivated, its aliases are removed, and waiting packages are cancelled. It can't be undone.",
+    text: "<b>Delete your account and leave your household?</b>\nThis removes your name alias and your access, and unlinks your Telegram ID from your consent record. If you are the last member, your household is deactivated, its aliases are removed, and waiting packages are cancelled. It can't be undone.",
     reply_markup: {
       inline_keyboard: [
         [{ text: '🗑 Yes, delete everything', callback_data: 'acct:delete:confirm' }],
@@ -559,7 +615,7 @@ test('builds the delete confirmation and deleted confirmation screens', () => {
 
 test('builds the delegated invitation reply with a deep link and back button', () => {
   assert.deepEqual(inviteScreen('en', 'https://t.me/example_bot?start=abc'), {
-    text: 'Invite someone to your household\n\nSend them this link. It works once and expires in 48 hours.\n\nhttps://t.me/example_bot?start=abc',
+    text: '<b>Invite someone to your household</b>\n\nSend them this link. It works once and expires in 48 hours.\n\nhttps://t.me/example_bot?start=abc',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'hh:open' }]],
     },
@@ -691,7 +747,7 @@ test('builds received history with pagination controls', () => {
   assert.deepEqual(historyScreen('en', 'received', [
     { holderName: 'Owner', holderFlat: 'Flat 1', pickedUpTime: '01.06.2026 12:00' },
   ], { page: 2, hasMore: true }), {
-    text: 'Packages you received:\n\nHeld by Owner (flat Flat 1) · picked up 01.06.2026 12:00',
+    text: '<b>Packages you received:</b>\n\n• Held by Owner (flat Flat 1) · picked up 01.06.2026 12:00',
     reply_markup: {
       inline_keyboard: [
         [{ text: '⬅️ Previous', callback_data: 'hist:received:1' }],
@@ -706,7 +762,7 @@ test('builds held history and empty states', () => {
   assert.deepEqual(historyScreen('en', 'held', [
     { recipientLabel: 'Ada', pickedUpTime: '01.06.2026 12:00' },
   ], { page: 1, hasMore: false }), {
-    text: 'Packages you held for others:\n\nFor Ada · picked up 01.06.2026 12:00',
+    text: '<b>Packages you held for others:</b>\n\n• For Ada · picked up 01.06.2026 12:00',
     reply_markup: {
       inline_keyboard: [
         [{ text: '⬅️ Back', callback_data: 'hist:open' }],

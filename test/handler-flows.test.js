@@ -225,7 +225,7 @@ test('onboarding shows the apartment flat in the selected language', async () =>
 
   assert.equal(
     flatConfirm.text,
-    'Ist das deine Wohnung?\nErdgeschoss, Eingang linke Tür\n\nWenn das nicht stimmt, kontaktiere den Organisator.',
+    '<b>Ist das deine Wohnung?</b>\nErdgeschoss, Eingang linke Tür\n\nWenn das nicht stimmt, kontaktiere den Organisator.',
   );
 });
 
@@ -461,7 +461,7 @@ test('package notification includes the holding household pickup times and note'
   assert.equal(sent[0].chat_id, 20);
   assert.equal(
     sent[0].text,
-    '📦 A package for Ada is waiting at Owner (flat Flat 1).\n\nBest pickup times:\nEvenings\n\nNote from Owner:\nRing twice',
+    '<b>📦 A package for Ada is waiting at Owner (flat Flat 1).</b>\n\n<b>Best pickup times:</b>\nEvenings\n\n<b>Note from Owner:</b>\nRing twice',
   );
   assert.equal(JSON.stringify(sent[0].reply_markup).includes('pkg:plan'), false);
   const sentText = runtimeSdkState().editedMessages.at(-1).text;
@@ -470,6 +470,39 @@ test('package notification includes the holding household pickup times and note'
     runtimeTable('state_entries').some((entry) => entry.key.startsWith('notice:')),
     false,
   );
+});
+
+test('package notifications use HTML parse mode and escape user values', async () => {
+  const fixture = notificationFixture({ planFileId: null, planBlob: null });
+  fixture.delivery_aliases[0].displayLabel = '<b>Owner & Co</b>';
+  fixture.delivery_aliases[1].displayLabel = '<i>Ada</i>';
+  fixture.apartments[0].addressLabel = 'Flat <1>';
+  fixture.pickup_preferences = [{
+    id: 1,
+    householdId: 20,
+    timesText: '<b>Evenings</b>',
+    noteText: 'Ring <twice> & again',
+    updatedAt: NOW,
+  }];
+  fixture.state_entries[0].value = {
+    results: [{ id: 5, displayLabel: '<i>Ada</i>', showFlat: false }],
+  };
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  await sendPackageNotification(605);
+
+  const sent = runtimeSdkState().sentMessages;
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].parse_mode, 'HTML');
+  assert.equal(
+    sent[0].text,
+    '<b>📦 A package for &lt;i&gt;Ada&lt;/i&gt; is waiting at &lt;b&gt;Owner &amp; Co&lt;/b&gt; (flat Flat &lt;1&gt;).</b>\n\n<b>Best pickup times:</b>\n&lt;b&gt;Evenings&lt;/b&gt;\n\n<b>Note from &lt;b&gt;Owner &amp; Co&lt;/b&gt;:</b>\nRing &lt;twice&gt; &amp; again',
+  );
+  assert.equal(sent[0].text.includes('<b>Owner'), false);
+  const edit = runtimeSdkState().editedMessages.at(-1);
+  assert.equal(edit.parse_mode, 'HTML');
+  assert.equal(edit.text, '&lt;i&gt;Ada&lt;/i&gt; was notified that a package is waiting.');
 });
 
 function notificationFixture({
@@ -567,7 +600,7 @@ test('package notification sends the holding apartment plan inline to the select
   assert.equal(photos[0].photo, 'holder-plan-id');
   assert.equal(
     photos[0].caption,
-    '📦 A package for Ada is waiting at Owner (flat Flat 1).',
+    '<b>📦 A package for Ada is waiting at Owner (flat Flat 1).</b>',
   );
   assert.deepEqual(photos[0].reply_markup.inline_keyboard, [[
     { text: '✅ Picked up', callback_data: 'pkg:picked:1' },
@@ -593,6 +626,7 @@ test('package notification sends the holding apartment plan inline to the select
     chat_id: 20,
     photo: 'holder-plan-id',
     caption: 'Flat 1',
+    parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'pkg:planback' }]],
     },
@@ -610,13 +644,13 @@ test('package notification sends the holding apartment plan inline to the select
       caption: 'Flat 1',
     },
   }, { update: { update_id: 614 } });
-  assert.match(back.text, /^📬 Packages waiting for you:/);
+  assert.match(back.text, /^<b>📬 Packages waiting for you:<\/b>/);
   assert.deepEqual(runtimeSdkState().deletedMessages, [{
     chat_id: 20,
     message_id: 79,
   }]);
   assert.equal(runtimeSdkState().sentMessages.length, 1);
-  assert.match(runtimeSdkState().sentMessages[0].text, /^📬 Packages waiting for you:/);
+  assert.match(runtimeSdkState().sentMessages[0].text, /^<b>📬 Packages waiting for you:<\/b>/);
   assert.deepEqual(runtimeSdkState().sentMessages[0].reply_markup, back.reply_markup);
 
   resetRuntimeSdk();
@@ -664,7 +698,7 @@ test('non-Telegram recipient alias notifies every active unpaused member and cac
   assert.deepEqual(photos.map((photo) => photo.chat_id), [20, 40]);
   assert.notEqual(photos[0].photo, 'cached-holder-plan');
   assert.equal(photos[1].photo, 'cached-holder-plan');
-  assert.ok(photos.every((photo) => photo.caption.startsWith('📦 A package for Ada')));
+  assert.ok(photos.every((photo) => photo.caption.startsWith('<b>📦 A package for Ada')));
   assert.equal(runtimeTable('apartments')[0].planFileId, 'cached-holder-plan');
 });
 
@@ -703,11 +737,11 @@ test('package notifications localize the holding flat per recipient and in the s
   );
   assert.equal(
     textsByChat.get(20),
-    '📦 A package for Ada is waiting at Owner (flat English flat 1).',
+    '<b>📦 A package for Ada is waiting at Owner (flat English flat 1).</b>',
   );
   assert.equal(
     textsByChat.get(40),
-    '📦 Ein Paket für Ada wartet bei Owner (Wohnung Deutsche Wohnung 1).',
+    '<b>📦 Ein Paket für Ada wartet bei Owner (Wohnung Deutsche Wohnung 1).</b>',
   );
   assert.equal(
     runtimeSdkState().editedMessages.at(-1).text,
@@ -799,7 +833,7 @@ test('package notification falls back to text with a plan button when photo deli
   const sent = runtimeSdkState().sentMessages;
   assert.equal(sent.length, 1);
   assert.equal(sent[0].chat_id, 20);
-  assert.match(sent[0].text, /^📦 A package for Ada is waiting/);
+  assert.match(sent[0].text, /^<b>📦 A package for Ada is waiting/);
   assert.deepEqual(sent[0].reply_markup.inline_keyboard[0], [{
     text: '🏠 View floor plan',
     callback_data: 'pkg:plan:1',
@@ -1011,7 +1045,7 @@ test('packages-for-me shows a floor plan button only for waiting packages whose 
   const screen = runtimeSdkState().editedMessages.at(-1);
   assert.equal(
     screen.text,
-    '📬 Packages waiting for you:\n\n📦 Held by Owner (flat Flat 1)\n🕒 Received Mon 12:00\n\n📦 Held by Ben (flat Flat 3)\n🕒 Received Mon 12:00',
+    '<b>📬 Packages waiting for you:</b>\n\n📦 <b>Held by Owner</b> (flat Flat 1)\n🕒 Received Mon 12:00\n\n📦 <b>Held by Ben</b> (flat Flat 3)\n🕒 Received Mon 12:00',
   );
   assert.deepEqual(screen.reply_markup.inline_keyboard, [
     [{ text: '🏠 Floor plan · Owner', callback_data: 'pkg:plan:7' }],
@@ -1037,6 +1071,7 @@ test('packages-for-me shows a floor plan button only for waiting packages whose 
     chat_id: 20,
     photo: 'holder-plan-id',
     caption: 'Flat 1',
+    parse_mode: 'HTML',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'pkg:planback' }]],
     },
@@ -1075,7 +1110,7 @@ test('packages-for-me localizes the holding flat and fallback holder name', asyn
   const screen = runtimeSdkState().editedMessages.at(-1);
   assert.equal(
     screen.text,
-    '📬 Wartende Pakete für dich:\n\n📦 Bei Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür)\n🕒 Erhalten Mo. 12:00',
+    '<b>📬 Wartende Pakete für dich:</b>\n\n📦 <b>Bei Erdgeschoss, Eingang linke Tür</b> (Wohnung Erdgeschoss, Eingang linke Tür)\n🕒 Erhalten Mo. 12:00',
   );
 });
 
@@ -1112,7 +1147,7 @@ test('packages-for-me from a photo notification opens a fresh text screen', asyn
   const sent = runtimeSdkState().sentMessages;
   assert.equal(sent.length, 1);
   assert.equal(sent[0].chat_id, 20);
-  assert.match(sent[0].text, /^📬 Packages waiting for you:/);
+  assert.match(sent[0].text, /^<b>📬 Packages waiting for you:<\/b>/);
 });
 
 test('owner photo message returns the selected plan file id without writing plan state', async () => {
@@ -1454,7 +1489,7 @@ test('history chooser opens and received history lists only picked-up packages w
   }, { update: { update_id: 802 } });
   assert.equal(
     received.text,
-    'Packages you received:\n\nHeld by Owner (flat Flat 1) · picked up 01.06.2026 12:00',
+    '<b>Packages you received:</b>\n\n• Held by Owner (flat Flat 1) · picked up 01.06.2026 12:00',
   );
 });
 
@@ -1476,7 +1511,7 @@ test('received history localizes the holding flat and fallback holder name', asy
 
   assert.equal(
     received.text,
-    'Deine erhaltenen Pakete:\n\nAufbewahrt von Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür) · abgeholt 01.06.2026 12:00',
+    '<b>Deine erhaltenen Pakete:</b>\n\n• Aufbewahrt von Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür) · abgeholt 01.06.2026 12:00',
   );
 });
 
@@ -1500,7 +1535,7 @@ test('held history uses the snapshotted recipient label and paginates', async ()
     data: 'hist:held:1',
     message: { message_id: 82, chat: { id: 10, type: 'private' }, text: 'history' },
   }, { update: { update_id: 803 } });
-  assert.match(first.text, /^Packages you held for others:\n\nFor Guest 1 · picked up 01\.06\.2026 12:00/);
+  assert.match(first.text, /^<b>Packages you held for others:<\/b>\n\n• For Guest 1 · picked up 01\.06\.2026 12:00/);
   assert.deepEqual(first.reply_markup.inline_keyboard[0], [
     { text: 'Next ➡️', callback_data: 'hist:held:2' },
   ]);

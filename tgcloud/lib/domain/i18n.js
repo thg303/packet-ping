@@ -1,4 +1,5 @@
 export const DEFAULT_LANGUAGE = 'de';
+export const HTML_PARSE_MODE = 'HTML';
 
 export const translations = {
   de: {
@@ -46,7 +47,7 @@ export const translations = {
     legal_back_button: '⬅️ Zurück',
     fallback_text: 'Das habe ich nicht verstanden. Nutze bitte das Menü.',
     fallback_menu_button: '🏠 Menü',
-    household_text: 'Dein Haushalt:\n\n{aliases}\n\nNachbarn können alle hier aufgeführten Personen über ihren Namen finden. Alle aktiven Mitglieder erhalten Benachrichtigungen in ihrem eigenen Chat.',
+    household_text: '<b>Dein Haushalt:</b>\n\n{aliases}\n\n<i>Nachbarn können alle hier aufgeführten Personen über ihren Namen finden. Alle aktiven Mitglieder erhalten Benachrichtigungen in ihrem eigenen Chat.</i>',
     household_alias_you: '{name} (du)',
     household_alias_telegram: '{name} 📱',
     household_add_button: '➕ Person hinzufügen',
@@ -81,7 +82,7 @@ export const translations = {
     package_marked_text: '✅ Als abgeholt markiert.',
     package_marked_detail_text: '✅ Paket für {person_name} bei {holder_name} (Wohnung {holder_flat}) abgeholt.',
     mine_header: '📬 Wartende Pakete für dich:',
-    mine_package_line: '📦 Bei {holder_name} (Wohnung {holder_flat})\n🕒 Erhalten {time}',
+    mine_package_line: '📦 <b>Bei {holder_name}</b> (Wohnung {holder_flat})\n🕒 Erhalten {time}',
     mine_plan_button: '🏠 Grundriss · {holder_name}',
     mine_empty_text: 'Keine Pakete warten auf dich.',
     picked_up_from_button: '✅ Abgeholt von {holder_name}',
@@ -173,7 +174,7 @@ export const translations = {
     legal_back_button: '⬅️ Back',
     fallback_text: "I didn't get that. Use the menu.",
     fallback_menu_button: '🏠 Menu',
-    household_text: 'Your household:\n\n{aliases}\n\nNeighbours can find everyone listed here by name. Every active member receives notifications in their own chat.',
+    household_text: '<b>Your household:</b>\n\n{aliases}\n\n<i>Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.</i>',
     household_alias_you: '{name} (you)',
     household_alias_telegram: '{name} 📱',
     household_add_button: '➕ Add person',
@@ -208,7 +209,7 @@ export const translations = {
     package_marked_text: '✅ Marked as picked up.',
     package_marked_detail_text: '✅ Picked up package for {person_name} from {holder_name} (flat {holder_flat}).',
     mine_header: '📬 Packages waiting for you:',
-    mine_package_line: '📦 Held by {holder_name} (flat {holder_flat})\n🕒 Received {time}',
+    mine_package_line: '📦 <b>Held by {holder_name}</b> (flat {holder_flat})\n🕒 Received {time}',
     mine_plan_button: '🏠 Floor plan · {holder_name}',
     mine_empty_text: 'No packages are waiting for you.',
     picked_up_from_button: '✅ Picked up from {holder_name}',
@@ -300,7 +301,7 @@ export const translations = {
     legal_back_button: '⬅️ Назад',
     fallback_text: 'Я этого не понял. Используйте меню.',
     fallback_menu_button: '🏠 Меню',
-    household_text: 'Ваше домохозяйство:\n\n{aliases}\n\nСоседи могут найти всех перечисленных здесь по имени. Каждый активный участник получает уведомления в свой чат.',
+    household_text: '<b>Ваше домохозяйство:</b>\n\n{aliases}\n\n<i>Соседи могут найти всех перечисленных здесь по имени. Каждый активный участник получает уведомления в свой чат.</i>',
     household_alias_you: '{name} (вы)',
     household_alias_telegram: '{name} 📱',
     household_add_button: '➕ Добавить человека',
@@ -335,7 +336,7 @@ export const translations = {
     package_marked_text: '✅ Отмечено как полученное.',
     package_marked_detail_text: '✅ Посылка для {person_name} у {holder_name} (квартира {holder_flat}) получена.',
     mine_header: '📬 Посылки, ожидающие вас:',
-    mine_package_line: '📦 У {holder_name} (квартира {holder_flat})\n🕒 Получено {time}',
+    mine_package_line: '📦 <b>У {holder_name}</b> (квартира {holder_flat})\n🕒 Получено {time}',
     mine_plan_button: '🏠 План · {holder_name}',
     mine_empty_text: 'Нет посылок, ожидающих вас.',
     picked_up_from_button: '✅ Забрал у {holder_name}',
@@ -427,7 +428,7 @@ export const translations = {
     legal_back_button: '⬅️ Назад',
     fallback_text: 'Я цього не зрозумів. Скористайтеся меню.',
     fallback_menu_button: '🏠 Меню',
-    household_text: 'Ваше домогосподарство:\n\n{aliases}\n\nСусіди можуть знайти всіх перелічених тут за іменем. Кожен активний учасник отримує сповіщення у свій чат.',
+    household_text: '<b>Ваше домогосподарство:</b>\n\n{aliases}\n\n<i>Сусіди можуть знайти всіх перелічених тут за іменем. Кожен активний учасник отримує сповіщення у свій чат.</i>',
     household_alias_you: '{name} (ви)',
     household_alias_telegram: '{name} 📱',
     household_add_button: '➕ Додати людину',
@@ -462,7 +463,7 @@ export const translations = {
     package_marked_text: '✅ Позначено як отримане.',
     package_marked_detail_text: '✅ Посилку для {person_name} у {holder_name} (квартира {holder_flat}) отримано.',
     mine_header: '📬 Посилки, що чекають на вас:',
-    mine_package_line: '📦 У {holder_name} (квартира {holder_flat})\n🕒 Отримано {time}',
+    mine_package_line: '📦 <b>У {holder_name}</b> (квартира {holder_flat})\n🕒 Отримано {time}',
     mine_plan_button: '🏠 План · {holder_name}',
     mine_empty_text: 'Немає посилок, що чекають на вас.',
     picked_up_from_button: '✅ Забрав у {holder_name}',
@@ -554,7 +555,7 @@ export const translations = {
     legal_back_button: '⬅️ Geri',
     fallback_text: 'Bunu anlamadım. Menüyü kullanın.',
     fallback_menu_button: '🏠 Menü',
-    household_text: 'Haneniz:\n\n{aliases}\n\nKomşular burada listelenen herkesi adıyla bulabilir. Her aktif üye bildirimleri kendi sohbetinde alır.',
+    household_text: '<b>Haneniz:</b>\n\n{aliases}\n\n<i>Komşular burada listelenen herkesi adıyla bulabilir. Her aktif üye bildirimleri kendi sohbetinde alır.</i>',
     household_alias_you: '{name} (siz)',
     household_alias_telegram: '{name} 📱',
     household_add_button: '➕ Kişi ekle',
@@ -589,7 +590,7 @@ export const translations = {
     package_marked_text: '✅ Alındı olarak işaretlendi.',
     package_marked_detail_text: '✅ {person_name} için paket {holder_name} adresinden alındı (daire {holder_flat}).',
     mine_header: '📬 Sizi bekleyen paketler:',
-    mine_package_line: '📦 {holder_name} (daire {holder_flat}) adresinde\n🕒 Alındı {time}',
+    mine_package_line: '📦 <b>{holder_name}</b> (daire {holder_flat}) adresinde\n🕒 Alındı {time}',
     mine_plan_button: '🏠 Kat planı · {holder_name}',
     mine_empty_text: 'Sizi bekleyen paket yok.',
     picked_up_from_button: '✅ {holder_name} adresinden alındı',
@@ -681,7 +682,7 @@ export const translations = {
     legal_back_button: '⬅️ رجوع',
     fallback_text: 'لم أفهم ذلك. استخدم القائمة.',
     fallback_menu_button: '🏠 القائمة',
-    household_text: 'أسرتك:\n\n{aliases}\n\nيمكن للجيران العثور على كل من هو مدرج هنا بالاسم. يتلقى كل عضو نشط الإشعارات في محادثته الخاصة.',
+    household_text: '<b>أسرتك:</b>\n\n{aliases}\n\n<i>يمكن للجيران العثور على كل من هو مدرج هنا بالاسم. يتلقى كل عضو نشط الإشعارات في محادثته الخاصة.</i>',
     household_alias_you: '{name} (أنت)',
     household_alias_telegram: '{name} 📱',
     household_add_button: '➕ إضافة شخص',
@@ -716,7 +717,7 @@ export const translations = {
     package_marked_text: '✅ تم وضع علامة كمستلم.',
     package_marked_detail_text: '✅ تم استلام طرد {person_name} من {holder_name} (شقة {holder_flat}).',
     mine_header: '📬 الطرود التي بانتظارك:',
-    mine_package_line: '📦 عند {holder_name} (شقة {holder_flat})\n🕒 استُلم {time}',
+    mine_package_line: '📦 <b>عند {holder_name}</b> (شقة {holder_flat})\n🕒 استُلم {time}',
     mine_plan_button: '🏠 مخطط الشقة · {holder_name}',
     mine_empty_text: 'لا توجد طرود بانتظارك.',
     picked_up_from_button: '✅ تم الاستلام من {holder_name}',
@@ -793,11 +794,45 @@ export function isolateMixedDirection(languageCode, value) {
   return `\u2068${text}\u2069`;
 }
 
-export function translate(languageCode, key, table = translations, params) {
+export function escapeHtml(value) {
+  return String(value).replace(/[&<>]/g, (character) => (
+    character === '&' ? '&amp;' : character === '<' ? '&lt;' : '&gt;'
+  ));
+}
+
+export function htmlText(languageCode, value) {
+  return isolateMixedDirection(languageCode, escapeHtml(value));
+}
+
+const RAW_HTML = Symbol('rawHtml');
+
+export function rawHtml(value) {
+  return { [RAW_HTML]: String(value) };
+}
+
+function resolveTemplate(languageCode, key, table) {
   const language = resolveLanguage(languageCode);
   const template = table[language]?.[key] ?? table[DEFAULT_LANGUAGE]?.[key] ?? key;
+  return { language, template };
+}
+
+export function translate(languageCode, key, table = translations, params) {
+  const { language, template } = resolveTemplate(languageCode, key, table);
   if (!params || typeof template !== 'string') return template;
   return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name) => (
     Object.hasOwn(params, name) ? isolateMixedDirection(language, params[name]) : match
   ));
+}
+
+export function translateHtml(languageCode, key, table = translations, params) {
+  const { language, template } = resolveTemplate(languageCode, key, table);
+  if (!params || typeof template !== 'string') return template;
+  return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name) => {
+    if (!Object.hasOwn(params, name)) return match;
+    const value = params[name];
+    if (value && typeof value === 'object' && Object.hasOwn(value, RAW_HTML)) {
+      return value[RAW_HTML];
+    }
+    return htmlText(language, value);
+  });
 }

@@ -1,7 +1,11 @@
 import { api } from 'sdk';
 
 import { canNotifyMember } from './domain/auth.js';
-import { translate, translations } from './domain/i18n.js';
+import {
+  HTML_PARSE_MODE,
+  translateHtml,
+  translations,
+} from './domain/i18n.js';
 import { deliverNotifications } from './domain/notifications.js';
 import { packageNotificationScreen } from './domain/screens.js';
 import { writeLog } from './log.js';
@@ -12,6 +16,10 @@ import { sendPlanPhoto } from './telegram.js';
 
 function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
+}
+
+function visibleLength(html) {
+  return String(html).replace(/<\/?[a-z][^>]*>/gi, '').length;
 }
 
 async function isStillNotifiable(member) {
@@ -56,13 +64,14 @@ export async function notifyPackageWaiting({
         holderNote,
         packageId,
       });
-      if (planState && screen.text.length <= 1024) {
+      if (planState && visibleLength(screen.text) <= 1024) {
         try {
           const sent = await sendPlanPhoto({
             chatId: member.privateChatId,
             blob: planState.blob,
             fileId: planState.fileId,
             caption: screen.text,
+            parseMode: HTML_PARSE_MODE,
             replyMarkup: screen.reply_markup,
           });
           if (!sent.ok) throw new Error('PLAN_UNAVAILABLE');
@@ -106,6 +115,7 @@ export async function notifyPackageWaiting({
       await api.sendMessage({
         chat_id: member.privateChatId,
         text: fallback.text,
+        parse_mode: HTML_PARSE_MODE,
         reply_markup: fallback.reply_markup,
       });
     },
@@ -117,6 +127,7 @@ async function sendStatusNotice(member, text) {
   const sent = await api.sendMessage({
     chat_id: member.privateChatId,
     text,
+    parse_mode: HTML_PARSE_MODE,
   });
   if (!Number.isSafeInteger(sent?.message_id)
     || !Number.isSafeInteger(member.telegramUserId)
@@ -173,7 +184,7 @@ export async function notifyPackagePickedUp(members, personName, ctx) {
     send: async (member) => {
       await sendStatusNotice(
         member,
-        translate(member.language, 'package_picked_up_notify', translations, {
+        translateHtml(member.language, 'package_picked_up_notify', translations, {
           person_name: personName,
         }),
       );
@@ -189,7 +200,7 @@ export async function notifyPackageCancelledMembers(members) {
     send: async (member) => {
       await sendStatusNotice(
         member,
-        translate(member.language, 'package_cancelled_text', translations),
+        translateHtml(member.language, 'package_cancelled_text', translations),
       );
     },
     onOutcome: notifyOutcomeLogger('package_cancelled_notify'),
@@ -213,7 +224,7 @@ export async function notifyMembersWithKey({
     send: async (member) => {
       await sendStatusNotice(
         member,
-        translate(member.language, key, translations, params),
+        translateHtml(member.language, key, translations, params),
       );
     },
     onOutcome: notifyOutcomeLogger(event),
@@ -240,7 +251,7 @@ export async function notifyMemberJoined(householdId, memberId, ctx) {
     send: async (other) => {
       await sendStatusNotice(
         other,
-        translate(other.language, 'member_joined_notify', translations),
+        translateHtml(other.language, 'member_joined_notify', translations),
       );
     },
     onOutcome: notifyOutcomeLogger('member_joined_notify'),

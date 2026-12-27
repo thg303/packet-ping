@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  escapeHtml,
+  htmlText,
   isRtlLanguage,
   isSupportedLanguage,
   isolateMixedDirection,
+  rawHtml,
   resolveLanguage,
   translate,
+  translateHtml,
   translations,
 } from '../tgcloud/lib/domain/i18n.js';
 
@@ -335,6 +339,24 @@ test('isolates mixed-direction values for Arabic while leaving other languages u
   assert.equal(
     translate('en', 'main_menu_text', undefined, { name: 'Ada' }),
     'Hi Ada! What would you like to do?',
+  );
+});
+
+test('escapes HTML in interpolated values exactly once', () => {
+  assert.equal(escapeHtml('<b>Ada & Bo</b>'), '&lt;b&gt;Ada &amp; Bo&lt;/b&gt;');
+  assert.equal(escapeHtml('&lt;already&gt;'), '&amp;lt;already&amp;gt;');
+  assert.equal(
+    translateHtml('en', 'household_alias_you', translations, { name: '<b>Ada & Bo</b>' }),
+    '&lt;b&gt;Ada &amp; Bo&lt;/b&gt; (you)',
+  );
+  assert.equal(
+    translateHtml('ar', 'household_alias_you', translations, { name: '<b>Ada</b>' }),
+    '\u2068&lt;b&gt;Ada&lt;/b&gt;\u2069 (أنت)',
+  );
+  assert.equal(htmlText('en', '<tag>'), '&lt;tag&gt;');
+  assert.equal(
+    translateHtml('en', 'household_text', translations, { aliases: rawHtml('<b>Ada</b>') }),
+    '<b>Your household:</b>\n\n<b>Ada</b>\n\n<i>Neighbours can find everyone listed here by name. Every active member receives notifications in their own chat.</i>',
   );
 });
 

@@ -1,7 +1,12 @@
 import { api } from 'sdk';
 
 import { requireMember } from '../lib/auth.js';
-import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
+import {
+  HTML_PARSE_MODE,
+  resolveLanguage,
+  translate,
+  translations,
+} from '../lib/domain/i18n.js';
 import { parseLanguageCommand } from '../lib/domain/language.js';
 import { parseCancelCommand, parseMenuCommand } from '../lib/domain/navigation.js';
 import { normalizeAliasLabel } from '../lib/domain/normalize.js';
@@ -58,6 +63,7 @@ function errorName(error) {
 
 async function sendReply(reply, event, fields, ctx) {
   const payload = { chat_id: reply.chatId, text: reply.text };
+  if (!reply.plain) payload.parse_mode = HTML_PARSE_MODE;
   if (reply.reply_markup) payload.reply_markup = reply.reply_markup;
 
   if (!ctx?.update) {
@@ -615,7 +621,7 @@ async function handleOwnerPhoto(message, chatType, ctx) {
     return ignore('ignored_invalid_photo');
   }
   if (!selected) return ignore('ignored_invalid_photo');
-  return sendReply({ chatId, text: selected.fileId }, 'owner_plan_file_id', fields, ctx);
+  return sendReply({ chatId, text: selected.fileId, plain: true }, 'owner_plan_file_id', fields, ctx);
 }
 
 export default async function handleMessage(message, ctx = {}) {

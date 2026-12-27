@@ -7,7 +7,13 @@ import { addressLabelFor } from '../lib/domain/address-label.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
 import { formatHistoryTime, formatReceivedTime } from '../lib/domain/format.js';
-import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
+import {
+  HTML_PARSE_MODE,
+  htmlText,
+  resolveLanguage,
+  translate,
+  translations,
+} from '../lib/domain/i18n.js';
 import { buildDeepLink } from '../lib/domain/invitations.js';
 import {
   accountDeleteConfirmScreen,
@@ -27,6 +33,7 @@ import {
   mineScreen,
   nameScreen,
   packageMarkedScreen,
+  packageMarkedToastText,
   pickupNoteEditScreen,
   pickupScreen,
   pickupTimesEditScreen,
@@ -107,6 +114,7 @@ async function editScreen(query, ctx, screen, event, fields) {
     chat_id: chatId,
     message_id: messageId,
     text: screen.text,
+    parse_mode: HTML_PARSE_MODE,
     reply_markup: screen.reply_markup ?? { inline_keyboard: [] },
   };
 
@@ -136,6 +144,7 @@ async function editPhotoCaption(query, ctx, screen, event, fields) {
     chat_id: chatId,
     message_id: messageId,
     caption: screen.text,
+    parse_mode: HTML_PARSE_MODE,
     reply_markup: screen.reply_markup ?? { inline_keyboard: [] },
   };
 
@@ -186,6 +195,7 @@ async function sendScreenMessage(query, ctx, screen, event, fields) {
   const payload = {
     chat_id: query.message?.chat?.id,
     text: screen.text,
+    parse_mode: HTML_PARSE_MODE,
     reply_markup: screen.reply_markup ?? { inline_keyboard: [] },
   };
 
@@ -418,7 +428,8 @@ async function deliverPackagePlan(query, ctx, member, packageId, fields) {
       chatId: member.privateChatId,
       blob: plan.blob,
       fileId: plan.fileId,
-      caption: addressLabelFor(member.language, plan.addressLabel),
+      caption: htmlText(member.language, addressLabelFor(member.language, plan.addressLabel)),
+      parseMode: HTML_PARSE_MODE,
       replyMarkup: {
         inline_keyboard: [[{
           text: translate(member.language, 'mine_back_button', translations),
@@ -551,15 +562,16 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       }
     }
     const marked = packageMarkedScreen(member.language, details);
+    const markedToast = packageMarkedToastText(member.language, details);
     if (fromMine) {
-      await answer(marked.text);
+      await answer(markedToast);
       return editMineScreen(query, ctx, member, fields);
     }
     const deleted = await deleteMessage(query, ctx, 'package_marked', {
       ...fields,
       language: member.language,
     });
-    await answer(marked.text);
+    await answer(markedToast);
     if (deleted) return deleted;
     if (photoMessage) {
       return editPhotoCaption(query, ctx, marked, 'package_marked_fallback', {
