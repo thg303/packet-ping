@@ -19,7 +19,7 @@ The menu has these actions:
 
 - `📦 I received a package` — tell a neighbour that you are holding a package for them.
 - `📬 Packages for me` — see packages waiting for your household and mark them picked up.
-- `🕘 History` — see packages your household received and held for others.
+- `📜 History` — see packages your household received and held for others.
 - `🏠 My household` — manage the names neighbours can search for.
 - `🕒 Pickup times` — set when you can receive packages and an optional note.
 - `⚙️ Account` — pause notifications or delete your account.
@@ -45,7 +45,7 @@ Picked-up packages stay in your household's history until the household is delet
 
 ## Package history
 
-Tap `🕘 History` to see packages your household received and packages your household held for others. Both lists show picked-up packages only, newest first, 10 per page. Waiting packages stay in `📬 Packages for me`.
+Tap `📜 History` to see packages your household received and packages your household held for others. Both lists show picked-up packages only, newest first, 10 per page. Waiting packages stay in `📬 Packages for me`.
 
 History belongs to the household, so every active member sees the same lists. Names shown for recipients are the names selected when the package was reported, so later renames do not change the history.
 

@@ -135,7 +135,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 | 1 | 📬 Packages for me | `pkg:mine` | `mine` |
 | 2 | 🏠 My household | `hh:open` | `household` |
 | 2 | 🕒 Pickup times | `times:open` | `pickup` |
-| 3 | 🕘 History | `hist:open` | `history` |
+| 3 | 📜 History | `hist:open` | `history` |
 | 3 | ⚙️ Account | `acct:open` | `account` |
 | 4 | 🔒 Privacy and legal | `legal:open` | `legal` |
 

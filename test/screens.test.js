@@ -74,7 +74,7 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
           { text: '🕒 Pickup times', callback_data: 'times:open' },
         ],
         [
-          { text: '🕘 History', callback_data: 'hist:open' },
+          { text: '📜 History', callback_data: 'hist:open' },
           { text: '⚙️ Account', callback_data: 'acct:open' },
         ],
         [
