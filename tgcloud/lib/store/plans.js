@@ -102,5 +102,5 @@ export async function getPlanForPackage({ telegramUserId, packageId }) {
   const plan = apartmentPlan(apartment);
   if (!plan) return { kind: 'no_plan' };
 
-  return { kind: 'ok', ...plan };
+  return { kind: 'ok', ...plan, addressLabel: apartment.addressLabel };
 }

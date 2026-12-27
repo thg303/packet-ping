@@ -202,9 +202,11 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 **Trigger:** `pkg:mine`.
 
 **Text (packages waiting):**
-> Packages waiting for you:
+> 📬 Packages waiting for you:
 >
-> {for each package: "Held by {holder_name} (flat {holder_flat}) · received {weekday} {HH:MM}"}
+> {for each package, separated by a blank line:
+> 📦 Held by {holder_name} (flat {holder_flat})
+> 🕒 Received {weekday} {HH:MM}}
 
 **Text (none):**
 > No packages are waiting for you.
@@ -215,10 +217,25 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
+| one row per package whose holding apartment has a plan | 🏠 Floor plan · {holder_name} | `pkg:plan:<package_id>` | `plan` |
 | one row per package | ✅ Picked up from {holder_name} | `pkg:picked:<package_id>` | `mine` (refreshed) |
 | last | ⬅️ Back | `menu:main` | `main_menu` |
 
-**Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. On the first successful pickup, every active unpaused member of the holding household is notified per section 6. A package's notification message is deleted and the callback shows a detailed pickup confirmation toast (section 6).
+**Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. On the first successful pickup, every active unpaused member of the holding household is notified per section 6. A package's notification message is deleted and the callback shows a detailed pickup confirmation toast (section 6). The floor plan row is shown only when the holding apartment has a plan; tapping it opens `plan` using the same authorized `pkg:plan:<package_id>` flow as the notification fallback.
+
+### plan
+
+**Trigger:** `pkg:plan:<package_id>` from `mine` or a fallback package notification.
+
+**Photo:** the holding apartment's floor plan image, with the holding apartment's `address_label` as the caption.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | ⬅️ Back | `pkg:planback` | `mine` |
+
+**Behaviour:** only an active member of the recipient household can open the plan. Opening it replaces the message that carried the button: send the captioned photo with the Back button, then delete the old message, so the chat does not gain an extra stacked screen that pushes earlier screens upward. If sending the photo fails, the old screen stays. The plan photo is not part of package history. Pressing Back deletes the plan photo and sends a fresh `mine` screen; if deleting the plan photo fails, `mine` is still sent.
 
 ### history
 
@@ -452,7 +469,7 @@ The policy and terms are hosted pages, so these are URL buttons, not callbacks.
 
 Sent when a neighbour selects an alias in `results`: to the selected member if the alias belongs to a Telegram account, otherwise to every active, unpaused member of the recipient household.
 
-**Photo:** when the holding apartment has a plan, the notification is sent as one photo message with that plan image and the text below as the caption. No separate plan message is sent. If photo delivery fails, fall back to the text message below with a `🏠 View floor plan` button (`pkg:plan:<package_id>`).
+**Photo:** when the holding apartment has a plan, the notification is sent as one photo message with that plan image and the text below as the caption. No separate plan message is sent. If photo delivery fails, fall back to the text message below with a `🏠 View floor plan` button (`pkg:plan:<package_id>`), which opens the `plan` screen and replaces the notification.
 
 **Text:**
 > 📦 A package for {person_name} is waiting at {holder_name} (flat {holder_flat}).
@@ -516,6 +533,8 @@ flowchart TD
 
   main_menu -->|pkg:mine| mine
   mine -->|pkg:picked:package_id| mine
+  mine -->|pkg:plan:package_id| plan
+  plan -->|pkg:planback| mine
 
   main_menu -->|hist:open| history
   history -->|hist:received:page| history_received
@@ -553,7 +572,8 @@ flowchart TD
 | `hist:received:<page>` | Show received package history page |
 | `hist:held:<page>` | Show held-for-others package history page |
 | `pkg:picked:<package_id>` | Mark a package as picked up |
-| `pkg:plan:<package_id>` | Fallback/legacy: send the holding apartment floor plan to a recipient household member in package context |
+| `pkg:plan:<package_id>` | Open the holding apartment floor plan screen for a recipient household member in package context (notification fallback and `Packages for me`) |
+| `pkg:planback` | Close the floor plan screen and show `Packages for me` |
 | `hh:open` | Show the household |
 | `hh:add` | Add a non-Telegram delivery alias or invite a Telegram member |
 | `hh:invite` | Issue a 48-hour delegated invitation link |

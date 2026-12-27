@@ -286,14 +286,25 @@ export function mineScreen(language, packages) {
         holder_flat: pkg.holderFlat,
         time: pkg.receivedTime,
       }))
-      .join('\n')}`
+      .join('\n\n')}`
     : translate(language, 'mine_empty_text', translations);
-  const rows = packages.map((pkg) => [{
-    text: translate(language, 'picked_up_from_button', translations, {
-      holder_name: pkg.holderName,
-    }),
-    callback_data: formatCallbackData('pkg:picked', pkg.id),
-  }]);
+  const rows = [];
+  for (const pkg of packages) {
+    if (pkg.hasPlan) {
+      rows.push([{
+        text: translate(language, 'mine_plan_button', translations, {
+          holder_name: pkg.holderName,
+        }),
+        callback_data: formatCallbackData('pkg:plan', pkg.id),
+      }]);
+    }
+    rows.push([{
+      text: translate(language, 'picked_up_from_button', translations, {
+        holder_name: pkg.holderName,
+      }),
+      callback_data: formatCallbackData('pkg:picked', pkg.id),
+    }]);
+  }
   rows.push([button(language, 'mine_back_button', 'menu:main')]);
   return { text, reply_markup: keyboard(rows) };
 }
@@ -301,7 +312,9 @@ export function mineScreen(language, packages) {
 export function isMineScreenText(text) {
   if (typeof text !== 'string') return false;
   return Object.values(translations).some((strings) => (
-    text.startsWith(strings.mine_header) || text === strings.mine_empty_text
+    text.startsWith(strings.mine_header)
+    || text.startsWith(strings.mine_header.replace(/^📬\s*/u, ''))
+    || text === strings.mine_empty_text
   ));
 }
 

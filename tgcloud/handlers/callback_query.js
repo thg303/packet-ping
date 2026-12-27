@@ -374,6 +374,7 @@ async function mineScreenFor(member) {
     holderName: pkg.holderName,
     holderFlat: pkg.holderFlat,
     receivedTime: formatReceivedTime(member.language, pkg.createdAt),
+    hasPlan: pkg.hasPlan,
   })));
 }
 
@@ -397,7 +398,7 @@ async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields)
   });
 }
 
-async function deliverPackagePlan(ctx, member, packageId, fields) {
+async function deliverPackagePlan(query, ctx, member, packageId, fields) {
   try {
     const plan = await getPlanForPackage({
       telegramUserId: member.telegramUserId,
@@ -415,9 +416,22 @@ async function deliverPackagePlan(ctx, member, packageId, fields) {
       chatId: member.privateChatId,
       blob: plan.blob,
       fileId: plan.fileId,
+      caption: plan.addressLabel,
+      replyMarkup: {
+        inline_keyboard: [[{
+          text: translate(member.language, 'mine_back_button', translations),
+          callback_data: 'pkg:planback',
+        }]],
+      },
     });
     if (sent.ok && sent.cacheFileId && sent.cacheFileId !== plan.fileId) {
       await setPlanFileId({ apartmentId: plan.apartmentId, fileId: sent.cacheFileId });
+    }
+    if (sent.ok) {
+      await deleteMessage(query, ctx, 'package_plan_replace', {
+        ...fields,
+        language: member.language,
+      });
     }
     writeLog('package_plan', {
       ...fields,
@@ -462,7 +476,18 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
   }
 
   if (parsed.key === 'pkg:plan') {
-    return deliverPackagePlan(ctx, member, parsed.id, {
+    return deliverPackagePlan(query, ctx, member, parsed.id, {
+      ...fields,
+      language: member.language,
+    });
+  }
+
+  if (parsed.key === 'pkg:planback') {
+    await deleteMessage(query, ctx, 'package_plan_back', {
+      ...fields,
+      language: member.language,
+    });
+    return sendScreenMessage(query, ctx, await mineScreenFor(member), 'mine', {
       ...fields,
       language: member.language,
     });

@@ -37,7 +37,7 @@ If you cannot find the recipient, do not guess. Leave the package as usual or sp
 
 ## Packages for you
 
-Tap `📬 Packages for me` to see packages waiting for your household, including who is holding each one, their flat, and when it was received. When you have collected a package, tap `✅ Picked up from …`.
+Tap `📬 Packages for me` to see packages waiting for your household, including who is holding each one, their flat, and when it was received. When the holding flat has a floor plan, tap `🏠 Floor plan · …` to open the plan with the flat as its caption and a `⬅️ Back` button to return to your packages. When you have collected a package, tap `✅ Picked up from …`.
 
 Any active member of your household can mark a package as picked up. The notification message is then deleted and a short confirmation shows which package was picked up. The active members of the household holding the package are notified that it was picked up.
 

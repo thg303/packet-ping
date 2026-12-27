@@ -320,23 +320,36 @@ test('adds holder pickup times and note to the package notification when set', (
   });
 });
 
-test('builds the mine screen with waiting packages and an empty state', () => {
-  const populated = mineScreen('en', [{
-    id: 42,
-    holderName: 'Ada',
-    holderFlat: 'Flat 1',
-    receivedTime: 'Mon 18:05',
-  }]);
+test('builds the mine screen with package cards and plan buttons only when plans exist', () => {
+  const populated = mineScreen('en', [
+    {
+      id: 42,
+      holderName: 'Ada',
+      holderFlat: 'Flat 1',
+      receivedTime: 'Mon 18:05',
+      hasPlan: true,
+    },
+    {
+      id: 43,
+      holderName: 'Ben',
+      holderFlat: 'Flat 2',
+      receivedTime: 'Tue 09:00',
+      hasPlan: false,
+    },
+  ]);
   assert.deepEqual(populated, {
-    text: 'Packages waiting for you:\n\nHeld by Ada (flat Flat 1) · received Mon 18:05',
+    text: '📬 Packages waiting for you:\n\n📦 Held by Ada (flat Flat 1)\n🕒 Received Mon 18:05\n\n📦 Held by Ben (flat Flat 2)\n🕒 Received Tue 09:00',
     reply_markup: {
       inline_keyboard: [
+        [{ text: '🏠 Floor plan · Ada', callback_data: 'pkg:plan:42' }],
         [{ text: '✅ Picked up from Ada', callback_data: 'pkg:picked:42' }],
+        [{ text: '✅ Picked up from Ben', callback_data: 'pkg:picked:43' }],
         [{ text: '⬅️ Back', callback_data: 'menu:main' }],
       ],
     },
   });
   assert.equal(isMineScreenText(populated.text), true);
+  assert.equal(isMineScreenText('Packages waiting for you:\n\nHeld by Ada'), true);
   assert.deepEqual(mineScreen('en', []), {
     text: 'No packages are waiting for you.',
     reply_markup: {
@@ -531,6 +544,7 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
         holderName: 'Ada',
         holderFlat: '3B',
         receivedTime: 'Mon 18:05',
+        hasPlan: true,
       }]),
       historyMenuScreen(language),
       historyScreen(language, 'received', [{

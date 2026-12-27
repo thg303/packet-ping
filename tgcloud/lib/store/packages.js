@@ -82,10 +82,17 @@ export async function listWaitingPackagesForHousehold(householdId) {
       buildingId: row.buildingId,
       householdId: row.holdingHouseholdId,
     });
+    const plan = holding
+      ? await db.select({ id: apartments.id }).from(apartments).where(and(
+        eq(apartments.id, holding.household.apartmentId),
+        isNotNull(apartments.planBlob),
+      )).get()
+      : null;
     result.push({
       ...row,
       holderName: holding?.holderName ?? '',
       holderFlat: holding?.holderFlat ?? '',
+      hasPlan: Boolean(plan),
     });
   }
   return result;

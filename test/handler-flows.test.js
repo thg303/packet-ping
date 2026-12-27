@@ -442,10 +442,39 @@ test('package notification sends the holding apartment plan inline to the select
     message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
   }, { update: { update_id: 612 } });
   assert.deepEqual(delivered, { kind: 'sent' });
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{
+    chat_id: 20,
+    message_id: 77,
+  }]);
   assert.deepEqual(runtimeSdkState().photoMessages, [{
     chat_id: 20,
     photo: 'holder-plan-id',
+    caption: 'Flat 1',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'pkg:planback' }]],
+    },
   }]);
+
+  resetRuntimeSdk();
+  const back = await handleCallbackQuery({
+    id: 'cb-plan-back',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:planback',
+    message: {
+      message_id: 79,
+      chat: { id: 20, type: 'private' },
+      photo: [{ file_id: 'holder-plan-id', width: 800, height: 600 }],
+      caption: 'Flat 1',
+    },
+  }, { update: { update_id: 614 } });
+  assert.match(back.text, /^📬 Packages waiting for you:/);
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{
+    chat_id: 20,
+    message_id: 79,
+  }]);
+  assert.equal(runtimeSdkState().sentMessages.length, 1);
+  assert.match(runtimeSdkState().sentMessages[0].text, /^📬 Packages waiting for you:/);
+  assert.deepEqual(runtimeSdkState().sentMessages[0].reply_markup, back.reply_markup);
 
   resetRuntimeSdk();
   const denied = await handleCallbackQuery({
@@ -655,6 +684,101 @@ test('picking up from Packages for me refreshes the screen and shows a detailed 
   );
 });
 
+test('packages-for-me shows a floor plan button only for waiting packages whose holding flat has a plan', async () => {
+  const fixture = pickupFixture();
+  resetRuntimeDb({
+    ...fixture,
+    members: [
+      ...fixture.members,
+      {
+        ...holder,
+        id: 5,
+        telegramUserId: 40,
+        privateChatId: 40,
+        householdId: 40,
+        language: 'en',
+      },
+    ],
+    households: [
+      ...fixture.households,
+      { id: 40, buildingId: 5, apartmentId: 3, status: 'active' },
+    ],
+    apartments: [
+      ...fixture.apartments,
+      {
+        id: 3,
+        buildingId: 5,
+        floor: '3',
+        addressLabel: 'Flat 3',
+        status: 'active',
+        planBlob: null,
+        planFileId: null,
+      },
+    ],
+    delivery_aliases: [
+      ...fixture.delivery_aliases,
+      {
+        id: 6,
+        householdId: 40,
+        apartmentId: 3,
+        memberId: 5,
+        displayLabel: 'Ben',
+        normalizedSearchLabel: 'ben',
+      },
+    ],
+    packages: [
+      packageRow,
+      {
+        ...packageRow,
+        id: 8,
+        holdingHouseholdId: 40,
+      },
+    ],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-mine-plan',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:mine',
+    message: { message_id: 79, chat: { id: 20, type: 'private' }, text: 'menu' },
+  }, { update: { update_id: 643 } });
+
+  const screen = runtimeSdkState().editedMessages.at(-1);
+  assert.equal(
+    screen.text,
+    '📬 Packages waiting for you:\n\n📦 Held by Owner (flat Flat 1)\n🕒 Received Mon 12:00\n\n📦 Held by Ben (flat Flat 3)\n🕒 Received Mon 12:00',
+  );
+  assert.deepEqual(screen.reply_markup.inline_keyboard, [
+    [{ text: '🏠 Floor plan · Owner', callback_data: 'pkg:plan:7' }],
+    [{ text: '✅ Picked up from Owner', callback_data: 'pkg:picked:7' }],
+    [{ text: '✅ Picked up from Ben', callback_data: 'pkg:picked:8' }],
+    [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+  ]);
+
+  resetRuntimeSdk();
+  const delivered = await handleCallbackQuery({
+    id: 'cb-mine-plan-open',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:plan:7',
+    message: { message_id: 79, chat: { id: 20, type: 'private' }, text: screen.text },
+  }, { update: { update_id: 644 } });
+
+  assert.deepEqual(delivered, { kind: 'sent' });
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{
+    chat_id: 20,
+    message_id: 79,
+  }]);
+  assert.deepEqual(runtimeSdkState().photoMessages, [{
+    chat_id: 20,
+    photo: 'holder-plan-id',
+    caption: 'Flat 1',
+    reply_markup: {
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'pkg:planback' }]],
+    },
+  }]);
+});
+
 test('packages-for-me from a photo notification opens a fresh text screen', async () => {
   resetRuntimeDb({
     members: [{ ...recipient, language: 'en' }],
@@ -688,7 +812,7 @@ test('packages-for-me from a photo notification opens a fresh text screen', asyn
   const sent = runtimeSdkState().sentMessages;
   assert.equal(sent.length, 1);
   assert.equal(sent[0].chat_id, 20);
-  assert.match(sent[0].text, /^Packages waiting for you:/);
+  assert.match(sent[0].text, /^📬 Packages waiting for you:/);
 });
 
 test('owner photo message returns the selected plan file id without writing plan state', async () => {
