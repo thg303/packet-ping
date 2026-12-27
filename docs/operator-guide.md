@@ -152,11 +152,67 @@ npx tgcloud run tasks/operatorRevoke '{
 - If the revoked member was the last active member, the household is deactivated: all household aliases are removed, unused delegated invitations are revoked, and waiting packages involving the household are cancelled with the other households notified.
 - Alias lookup is scoped to the apartment and matches on the normalized label. Outcomes: `revoked`, `revoked_deactivated`, `already_revoked`, or `alias_removed`. Safe failures include `BUILDING_NOT_FOUND`, `APARTMENT_NOT_FOUND`, `ALIAS_NOT_FOUND`, `ALIAS_AMBIGUOUS`, `MEMBER_NOT_FOUND`, and `MEMBER_REVOKE_RACE`.
 
+### List, create, update, and delete aliases
+
+Use `operatorAlias` for operator alias CRUD. Listing is global across the bot; create, update, and delete are scoped by `buildingKey` and `apartmentKey`, and normalized aliases must stay unique across the apartment.
+
+List every alias across all buildings and apartments:
+
+```sh
+npx tgcloud run tasks/operatorAlias '{
+  "action": "list"
+}'
+```
+
+Each returned row includes `buildingKey`, `apartmentKey`, `householdId`, `householdStatus`, `aliasId`, `alias`, `normalizedAlias`, `memberBacked`, and `telegramUserId` (for member-backed aliases, otherwise `null`).
+
+Create a non-Telegram alias in an active household using a `householdId` from the list:
+
+```sh
+npx tgcloud run tasks/operatorAlias '{
+  "action": "create",
+  "buildingKey": "pilot-building",
+  "apartmentKey": "apt-01",
+  "householdId": 10,
+  "alias": "Example Organization"
+}'
+```
+
+Rename an alias by targeting its current label:
+
+```sh
+npx tgcloud run tasks/operatorAlias '{
+  "action": "update",
+  "buildingKey": "pilot-building",
+  "apartmentKey": "apt-01",
+  "alias": "Example Organization",
+  "newAlias": "Example Group"
+}'
+```
+
+Delete an alias by targeting its current label:
+
+```sh
+npx tgcloud run tasks/operatorAlias '{
+  "action": "delete",
+  "buildingKey": "pilot-building",
+  "apartmentKey": "apt-01",
+  "alias": "Example Group"
+}'
+```
+
+- `create` returns `{ outcome: "created", alias }` and `update` returns `{ outcome: "updated", alias }`.
+- `delete` on a non-Telegram alias returns `{ outcome: "alias_removed", householdDeactivated: false }`.
+- `delete` on a member-backed alias delegates to the revocation path: it returns the same outcomes and effects as `operatorRevoke` (`revoked`, `revoked_deactivated`, or `already_revoked`), so an active member is never left without their own alias.
+- Alias changes notify active unpaused household members (`alias_notify_added`, `alias_notify_updated`, `alias_notify_removed`; revocation notices apply when a member-backed alias is deleted).
+- Safe failures include `INVALID_INPUT` (with the failing field path), `BUILDING_NOT_FOUND`, `APARTMENT_NOT_FOUND`, `HOUSEHOLD_NOT_FOUND`, `HOUSEHOLD_NOT_ACTIVE`, `ALIAS_NOT_FOUND`, `ALIAS_DUPLICATE`, `ALIAS_AMBIGUOUS`, and the revocation errors.
+
 ## 7. Recovery and household changes
 
 - If a household still has an active member, that member issues a delegated invitation (`🏠 My household` → `➕ Add person` → `🔗 Invite with a link`) for a replacement or additional Telegram account.
 - If a member cannot access their Telegram account, revoke that member with `operatorRevoke` first so the account conflict is cleared, then have a remaining member issue a delegated invitation.
 - If no active member remains, the household becomes `inactive` and its aliases are removed. To create a new household in that apartment, issue a fresh operator invitation for the apartment; a new household is created on acceptance. An inactive household itself is not reactivated.
+- To find an alias label or Telegram user ID, list all aliases with `tasks/operatorAlias` (`action: "list"`); each row includes its `buildingKey` and `apartmentKey`.
 - Conflicting claims are resolved offline by the organizer. The bot never transfers a household by name or old token.
 
 ## 8. Retention, cleanup, and the hourly schedule

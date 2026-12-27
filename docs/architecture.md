@@ -60,6 +60,7 @@ tgcloud/
     operatorPlan.js       # store apartment plan blob from a Telegram photo
     operatorOwner.js      # configure the bot owner's Telegram user ID
     operatorRevoke.js     # organizer revokes a member or removes an alias
+    operatorAlias.js      # organizer lists and CRUDs aliases
     operatorRecover.js    # organizer-issued replacement invitation
     operatorWipe.js       # destructive isolated-test-bot storage reset
   lib/
