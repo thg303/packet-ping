@@ -24,13 +24,18 @@ npx tgcloud migrate --safe
 
 - `push` deploys code and schedules atomically and never changes data. `migrate` is separate. There are no down migrations; rollback is redeploying the previous revision with `push` plus a forward-fix migration if needed.
 - The ADR-0027 migration drops `households.mailbox_key` and adds required `apartment_id` columns. On an existing database, wipe resident data first with `npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'`, then review `npx tgcloud migrate --dry-run` and apply the reviewed drop with `npx tgcloud migrate --yes`.
-- Before using the real bot, set the consent policy version in `tgcloud/lib/config.js` and configure the hosted privacy policy URL and the organizer contact in the bot database after migration:
+- Before using the real bot, set the consent policy version in `tgcloud/lib/config.js` and configure the hosted privacy policy URL and the organizer contact and Telegram username settings in the bot database after migration:
 
 ```sh
 npx tgcloud run tasks/operatorPolicyUrl '{ privacyPolicyUrl: "https://your-unlisted-policy-url" }'
 npx tgcloud run tasks/operatorContact '{ organizerContact: "Organizer, organizer@example.test" }'
-npx tgcloud run tasks/operatorOwner '{ ownerTelegramUserId: 123456789 }'
+npx tgcloud run tasks/operatorOwner '{
+  "ownerTelegramUserId": 123456789,
+  "organizerTelegramUsername": "@organizer"
+}'
 ```
+
+`operatorOwner` accepts `ownerTelegramUserId`, `organizerTelegramUsername`, or both; omitted values stay unchanged and at least one is required. The organizer username is stored without a leading `@` and must be 5 to 32 letters, digits, or underscores. It is required for new invitations and powers the onboarding screen's `@username` contact line.
 
 Check the stored values at any time with:
 
@@ -38,7 +43,7 @@ Check the stored values at any time with:
 npx tgcloud run tasks/operatorSettings '{}'
 ```
 
-`operatorSettings` prints `privacyPolicyUrl`, `organizerContact`, and `ownerTelegramUserId` (`null` when unset). `operatorWipe '{ "keepSettings": true }'` keeps these settings, including the owner ID; the default wipe removes them.
+`operatorSettings` prints `privacyPolicyUrl`, `organizerContact`, `organizerTelegramUsername`, and `ownerTelegramUserId` (`null` when unset). `operatorWipe '{ "keepSettings": true }'` keeps these settings, including the organizer username and owner ID; the default wipe removes them.
 
 The policy task validates HTTPS and its own logs and return value omit the URL. `tgcloud run` may echo task input locally, so keep its output and shell history private. The URL is not stored in public source, but anyone who receives the link can forward it. Configure the host with `X-Robots-Tag: noindex, nofollow` or an equivalent robots meta tag; this discourages indexing but does not restrict access. Make sure residents can open the notice before agreeing, and bump the consent policy version when it changes.
 
@@ -104,7 +109,7 @@ npx tgcloud run tasks/operatorInvite '{
 }'
 ```
 
-- `organizerContact` and `privacyNoticeUrl` are optional here: they fall back to the values stored with `operatorContact` and `operatorPolicyUrl`. Pass one to override the stored value for a single run; if neither the input nor the stored value is set, the run fails. The organizer contact is printed on the invitation, and the privacy notice URL is shared with residents, who can forward it. Do not commit the real URL to the public repository.
+- `organizerContact` and `privacyNoticeUrl` are optional here: they fall back to the values stored with `operatorContact` and `operatorPolicyUrl`. Pass one to override the stored value for a single run; if neither the input nor the stored value is set, the run fails. Issuance also requires the stored `organizerTelegramUsername` set with `operatorOwner`; it fails closed if unset. The organizer contact is printed on the invitation, and the privacy notice URL is shared with residents, who can forward it. Do not commit the real URL to the public repository.
 - Print or copy each complete printable block, place each invitation for the correct apartment, and keep the offline mapping to the apartment. Do not save raw links in shared logs, issues, or the repository.
 - Idempotency: retries with the same `requestId` return `already_processed` and print nothing. A second invitation request for an apartment with an open operator invitation returns `already_issued` and prints nothing.
 - Replacement: to revoke open operator invitations for an apartment and create a fresh one, use a new `requestId` with `"replace": true`. Revoked pending households are removed; only the new link is valid.
@@ -126,7 +131,7 @@ npx tgcloud run tasks/operatorPlan '{
 ```
 
 - Outcomes: `stored` (first plan), `replaced` (plan changed), `unchanged` (identical blob and file ID).
-- A holding apartment's plan is shown inline in the recipient household's package notification photo (with a `🏠 View floor plan` button only as a fallback); it never appears in search results or logs.
+- A holding apartment's plan is shown inline in the recipient household's package notification photo (with a `🏠 View floor plan` button only as a fallback) and on the resident's onboarding confirmation screen; it never appears in search results or logs.
 - Plans are stored in the database with no backup; a database loss requires re-uploading them.
 
 ## 6. Revoke a member or remove an alias

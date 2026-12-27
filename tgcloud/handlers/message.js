@@ -52,10 +52,17 @@ import {
   setPickupNote,
   setPickupTimes,
 } from '../lib/store/pickup.js';
+import { getHoldingContext } from '../lib/store/packages.js';
 import { redeemPendingInvitation, validateInvitation } from '../lib/store/redemption.js';
 import { saveSearchResults } from '../lib/store/searchContext.js';
-import { getOwnerTelegramUserId } from '../lib/store/operatorSettings.js';
+import { getHoldingPlanForHousehold, setPlanFileId } from '../lib/store/plans.js';
+import {
+  getOrganizerContact,
+  getOrganizerTelegramUsername,
+  getOwnerTelegramUserId,
+} from '../lib/store/operatorSettings.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
+import { sendPlanPhoto } from '../lib/telegram.js';
 
 function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
@@ -83,6 +90,110 @@ async function sendReply(reply, event, fields, ctx) {
     });
     return null;
   }
+}
+
+function photoScreenPayload(chatId, screen) {
+  return {
+    chat_id: chatId,
+    caption: screen.text,
+    parse_mode: HTML_PARSE_MODE,
+    reply_markup: screen.reply_markup,
+  };
+}
+
+async function sendFlatConfirm({
+  chatId,
+  language,
+  flat,
+  plan,
+  organizerContact,
+  organizerTelegramUsername,
+  fields,
+  ctx,
+}) {
+  if (plan) {
+    const screen = flatConfirmScreen(language, flat, {
+      hasPlan: true,
+      organizerContact,
+      organizerTelegramUsername,
+    });
+    if (!ctx?.update) {
+      writeLog('flat_confirm_previewed', { ...fields, outcome: 'preview' });
+      return photoScreenPayload(chatId, screen);
+    }
+    try {
+      const sent = await sendPlanPhoto({
+        chatId,
+        blob: plan.blob,
+        fileId: plan.fileId,
+        caption: screen.text,
+        parseMode: HTML_PARSE_MODE,
+        replyMarkup: screen.reply_markup,
+      });
+      if (sent.ok) {
+        if (sent.cacheFileId && sent.cacheFileId !== plan.fileId) {
+          try {
+            await setPlanFileId({ apartmentId: plan.apartmentId, fileId: sent.cacheFileId });
+          } catch (error) {
+            writeLog('flat_confirm', {
+              ...fields,
+              outcome: 'failed',
+              error_name: errorName(error),
+            });
+          }
+        }
+        writeLog('flat_confirm', { ...fields, outcome: sent.via });
+        return photoScreenPayload(chatId, screen);
+      }
+      writeLog('flat_confirm', { ...fields, outcome: 'unavailable' });
+    } catch (error) {
+      writeLog('flat_confirm', {
+        ...fields,
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+  }
+  return sendReply({
+    chatId,
+    ...flatConfirmScreen(language, flat, {
+      organizerContact,
+      organizerTelegramUsername,
+    }),
+  }, 'flat_confirm', fields, ctx);
+}
+
+async function sendFlatConfirmForHousehold({
+  chatId,
+  language,
+  buildingId,
+  householdId,
+  flat,
+  fields,
+  ctx,
+}) {
+  const organizerContact = await getOrganizerContact();
+  const organizerTelegramUsername = await getOrganizerTelegramUsername();
+  let plan = null;
+  try {
+    plan = await getHoldingPlanForHousehold({ buildingId, householdId });
+  } catch (error) {
+    writeLog('flat_confirm', {
+      ...fields,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+  }
+  return sendFlatConfirm({
+    chatId,
+    language,
+    flat,
+    plan,
+    organizerContact,
+    organizerTelegramUsername,
+    fields,
+    ctx,
+  });
 }
 
 async function sendInvitationInvalid(chatId, language, fields, ctx, event = 'invitation_invalid') {
@@ -342,20 +453,114 @@ async function handleFreeText(message, chatType, ctx) {
         }, ctx);
       }
 
-      const reply = await sendReply({
+      const reply = await sendFlatConfirmForHousehold({
         chatId,
-        ...flatConfirmScreen(language, {
+        language,
+        buildingId: awaiting.buildingId,
+        householdId: awaiting.householdId,
+        flat: {
           addressLabel: awaiting.addressLabel,
           addressLabels: awaiting.addressLabels,
-        }),
-      }, 'flat_confirm', {
-        chat_type: chatType,
-        language,
-      }, ctx);
+        },
+        fields: {
+          chat_type: chatType,
+          language,
+        },
+        ctx,
+      });
       if (result.created) {
         await notifyMemberJoined(awaiting.householdId, result.memberId, ctx);
       }
       return reply;
+    }
+
+    if (awaiting?.state === 'onboarding_name') {
+      const auth = await requireMember(telegramUserId);
+      const member = auth.ok ? auth.member : null;
+      if (!member) {
+        await clearAwaiting(telegramUserId);
+        return sendReply({
+          chatId,
+          ...fallbackScreen(fallbackLanguage),
+        }, 'fallback', {
+          chat_type: chatType,
+          language: fallbackLanguage,
+        }, ctx);
+      }
+
+      const language = member.language;
+      const fields = { chat_type: chatType, language };
+      const validation = validateMemberAlias(message.text);
+      if (!validation.ok) {
+        return sendReply({
+          chatId,
+          text: translate(language, validation.errorKey, translations),
+        }, 'name_invalid', fields, ctx);
+      }
+
+      const aliases = await listHouseholdAliases(member.householdId);
+      const ownAlias = aliases.find((alias) => alias.memberId === member.id);
+      if (!ownAlias) {
+        await clearAwaiting(telegramUserId);
+        return sendReply({
+          chatId,
+          ...fallbackScreen(language),
+        }, 'fallback', fields, ctx);
+      }
+
+      const updated = await updateAliasLabel({
+        householdId: member.householdId,
+        aliasId: ownAlias.id,
+        displayLabel: validation.value,
+        normalizedSearchLabel: normalizeAliasLabel(validation.value),
+      });
+      if (updated.kind === 'duplicate') {
+        return sendReply({
+          chatId,
+          text: translate(language, 'name_duplicate', translations),
+        }, 'name_duplicate', fields, ctx);
+      }
+      await clearAwaiting(telegramUserId);
+      if (updated.kind !== 'updated') {
+        return sendReply({
+          chatId,
+          ...fallbackScreen(language),
+        }, 'fallback', fields, ctx);
+      }
+      if (ownAlias.displayLabel !== updated.alias.displayLabel) {
+        await notifyAliasChange(member, ctx, 'alias_notify_updated', {
+          label: updated.alias.displayLabel,
+        });
+      }
+
+      let holding = null;
+      try {
+        holding = await getHoldingContext({
+          buildingId: member.buildingId,
+          householdId: member.householdId,
+        });
+      } catch (error) {
+        writeLog('flat_confirm', {
+          ...fields,
+          outcome: 'failed',
+          error_name: errorName(error),
+        });
+      }
+      if (!holding) {
+        return sendReply({
+          chatId,
+          ...fallbackScreen(language),
+        }, 'fallback', fields, ctx);
+      }
+      return sendFlatConfirmForHousehold({
+        chatId,
+        language,
+        buildingId: member.buildingId,
+        householdId: member.householdId,
+        flat: holding.holderFlat,
+        fields,
+        ctx,
+      });
     }
 
     if (awaiting?.state === 'hh_add'

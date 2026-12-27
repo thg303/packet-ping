@@ -28,6 +28,7 @@ const {
   prepareInvitations,
   processInvitation,
 } = await import('../tgcloud/lib/store/invitations.js');
+const { default: operatorInvite } = await import('../tgcloud/tasks/operatorInvite.js');
 
 function apartmentTables(extraHouseholds = []) {
   return {
@@ -55,6 +56,71 @@ function apartmentTables(extraHouseholds = []) {
     members: [],
   };
 }
+
+test('operator invitation fails closed when the organizer Telegram username is unset', async () => {
+  resetRuntimeDb({
+    ...apartmentTables(),
+    privacy_policy_settings: [{
+      id: 1,
+      privacyPolicyUrl: 'https://example.test/privacy',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+  });
+  resetRuntimeSdk();
+
+  await assert.rejects(
+    operatorInvite({
+      buildingKey: 'pilot-building',
+      requestId: 'r1',
+      replace: false,
+      apartmentKeys: ['apt-01'],
+    }),
+    (error) => error.code === 'ORGANIZER_USERNAME_MISSING',
+  );
+  assert.equal(runtimeTable('invitations').length, 0);
+  assert.equal(runtimeTable('households').length, 0);
+});
+
+test('operator invitation issues when the organizer Telegram username is configured', async () => {
+  resetRuntimeDb({
+    ...apartmentTables(),
+    privacy_policy_settings: [{
+      id: 1,
+      privacyPolicyUrl: 'https://example.test/privacy',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      organizerTelegramUsername: 'Organizer_1',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+  });
+  resetRuntimeSdk();
+  const output = [];
+  const originalLog = console.log;
+  console.log = (line) => output.push(line);
+  let result;
+  try {
+    result = await operatorInvite({
+      buildingKey: 'pilot-building',
+      requestId: 'r1',
+      replace: false,
+      apartmentKeys: ['apt-01'],
+    });
+  } finally {
+    console.log = originalLog;
+  }
+
+  assert.deepEqual(result, { outcomes: ['issued'] });
+  assert.equal(runtimeTable('invitations').length, 1);
+  assert.ok(output.some((line) => line.includes('PAKETPING_INVITATION_V1')));
+});
 
 test('operator apartment invitation reserves a pending household and is idempotent', async () => {
   resetRuntimeDb(apartmentTables());

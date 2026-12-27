@@ -74,6 +74,7 @@ export const privacyPolicySettings = table('privacy_policy_settings', {
 export const operatorSettings = table('operator_settings', {
   id: integer('id').primaryKey(),
   organizerContact: text('organizer_contact').notNull(),
+  organizerTelegramUsername: text('organizer_telegram_username'),
   ownerTelegramUserId: integer('owner_telegram_user_id'),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 });

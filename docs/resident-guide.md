@@ -9,7 +9,7 @@ The interface is available in German, English, Russian, Ukrainian, Turkish, and 
 1. You receive a sealed invitation for your apartment. Open the link in Telegram, or send `/start <token>` to the bot.
 2. Read the consent screen and tap `✅ I agree`. The bot shows the privacy policy link and stores nothing before you agree.
 3. Enter your name. Neighbours will find you by this name, so a first name is enough. You can change it later.
-4. Check the flat shown on screen. If it is correct, tap `✅ Yes, that's my flat`. If it is wrong, contact the organizer.
+4. Check the name, flat, and floor plan shown on screen. If they are correct, tap `✅ Yes, that's my flat`. If the name is wrong, tap `⬅️ Back` to return to the name prompt and enter it again. If the flat is wrong, contact the organizer at the `@username` shown on screen.
 
 An invitation is single-use and expires after 14 days. A missing, expired, used, or invalid link shows the same message: "This invitation link is invalid or no longer available." Contact the organizer for a new one.
 

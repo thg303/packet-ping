@@ -4,7 +4,10 @@ import { formatPrintableInvitation, validateInvitationInput } from '../lib/domai
 import { asOperatorError, OperatorError } from '../lib/domain/operator-error.js';
 import { writeLog } from '../lib/log.js';
 import { prepareInvitations, processInvitation } from '../lib/store/invitations.js';
-import { getOrganizerContact } from '../lib/store/operatorSettings.js';
+import {
+  getOrganizerContact,
+  getOrganizerTelegramUsername,
+} from '../lib/store/operatorSettings.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
 
 async function botUsername() {
@@ -32,8 +35,15 @@ export default async function operatorInvite(rawInput) {
     if (needsCredentials) {
       privacyNoticeUrl ??= await getPrivacyPolicyUrl();
       organizerContact ??= await getOrganizerContact();
+      const organizerTelegramUsername = await getOrganizerTelegramUsername();
       if (!privacyNoticeUrl) throw new OperatorError('PRIVACY_URL_MISSING', 'Privacy notice URL is not configured');
       if (!organizerContact) throw new OperatorError('ORGANIZER_CONTACT_MISSING', 'Organizer contact is not configured');
+      if (!organizerTelegramUsername) {
+        throw new OperatorError(
+          'ORGANIZER_USERNAME_MISSING',
+          'Organizer Telegram username is not configured',
+        );
+      }
     }
     const outcomes = [];
 

@@ -82,6 +82,12 @@ test('parses callbacks carrying a keyword suffix', () => {
     action: 'flat',
     flag: 'confirm',
   });
+  assert.deepEqual(parseCallbackData('onboarding:name:back'), {
+    key: 'onboarding:name:back',
+    area: 'onboarding',
+    action: 'name',
+    flag: 'back',
+  });
   assert.deepEqual(parseCallbackData('times:note:rm'), {
     key: 'times:note:rm',
     area: 'times',

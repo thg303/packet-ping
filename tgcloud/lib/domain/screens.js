@@ -92,13 +92,31 @@ export function nameScreen(language) {
   return { text: boldFirstLine(translate(language, 'name_text', translations)) };
 }
 
-export function flatConfirmScreen(language, flat) {
+export function flatConfirmScreen(language, flat, {
+  hasPlan = false,
+  organizerContact = null,
+  organizerTelegramUsername = null,
+} = {}) {
+  const label = addressLabelFor(language, flat);
+  const paragraphs = [
+    `${bold(translate(language, 'flat_confirm_heading', translations))}\n${htmlText(language, label)}`,
+  ];
+  if (hasPlan) {
+    paragraphs.push(translate(language, 'flat_confirm_plan_note', translations));
+  }
+  const contactDisplay = organizerTelegramUsername
+    ? `@${organizerTelegramUsername}`
+    : organizerContact;
+  paragraphs.push(contactDisplay
+    ? translateHtml(language, 'flat_confirm_wrong_contact', translations, {
+      organizer_contact: contactDisplay,
+    })
+    : translate(language, 'flat_confirm_wrong', translations));
   return {
-    text: boldFirstLine(translateHtml(language, 'flat_confirm_text', translations, {
-      flat: addressLabelFor(language, flat),
-    })),
+    text: paragraphs.join('\n\n'),
     reply_markup: keyboard([
       [button(language, 'flat_confirm_button', 'onboarding:flat:confirm')],
+      [button(language, 'flat_confirm_back_button', 'onboarding:name:back')],
     ]),
   };
 }

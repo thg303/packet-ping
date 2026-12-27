@@ -31,6 +31,7 @@ const ID_CALLBACKS = new Set([
 ]);
 const FLAG_CALLBACKS = new Map([
   ['onboarding:flat', { area: 'onboarding', action: 'flat', flag: 'confirm' }],
+  ['onboarding:name', { area: 'onboarding', action: 'name', flag: 'back' }],
   ['times:note', { area: 'times', action: 'note', flag: 'rm' }],
   ['acct:delete', { area: 'acct', action: 'delete', flag: 'confirm' }],
 ]);

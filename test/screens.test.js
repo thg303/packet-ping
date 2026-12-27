@@ -75,9 +75,43 @@ test('builds the flat confirmation screen from the apartment flat', () => {
     reply_markup: {
       inline_keyboard: [
         [{ text: "✅ Yes, that's my flat", callback_data: 'onboarding:flat:confirm' }],
+        [{ text: '⬅️ Back', callback_data: 'onboarding:name:back' }],
       ],
     },
   });
+});
+
+test('builds the flat confirmation with plan note, organizer handle, and back button', () => {
+  assert.deepEqual(flatConfirmScreen('en', 'Example flat 3', {
+    hasPlan: true,
+    organizerContact: 'Organizer, organizer@example.test',
+    organizerTelegramUsername: 'Organizer_1',
+  }), {
+    text: [
+      '<b>Is this your flat?</b>',
+      'Example flat 3',
+      '',
+      'Your neighbours will see this floor plan to find your flat when they pick up a package from you.',
+      '',
+      'If this is wrong, contact the organizer:',
+      '@Organizer_1',
+    ].join('\n'),
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: "✅ Yes, that's my flat", callback_data: 'onboarding:flat:confirm' }],
+        [{ text: '⬅️ Back', callback_data: 'onboarding:name:back' }],
+      ],
+    },
+  });
+  const contactOnly = flatConfirmScreen('en', 'Example flat 3', {
+    hasPlan: true,
+    organizerContact: 'Organizer, organizer@example.test',
+  });
+  assert.match(contactOnly.text, /contact the organizer:\nOrganizer, organizer@example\.test$/);
+  assert.deepEqual(contactOnly.reply_markup.inline_keyboard, [
+    [{ text: "✅ Yes, that's my flat", callback_data: 'onboarding:flat:confirm' }],
+    [{ text: '⬅️ Back', callback_data: 'onboarding:name:back' }],
+  ]);
 });
 
 test('builds the main menu with the UI_SPEC actions and callback data', () => {

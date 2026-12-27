@@ -229,6 +229,398 @@ test('onboarding shows the apartment flat in the selected language', async () =>
   );
 });
 
+test('onboarding shows the apartment floor plan, organizer handle, and back button', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const tables = await onboardingTables(token, 'https://resident.example/policy/opaque-path');
+  tables.apartments[0].planBlob = new Uint8Array([1, 2, 3]);
+  tables.apartments[0].planFileId = 'example-plan-id';
+  tables.operator_settings = [{
+    id: 1,
+    organizerContact: 'Organizer, organizer@example.test',
+    organizerTelegramUsername: 'Organizer_1',
+    updatedAt: NOW,
+  }];
+  resetRuntimeDb(tables);
+  resetRuntimeSdk();
+
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: `/start ${token}`,
+  }, { update: { update_id: 721 } });
+  await handleCallbackQuery({
+    id: 'cb-consent-plan',
+    from: { id: 456, language_code: 'en' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: 456, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 722 } });
+  queueRawRunResult({ rowsAffected: 1 });
+  const flatConfirm = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Ada',
+  }, { update: { update_id: 723 } });
+
+  const photos = runtimeSdkState().photoMessages;
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].chat_id, 456);
+  assert.equal(photos[0].photo, 'example-plan-id');
+  assert.equal(
+    photos[0].caption,
+    [
+      '<b>Is this your flat?</b>',
+      'Example flat',
+      '',
+      'Your neighbours will see this floor plan to find your flat when they pick up a package from you.',
+      '',
+      'If this is wrong, contact the organizer:',
+      '@Organizer_1',
+    ].join('\n'),
+  );
+  assert.deepEqual(photos[0].reply_markup, {
+    inline_keyboard: [
+      [{ text: "✅ Yes, that's my flat", callback_data: 'onboarding:flat:confirm' }],
+      [{ text: '⬅️ Back', callback_data: 'onboarding:name:back' }],
+    ],
+  });
+  assert.equal(
+    runtimeSdkState().sentMessages.some((message) => String(message.text).includes('Is this your flat?')),
+    false,
+  );
+  assert.equal(flatConfirm.chat_id, 456);
+  assert.equal(runtimeTable('apartments')[0].planFileId, 'example-plan-id');
+
+  resetRuntimeSdk();
+  await handleCallbackQuery({
+    id: 'cb-flat-plan',
+    from: { id: 456, language_code: 'en' },
+    data: 'onboarding:flat:confirm',
+    message: {
+      message_id: 11,
+      chat: { id: 456, type: 'private' },
+      photo: [{ file_id: 'example-plan-id', width: 800, height: 600 }],
+      caption: 'flat plan',
+    },
+  }, { update: { update_id: 724 } });
+
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{ chat_id: 456, message_id: 11 }]);
+  assert.equal(runtimeSdkState().photoMessages.length, 0);
+  assert.equal(runtimeSdkState().editedMessages.length, 0);
+  assert.equal(runtimeSdkState().sentMessages.length, 1);
+  assert.match(runtimeSdkState().sentMessages[0].text, /^Hi Ada! What would you like to do\?$/);
+  assert.equal(
+    runtimeSdkState().sentMessages[0].reply_markup.inline_keyboard[0][0].callback_data,
+    'pkg:new',
+  );
+});
+
+test('onboarding caches the Telegram file id after uploading the apartment plan', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const tables = await onboardingTables(token, 'https://resident.example/policy/opaque-path');
+  tables.apartments[0].planBlob = new Uint8Array([1, 2, 3]);
+  tables.apartments[0].planFileId = null;
+  resetRuntimeDb(tables);
+  resetRuntimeSdk({
+    photoResult: {
+      photo: [{ file_id: 'cached-plan-id', file_unique_id: 'u1', width: 800, height: 600 }],
+    },
+  });
+
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: `/start ${token}`,
+  }, { update: { update_id: 725 } });
+  await handleCallbackQuery({
+    id: 'cb-consent-plan-cache',
+    from: { id: 456, language_code: 'en' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: 456, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 726 } });
+  queueRawRunResult({ rowsAffected: 1 });
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Ada',
+  }, { update: { update_id: 727 } });
+
+  assert.equal(runtimeSdkState().photoMessages.length, 1);
+  assert.equal(runtimeTable('apartments')[0].planFileId, 'cached-plan-id');
+});
+
+test('onboarding falls back to the text flat confirmation when plan photo delivery fails', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const tables = await onboardingTables(token, 'https://resident.example/policy/opaque-path');
+  tables.apartments[0].planBlob = new Uint8Array([1, 2, 3]);
+  tables.apartments[0].planFileId = 'example-plan-id';
+  tables.operator_settings = [{
+    id: 1,
+    organizerContact: 'Organizer, organizer@example.test',
+    organizerTelegramUsername: 'Organizer_1',
+    updatedAt: NOW,
+  }];
+  resetRuntimeDb(tables);
+  resetRuntimeSdk({ photoError: new Error('photo failed') });
+
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: `/start ${token}`,
+  }, { update: { update_id: 731 } });
+  await handleCallbackQuery({
+    id: 'cb-consent-plan-fail',
+    from: { id: 456, language_code: 'en' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: 456, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 732 } });
+  queueRawRunResult({ rowsAffected: 1 });
+  const flatConfirm = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Ada',
+  }, { update: { update_id: 733 } });
+
+  assert.equal(runtimeSdkState().photoMessages.length, 0);
+  assert.equal(
+    flatConfirm.text,
+    [
+      '<b>Is this your flat?</b>',
+      'Example flat',
+      '',
+      'If this is wrong, contact the organizer:',
+      '@Organizer_1',
+    ].join('\n'),
+  );
+  assert.equal(
+    flatConfirm.reply_markup.inline_keyboard[1][0].text,
+    '⬅️ Back',
+  );
+  assert.equal(
+    flatConfirm.reply_markup.inline_keyboard[1][0].callback_data,
+    'onboarding:name:back',
+  );
+});
+
+test('onboarding previews the plan confirmation without sending a photo or text', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const tables = await onboardingTables(token, 'https://resident.example/policy/opaque-path');
+  tables.apartments[0].planBlob = new Uint8Array([1, 2, 3]);
+  tables.operator_settings = [{
+    id: 1,
+    organizerContact: 'Organizer, organizer@example.test',
+    organizerTelegramUsername: 'Organizer_1',
+    updatedAt: NOW,
+  }];
+  resetRuntimeDb(tables);
+  resetRuntimeSdk();
+
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: `/start ${token}`,
+  }, { update: { update_id: 741 } });
+  await handleCallbackQuery({
+    id: 'cb-consent-plan-preview',
+    from: { id: 456, language_code: 'en' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: 456, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 742 } });
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 1 });
+  const preview = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Ada',
+  }, {});
+
+  assert.equal(runtimeSdkState().photoMessages.length, 0);
+  assert.equal(runtimeSdkState().sentMessages.length, 0);
+  assert.match(preview.caption, /^<b>Is this your flat\?<\/b>\nExample flat/);
+  assert.match(preview.caption, /contact the organizer:\n@Organizer_1$/);
+  assert.equal(preview.reply_markup.inline_keyboard[1][0].text, '⬅️ Back');
+  assert.equal(preview.reply_markup.inline_keyboard[1][0].callback_data, 'onboarding:name:back');
+});
+
+test('flat confirmation back returns to the name prompt and saves a changed name', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const tables = await onboardingTables(token, 'https://resident.example/policy/opaque-path');
+  resetRuntimeDb(tables);
+  resetRuntimeSdk();
+
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: `/start ${token}`,
+  }, { update: { update_id: 751 } });
+  await handleCallbackQuery({
+    id: 'cb-consent-name-back',
+    from: { id: 456, language_code: 'en' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: 456, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 752 } });
+  queueRawRunResult({ rowsAffected: 1 });
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Ada',
+  }, { update: { update_id: 753 } });
+
+  resetRuntimeSdk();
+  await handleCallbackQuery({
+    id: 'cb-name-back',
+    from: { id: 456, language_code: 'en' },
+    data: 'onboarding:name:back',
+    message: { message_id: 11, chat: { id: 456, type: 'private' }, text: 'flat' },
+  }, { update: { update_id: 754 } });
+
+  assert.match(runtimeSdkState().editedMessages[0].text, /What's your name\?/);
+  assert.equal(
+    runtimeTable('state_entries').find((entry) => entry.key === 'awaiting:456').value.state,
+    'onboarding_name',
+  );
+
+  resetRuntimeSdk();
+  const renamed = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Ada Updated',
+  }, { update: { update_id: 755 } });
+
+  assert.match(renamed.text, /^<b>Is this your flat\?<\/b>/);
+  assert.equal(
+    runtimeTable('delivery_aliases').find((alias) => alias.memberId !== null).displayLabel,
+    'Ada Updated',
+  );
+  assert.equal(
+    runtimeTable('state_entries').some((entry) => entry.key === 'awaiting:456'),
+    false,
+  );
+});
+
+test('changing the name from flat confirmation rejects apartment duplicates and keeps the prompt active', async () => {
+  resetRuntimeDb({
+    buildings: [{ id: 1, provisioningKey: 'b', status: 'active' }],
+    apartments: [{
+      id: 1,
+      buildingId: 1,
+      provisioningKey: 'a',
+      floor: '1',
+      addressLabel: 'Example flat',
+      status: 'active',
+    }],
+    households: [{ id: 1, buildingId: 1, apartmentId: 1, status: 'active' }],
+    members: [{
+      id: 1,
+      telegramUserId: 456,
+      privateChatId: 456,
+      householdId: 1,
+      buildingId: 1,
+      status: 'active',
+      language: 'en',
+      notificationsPausedAt: null,
+    }],
+    delivery_aliases: [
+      {
+        id: 1,
+        householdId: 1,
+        apartmentId: 1,
+        memberId: 1,
+        displayLabel: 'Ada',
+        normalizedSearchLabel: 'ada',
+      },
+      {
+        id: 2,
+        householdId: 1,
+        apartmentId: 1,
+        memberId: null,
+        displayLabel: 'Used',
+        normalizedSearchLabel: 'used',
+      },
+    ],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-name-back-duplicate',
+    from: { id: 456, language_code: 'en' },
+    data: 'onboarding:name:back',
+    message: { message_id: 11, chat: { id: 456, type: 'private' }, text: 'flat' },
+  }, { update: { update_id: 757 } });
+  resetRuntimeSdk();
+  const reply = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'en' },
+    text: 'Used',
+  }, { update: { update_id: 758 } });
+
+  assert.equal(reply.text, 'That name is already used in this apartment. Please choose another.');
+  assert.equal(
+    runtimeTable('delivery_aliases').find((alias) => alias.memberId === 1).displayLabel,
+    'Ada',
+  );
+  assert.equal(
+    runtimeTable('state_entries').find((entry) => entry.key === 'awaiting:456').value.state,
+    'onboarding_name',
+  );
+});
+
+test('flat confirmation back replaces a plan photo with the name prompt', async () => {
+  resetRuntimeDb({
+    buildings: [{ id: 1, provisioningKey: 'b', status: 'active' }],
+    apartments: [{
+      id: 1,
+      buildingId: 1,
+      provisioningKey: 'a',
+      floor: '1',
+      addressLabel: 'Example flat',
+      status: 'active',
+    }],
+    households: [{ id: 1, buildingId: 1, apartmentId: 1, status: 'active' }],
+    members: [{
+      id: 1,
+      telegramUserId: 456,
+      privateChatId: 456,
+      householdId: 1,
+      buildingId: 1,
+      status: 'active',
+      language: 'en',
+      notificationsPausedAt: null,
+    }],
+    delivery_aliases: [{
+      id: 1,
+      householdId: 1,
+      apartmentId: 1,
+      memberId: 1,
+      displayLabel: 'Ada',
+      normalizedSearchLabel: 'ada',
+    }],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-name-back-photo',
+    from: { id: 456, language_code: 'en' },
+    data: 'onboarding:name:back',
+    message: {
+      message_id: 11,
+      chat: { id: 456, type: 'private' },
+      photo: [{ file_id: 'example-plan-id', width: 800, height: 600 }],
+      caption: 'flat plan',
+    },
+  }, { update: { update_id: 756 } });
+
+  assert.deepEqual(runtimeSdkState().deletedMessages, [{ chat_id: 456, message_id: 11 }]);
+  assert.equal(runtimeSdkState().editedMessages.length, 0);
+  assert.equal(runtimeSdkState().sentMessages.length, 1);
+  assert.match(runtimeSdkState().sentMessages[0].text, /What's your name\?/);
+  assert.equal(
+    runtimeTable('state_entries').find((entry) => entry.key === 'awaiting:456').value.state,
+    'onboarding_name',
+  );
+});
+
 test('does not save pre-consent state when the private policy URL is not configured', async () => {
   const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
   resetRuntimeDb(await onboardingTables(token, null));

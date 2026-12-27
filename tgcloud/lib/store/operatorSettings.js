@@ -1,6 +1,7 @@
 import db, { eq } from 'sdk/db';
 
 import { operatorSettings } from '../../schema.js';
+import { isOrganizerTelegramUsername } from '../domain/organizer-username.js';
 import { isOwnerTelegramUserId } from '../domain/owner.js';
 
 const SETTINGS_ID = 1;
@@ -31,6 +32,13 @@ export async function getOrganizerContact() {
     : null;
 }
 
+export async function getOrganizerTelegramUsername() {
+  const row = await getSettingsRow();
+  return isOrganizerTelegramUsername(row?.organizerTelegramUsername)
+    ? row.organizerTelegramUsername
+    : null;
+}
+
 export async function getOwnerTelegramUserId() {
   const row = await getSettingsRow();
   return isOwnerTelegramUserId(row?.ownerTelegramUserId) ? row.ownerTelegramUserId : null;
@@ -40,6 +48,6 @@ export async function setOrganizerContact(organizerContact, now = new Date()) {
   await upsertSettings({ organizerContact }, now);
 }
 
-export async function setOwnerTelegramUserId(ownerTelegramUserId, now = new Date()) {
-  await upsertSettings({ ownerTelegramUserId }, now);
+export async function setOwnerSettings(values, now = new Date()) {
+  await upsertSettings(values, now);
 }

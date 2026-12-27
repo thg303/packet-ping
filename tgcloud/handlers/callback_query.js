@@ -220,6 +220,27 @@ async function sendScreenMessage(query, ctx, screen, event, fields) {
   }
 }
 
+async function handleOnboardingNameBack(query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+  const member = auth.member;
+  const language = member.language;
+  const memberFields = { ...fields, language };
+  await setAwaiting(telegramUserId, { state: 'onboarding_name' });
+  const screen = nameScreen(language);
+  const photoMessage = Array.isArray(query.message?.photo) && query.message.photo.length > 0;
+  if (photoMessage) {
+    await deleteMessage(query, ctx, 'onboarding_name_back', memberFields);
+    return sendScreenMessage(query, ctx, screen, 'name', memberFields);
+  }
+  return editScreen(query, ctx, screen, 'name', memberFields);
+}
+
 async function showMemberMenu(query, ctx, member, fallbackLanguage, fields) {
   if (!member) {
     return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
@@ -228,10 +249,17 @@ async function showMemberMenu(query, ctx, member, fallbackLanguage, fields) {
     });
   }
   const aliasLabel = await getMemberAliasLabel(member.id, member.householdId);
-  return editScreen(query, ctx, mainMenuScreen(member.language, aliasLabel), 'menu', {
+  const screen = mainMenuScreen(member.language, aliasLabel);
+  const memberFields = {
     ...fields,
     language: member.language,
-  });
+  };
+  const photoMessage = Array.isArray(query.message?.photo) && query.message.photo.length > 0;
+  if (photoMessage) {
+    await deleteMessage(query, ctx, 'flat_confirm_replace', memberFields);
+    return sendScreenMessage(query, ctx, screen, 'menu', memberFields);
+  }
+  return editScreen(query, ctx, screen, 'menu', memberFields);
 }
 
 async function editHouseholdScreen(query, ctx, member, fields) {
@@ -881,6 +909,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
 
     if (parsed.key === 'consent:yes') {
       return await handleConsent(query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.key === 'onboarding:name:back') {
+      return await handleOnboardingNameBack(query, ctx, telegramUserId, fallbackLanguage, fields);
     }
     if (parsed.key === 'onboarding:flat:confirm' || parsed.key === 'menu:main') {
       const auth = await requireMember(telegramUserId);

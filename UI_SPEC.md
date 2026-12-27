@@ -24,7 +24,7 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 **Formatting:** First lines or headings are bold, field labels are bold, and list rows use a `• ` prefix. Keep markers sparse: one-line confirmations and errors stay plain, and no Markdown is used.
 
 **Messages:**
-- A tap on an inline button edits the existing message (text and keyboard) instead of sending a new one.
+- A tap on an inline button edits the existing message (text and keyboard) instead of sending a new one. Telegram cannot convert a photo message into text, so replacing a photo screen with a text screen deletes the photo and sends the text screen as a new message.
 - A typed reply cannot be edited, so the bot sends the next screen as a new message. Remove the keyboard from the previous prompt message when the reply is accepted, so no stale buttons remain.
 - Always call `answerCallbackQuery` immediately for every callback, even when nothing changes.
 
@@ -60,6 +60,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 | State | Set by screen | Accepts | Next |
 |---|---|---|---|
 | `name` | `name` | name | `flat_confirm` |
+| `onboarding_name` | `flat_confirm` Back | name | `flat_confirm` |
 | `search` | `received` | search text | `results` |
 | `hh_add` | `household_add` | name | `household` |
 | `hh_edit:<alias_id>` | `household_edit` | name | `household` |
@@ -106,21 +107,28 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 
 **Trigger:** valid name in `name`.
 
+**Photo:** when the apartment has a floor plan, send it as a photo message with the text below as its caption. When no plan is stored, send the text as a normal message.
+
 **Text:**
+
 > Is this your flat?
 > {flat}
 >
-> If this is wrong, contact the organizer.
+> Your neighbours will see this floor plan to find your flat when they pick up a package from you.
+>
+> If this is wrong, contact the organizer:
+> {organizer_contact}
 
-`{flat}` is the apartment's address label in the member's language: its `address_labels` entry for that language when present, otherwise the `address_label` carried by the invitation. No separate flat field is stored.
+`{flat}` is the apartment's address label in the member's language: its `address_labels` entry for that language when present, otherwise the `address_label` carried by the invitation. No separate flat field is stored. Omit the floor-plan paragraph when no plan is stored. When an organizer Telegram username is configured, `{organizer_contact}` is that username prefixed with `@`; otherwise it is the contact stored in `operator_settings`. If neither is set, show `If this is wrong, contact the organizer.` without the contact line.
 
 **Keyboard:**
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
 | 1 | ✅ Yes, that's my flat | `onboarding:flat:confirm` | `main_menu` |
+| 2 | ⬅️ Back | `onboarding:name:back` | `name` |
 
-**Behaviour:** confirming finishes onboarding without changing the apartment record and edits the message to `main_menu`.
+**Behaviour:** confirming finishes onboarding without changing the apartment record. A text confirmation is edited to `main_menu`; a photo confirmation deletes the plan photo and sends `main_menu` as a fresh text message. If plan photo delivery fails, fall back to the text confirmation without the floor-plan paragraph. Back returns to the `name` prompt so the member can change their own name: a valid new name updates the member's alias, notifies the other active household members, and shows `flat_confirm` again; an invalid or duplicate name keeps the prompt for retry. A photo confirmation is replaced with a fresh text `name` screen.
 
 ### main_menu
 
@@ -528,6 +536,7 @@ flowchart TD
   start -->|existing user| main_menu
   consent -->|consent:yes| name
   name -->|text| flat_confirm
+  flat_confirm -->|onboarding:name:back| name
   flat_confirm -->|onboarding:flat:confirm| main_menu
 
   main_menu -->|pkg:new| received
@@ -568,6 +577,7 @@ flowchart TD
 |---|---|
 | `consent:yes` | User agrees to the privacy policy |
 | `onboarding:flat:confirm` | User confirms the invitation's apartment flat |
+| `onboarding:name:back` | Return from flat confirmation to the name prompt to change the member's name |
 | `menu:main` | Show the main menu |
 | `pkg:new` | Start a new "I received a package" search |
 | `pkg:for:<alias_id>` | Notify the household owning this alias |

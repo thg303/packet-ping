@@ -63,8 +63,12 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'name_duplicate',
     'name_retry',
     'search_rate_limited',
-    'flat_confirm_text',
+    'flat_confirm_heading',
+    'flat_confirm_plan_note',
+    'flat_confirm_wrong',
+    'flat_confirm_wrong_contact',
     'flat_confirm_button',
+    'flat_confirm_back_button',
     'main_menu_text',
     'main_menu_text_fallback',
     'menu_received_button',
@@ -182,7 +186,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
   }
   for (const strings of Object.values(translations)) {
     assert.ok(strings.main_menu_text.includes('{name}'));
-    assert.ok(strings.flat_confirm_text.includes('{flat}'));
+    assert.ok(strings.flat_confirm_wrong_contact.includes('{organizer_contact}'));
     assert.ok(strings.household_text.includes('{aliases}'));
     assert.ok(strings.household_alias_you.includes('{name}'));
     assert.ok(strings.household_alias_telegram.includes('{name}'));
@@ -255,6 +259,18 @@ test('package notification captions fit within 1024 characters in every language
       + '\n\n' + strings.sent_times_heading + '\n' + 'x'.repeat(200)
       + '\n\n' + strings.sent_note_heading.replace('{name}', 'x'.repeat(50))
       + '\n' + 'x'.repeat(200);
+    assert.ok(text.length <= 1024, `caption length ${text.length}`);
+  }
+});
+
+test('flat confirmation photo captions fit within 1024 characters in every language', () => {
+  for (const strings of Object.values(translations)) {
+    const text = [
+      strings.flat_confirm_heading,
+      'x'.repeat(160),
+      strings.flat_confirm_plan_note,
+      strings.flat_confirm_wrong_contact.replace('{organizer_contact}', 'x'.repeat(200)),
+    ].join('\n\n');
     assert.ok(text.length <= 1024, `caption length ${text.length}`);
   }
 });
