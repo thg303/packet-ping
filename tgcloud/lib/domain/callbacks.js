@@ -2,6 +2,7 @@ const MAX_CALLBACK_BYTES = 64;
 const SIMPLE_CALLBACKS = new Set([
   'consent:yes',
   'menu:main',
+  'hist:open',
   'pkg:new',
   'pkg:mine',
   'hh:open',
@@ -18,7 +19,15 @@ const SIMPLE_CALLBACKS = new Set([
   'acct:delete',
   'legal:open',
 ]);
-const ID_CALLBACKS = new Set(['pkg:for', 'pkg:picked', 'pkg:plan', 'hh:edit', 'hh:rm']);
+const ID_CALLBACKS = new Set([
+  'pkg:for',
+  'pkg:picked',
+  'pkg:plan',
+  'hh:edit',
+  'hh:rm',
+  'hist:received',
+  'hist:held',
+]);
 const FLAG_CALLBACKS = new Map([
   ['onboarding:flat', { area: 'onboarding', action: 'flat', flag: 'confirm' }],
   ['times:note', { area: 'times', action: 'note', flag: 'rm' }],

@@ -61,7 +61,7 @@ Die verantwortliche Person verkauft keine personenbezogenen Daten und nutzt sie 
 | Daten | Speicherdauer |
 |---|---|
 | Wartende Pakete | Solange das Paket ungeklärt ist. Der Bot lässt wartende Pakete nicht automatisch ablaufen. |
-| Abgeholte oder stornierte Pakete | Löschung 30 Tage nach Abholung oder Stornierung. Der ausgewählte Empfängername wird im Paketdatensatz als Momentaufnahme gespeichert und nach derselben Frist gelöscht. |
+| Abgeholte oder stornierte Pakete | Aufbewahrung bis zur Löschung des Haushalts (siehe unten zu inaktiven Haushaltsdaten). Abgeholte Pakete bleiben in der Haushaltshistorie für die beteiligten Haushalte sichtbar. Der ausgewählte Empfängername wird im Paketdatensatz als Momentaufnahme gespeichert und bis zur Löschung des Haushalts aufbewahrt. |
 | Einladungsdatensätze | Löschung 90 Tage nachdem eine Einladung abgelaufen, eingelöst oder widerrufen wurde, je nachdem, was zuerst eintritt. Einladungen der verantwortlichen Person sind bis zu 14 Tage gültig und laufen danach ab. Zusätzliche Einladungen durch Haushaltsmitglieder sind 48 Stunden gültig. |
 | Bereinigte Sicherheitsprotokolle | Löschung innerhalb von 90 Tagen nach Erstellung. |
 | Vorübergehender Einladungs- und Suchkontext | Ablauf nach 30 Minuten. |
@@ -69,7 +69,7 @@ Die verantwortliche Person verkauft keine personenbezogenen Daten und nutzt sie 
 | Zustimmungsnachweis | Zeitpunkt und Richtlinienversion bleiben gespeichert. Wenn Sie Ihr Konto löschen, wird die Verknüpfung zur Telegram-User-ID entfernt. Aufbewahrungsfrist für den nicht verknüpften Nachweis: **[FRIST EINTRAGEN]** Jahre. |
 | Haushalts-, Wohnungs-, Alias-, Abhol- und Grundrissdaten | Speicherung, solange sie für den Betrieb des aktiven Haushalts und Paketdienstes benötigt werden. Bei Deaktivierung eines Haushalts werden dessen Aliase entfernt. Aufbewahrungsfrist für andere inaktive Haushalts- und Wohnungsdaten: **[FRIST EINTRAGEN]** Jahre. |
 
-Wenn Sie Ihr Konto löschen, entfernt der Bot Ihren Mitgliedsdatensatz und Ihren eigenen Haushaltsnamen und trennt Ihre Telegram-User-ID vom Zustimmungsnachweis. Ein bereits ausgewählter Empfängername kann als Momentaufnahme in einem Paketdatensatz erhalten bleiben, solange das Paket wartet und danach bis zu 30 Tage. Wenn Sie das letzte Mitglied Ihres Haushalts sind, deaktiviert die verantwortliche Person den Haushalt, entfernt dessen Aliase, widerruft ungenutzte zusätzliche Einladungen und storniert wartende Pakete. Stornierte Pakete bleiben bis zu 30 Tage nach der Stornierung gespeichert.
+Wenn Sie Ihr Konto löschen, entfernt der Bot Ihren Mitgliedsdatensatz und Ihren eigenen Haushaltsnamen und trennt Ihre Telegram-User-ID vom Zustimmungsnachweis. Ein bereits ausgewählter Empfängername kann als Momentaufnahme in einem Paketdatensatz erhalten bleiben, solange das Paket wartet und danach bis zur Löschung des Haushalts. Wenn Sie das letzte Mitglied Ihres Haushalts sind, deaktiviert die verantwortliche Person den Haushalt, entfernt dessen Aliase, widerruft ungenutzte zusätzliche Einladungen und storniert wartende Pakete. Stornierte Pakete bleiben bis zur Löschung des Haushalts gespeichert.
 
 Die verantwortliche Person erstellt keine externe Sicherungskopie der PaketPing-Daten. Die Speicherung und Sicherung durch Telegram unterliegt den eigenen Regeln von Telegram. Wenn Sie Ihr PaketPing-Konto löschen, werden bereits an Telegram-Chats zugestellte Nachrichten oder Kopien anderer Bewohner dadurch nicht gelöscht.
 

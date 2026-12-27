@@ -1,4 +1,4 @@
-import db, { and, asc, eq } from 'sdk/db';
+import db, { and, asc, desc, eq, isNotNull } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, members, packages } from '../../schema.js';
 import { requireMember, requirePackageAccess } from '../auth.js';
@@ -89,6 +89,66 @@ export async function listWaitingPackagesForHousehold(householdId) {
     });
   }
   return result;
+}
+
+async function getHistoryHolder({ buildingId, householdId }) {
+  const active = await getHoldingContext({ buildingId, householdId });
+  if (active) return { holderName: active.holderName, holderFlat: active.holderFlat };
+
+  const household = await db.select().from(households)
+    .where(eq(households.id, householdId)).get();
+  if (!household || household.buildingId !== buildingId) {
+    return { holderName: '', holderFlat: '' };
+  }
+  const apartment = await db.select({
+    id: apartments.id,
+    addressLabel: apartments.addressLabel,
+  }).from(apartments)
+    .where(eq(apartments.id, household.apartmentId)).get();
+  if (!apartment) return { holderName: '', holderFlat: '' };
+  const aliases = await db.select().from(deliveryAliases)
+    .where(eq(deliveryAliases.householdId, householdId))
+    .orderBy(asc(deliveryAliases.id))
+    .all();
+  return {
+    holderName: aliases[0]?.displayLabel ?? apartment.addressLabel,
+    holderFlat: apartment.addressLabel,
+  };
+}
+
+export async function listPackageHistory({
+  buildingId,
+  householdId,
+  role,
+  page = 1,
+  pageSize = 10,
+}) {
+  const householdColumn = role === 'holder'
+    ? packages.holdingHouseholdId
+    : packages.recipientHouseholdId;
+  const rows = await db.select().from(packages).where(and(
+    eq(packages.buildingId, buildingId),
+    eq(householdColumn, householdId),
+    eq(packages.status, 'picked_up'),
+    isNotNull(packages.pickedUpAt),
+  )).orderBy(desc(packages.pickedUpAt), desc(packages.id))
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize)
+    .all();
+  const hasMore = rows.length > pageSize;
+  const items = [];
+  for (const row of rows.slice(0, pageSize)) {
+    if (role === 'holder') {
+      items.push(row);
+      continue;
+    }
+    const holder = await getHistoryHolder({
+      buildingId: row.buildingId,
+      householdId: row.holdingHouseholdId,
+    });
+    items.push({ ...row, ...holder });
+  }
+  return { items, page, hasMore };
 }
 
 export async function markPackagePickedUp({ packageId, telegramUserId, now = new Date() }) {

@@ -118,6 +118,7 @@ function selectRows(fields) {
   return function runSelect() {
     let rows = filteredRows(this.table, this.condition);
     rows = orderRows(this.table, rows, this.orders);
+    if (this.offsetCount !== undefined) rows = rows.slice(this.offsetCount);
     if (this.limitCount !== undefined) rows = rows.slice(0, this.limitCount);
     if (!fields) return rows.map((row) => ({ ...row }));
     return rows.map((row) => {
@@ -136,6 +137,7 @@ function makeSelect(fields) {
     condition: null,
     orders: [],
     limitCount: undefined,
+    offsetCount: undefined,
     from(table) {
       this.table = table;
       return this;
@@ -150,6 +152,10 @@ function makeSelect(fields) {
     },
     limit(count) {
       this.limitCount = count;
+      return this;
+    },
+    offset(count) {
+      this.offsetCount = count;
       return this;
     },
     async all() {

@@ -5,7 +5,6 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { schemaDdl } from './helpers/schemaDdl.js';
 import {
-  PACKAGE_RETENTION_SECONDS,
   INVITATION_RETENTION_SECONDS,
   SECURITY_LOG_RETENTION_SECONDS,
   CONSENT_RETENTION_SECONDS,
@@ -53,13 +52,11 @@ test('computes UTC retention cutoffs from the Unix epoch', () => {
   const nowSeconds = Math.floor(now.getTime() / 1000);
   assert.deepEqual(retentionCutoffs(now), {
     nowSeconds,
-    packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
     consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
     inactiveBefore: nowSeconds - INACTIVE_RETENTION_SECONDS,
   });
-  assert.equal(PACKAGE_RETENTION_SECONDS, 30 * 24 * 60 * 60);
   assert.equal(INVITATION_RETENTION_SECONDS, 90 * 24 * 60 * 60);
   assert.equal(SECURITY_LOG_RETENTION_SECONDS, 90 * 24 * 60 * 60);
   assert.equal(CONSENT_RETENTION_SECONDS, 3 * 365 * 24 * 60 * 60);
@@ -71,7 +68,6 @@ test('uses UTC arithmetic across a Europe/Berlin DST change', () => {
   const afterDst = new Date('2026-03-29T01:00:00.000Z');
   const first = retentionCutoffs(beforeDst);
   const second = retentionCutoffs(afterDst);
-  assert.equal(second.packagesBefore - first.packagesBefore, 1);
   assert.equal(second.invitationsBefore - first.invitationsBefore, 1);
   assert.equal(second.securityLogsBefore - first.securityLogsBefore, 1);
   assert.equal(second.consentBefore - first.consentBefore, 1);
@@ -91,7 +87,7 @@ test('declares the cleanup task on a UTC cron schedule', () => {
   assert.equal(match[1].trim().split(/\s+/).length, 5);
 });
 
-test('deletes picked-up and cancelled packages after 30 days on their own clock and keeps waiting ones', async () => {
+test('keeps picked-up and cancelled packages past 30 days so households have history', async () => {
   const db = await createDb();
   seedHouseholds(db);
   db.exec(`
@@ -99,21 +95,14 @@ test('deletes picked-up and cancelled packages after 30 days on their own clock 
       (id, building_id, holding_household_id, recipient_household_id,
        recipient_alias_id, recipient_label, status, created_at, picked_up_at, cancelled_at)
     VALUES
-      (1, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(40)}, ${ago(31)}, NULL),
-      (2, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(40)}, ${ago(29)}, NULL),
-      (3, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(40)}, NULL, ${ago(31)}),
-      (4, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(40)}, NULL, ${ago(29)}),
-      (5, 1, 1, 2, 1, 'Ada', 'waiting', ${ago(100)}, NULL, NULL),
-      (6, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(100)}, NULL, NULL),
-      (7, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(40)}, ${NOW_SECONDS - PACKAGE_RETENTION_SECONDS}, NULL),
-      (8, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(100)}, NULL, NULL),
-      (9, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(40)}, NULL, ${NOW_SECONDS - PACKAGE_RETENTION_SECONDS}),
-      (10, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(10)}, NULL, NULL);
+      (1, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(400)}, ${ago(365)}, NULL),
+      (2, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(400)}, NULL, ${ago(365)}),
+      (3, 1, 1, 2, 1, 'Ada', 'waiting', ${ago(100)}, NULL, NULL);
   `);
 
   applyRetention(db);
 
-  assert.deepEqual(ids(db, 'packages'), [2, 4, 5, 6, 8, 10]);
+  assert.deepEqual(ids(db, 'packages'), [1, 2, 3]);
   db.close();
 });
 

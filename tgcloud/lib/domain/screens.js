@@ -63,7 +63,10 @@ export function mainMenuScreen(language, name) {
         button(language, 'menu_pickup_button', 'times:open'),
       ],
       [
+        button(language, 'menu_history_button', 'hist:open'),
         button(language, 'menu_account_button', 'acct:open'),
+      ],
+      [
         button(language, 'menu_legal_button', 'legal:open'),
       ],
     ]),
@@ -300,6 +303,41 @@ export function isMineScreenText(text) {
   return Object.values(translations).some((strings) => (
     text.startsWith(strings.mine_header) || text === strings.mine_empty_text
   ));
+}
+
+export function historyMenuScreen(language) {
+  return {
+    text: translate(language, 'history_text', translations),
+    reply_markup: keyboard([
+      [
+        button(language, 'history_received_button', formatCallbackData('hist:received', 1)),
+        button(language, 'history_held_button', formatCallbackData('hist:held', 1)),
+      ],
+      [button(language, 'history_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function historyScreen(language, role, items, { page = 1, hasMore = false } = {}) {
+  const held = role === 'held';
+  const header = translate(language, held ? 'history_held_header' : 'history_received_header', translations);
+  const lineKey = held ? 'history_held_line' : 'history_received_line';
+  const emptyKey = held ? 'history_held_empty' : 'history_received_empty';
+  const text = items.length > 0
+    ? `${header}\n\n${items.map((item) => translate(language, lineKey, translations, held
+      ? { recipient_label: item.recipientLabel, time: item.pickedUpTime }
+      : { holder_name: item.holderName, holder_flat: item.holderFlat, time: item.pickedUpTime })).join('\n')}`
+    : translate(language, emptyKey, translations);
+  const route = held ? 'hist:held' : 'hist:received';
+  const rows = [];
+  if (page > 1) {
+    rows.push([button(language, 'history_prev_button', formatCallbackData(route, page - 1))]);
+  }
+  if (hasMore) {
+    rows.push([button(language, 'history_next_button', formatCallbackData(route, page + 1))]);
+  }
+  rows.push([button(language, 'history_back_button', 'hist:open')]);
+  return { text, reply_markup: keyboard(rows) };
 }
 
 export function packageMarkedScreen(language) {

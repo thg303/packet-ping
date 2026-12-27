@@ -1,6 +1,5 @@
 const DAY_SECONDS = 24 * 60 * 60;
 
-export const PACKAGE_RETENTION_SECONDS = 30 * DAY_SECONDS;
 export const INVITATION_RETENTION_SECONDS = 90 * DAY_SECONDS;
 export const SECURITY_LOG_RETENTION_SECONDS = 90 * DAY_SECONDS;
 export const CONSENT_RETENTION_SECONDS = 3 * 365 * DAY_SECONDS;
@@ -13,7 +12,6 @@ export function retentionCutoffs(now = new Date()) {
   const nowSeconds = Math.floor(now.getTime() / 1000);
   return {
     nowSeconds,
-    packagesBefore: nowSeconds - PACKAGE_RETENTION_SECONDS,
     invitationsBefore: nowSeconds - INVITATION_RETENTION_SECONDS,
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
     consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
@@ -139,13 +137,6 @@ export function retentionStatements(cutoffs) {
         ) OR NOT EXISTS (
           SELECT 1 FROM households WHERE households.id = packages.recipient_household_id
         )`,
-    },
-    {
-      name: 'expiredPackages',
-      sql: `DELETE FROM packages
-        WHERE (status = 'picked_up' AND picked_up_at <= :packagesBefore)
-          OR (status = 'cancelled' AND cancelled_at IS NOT NULL AND cancelled_at <= :packagesBefore)`,
-      params: { ':packagesBefore': cutoffs.packagesBefore },
     },
     {
       name: 'staleInvitations',

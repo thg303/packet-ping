@@ -127,7 +127,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 **Text:**
 > Hi {name}! What would you like to do?
 
-**Keyboard** (two columns, three rows):
+**Keyboard** (two columns, four rows):
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
@@ -135,8 +135,9 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 | 1 | 📬 Packages for me | `pkg:mine` | `mine` |
 | 2 | 🏠 My household | `hh:open` | `household` |
 | 2 | 🕒 Pickup times | `times:open` | `pickup` |
+| 3 | 🕘 History | `hist:open` | `history` |
 | 3 | ⚙️ Account | `acct:open` | `account` |
-| 3 | 🔒 Privacy and legal | `legal:open` | `legal` |
+| 4 | 🔒 Privacy and legal | `legal:open` | `legal` |
 
 ### received
 
@@ -218,6 +219,61 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 | last | ⬅️ Back | `menu:main` | `main_menu` |
 
 **Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. On the first successful pickup, every active unpaused member of the holding household is notified per section 6. A package's notification message is edited to "✅ Marked as picked up." with its keyboard removed (section 6).
+
+### history
+
+**Trigger:** `hist:open`.
+
+**Text:**
+> What would you like to see?
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | 📥 Received | `hist:received:1` | `history_received` |
+| 1 | 📦 Held for others | `hist:held:1` | `history_held` |
+| 2 | ⬅️ Back | `menu:main` | `main_menu` |
+
+History is household-level: any active member of the household sees the same lists. It shows completed (`picked_up`) packages only; waiting packages stay in `Packages for me`, and `cancelled` stays internal.
+
+### history_received
+
+**Trigger:** `hist:received:<page>`.
+
+**Text (packages):**
+> Packages you received:
+>
+> {for each package, newest first: "Held by {holder_name} (flat {holder_flat}) · picked up {date} {HH:MM}"}
+
+**Text (none):**
+> No picked-up packages you received yet.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | ⬅️ Previous (only on page 2 and later) | `hist:received:<page-1>` | `history_received` |
+| 1 | Next ➡️ (only when a further page exists) | `hist:received:<page+1>` | `history_received` |
+| last | ⬅️ Back | `hist:open` | `history` |
+
+**Behaviour:** show `picked_up` packages where the caller's household is the recipient household, newest `picked_up_at` first, 10 per page. `{holder_name}` is the holding household's primary alias, or the holding apartment's `address_label` when no alias remains (for example an inactive household). `{date}` is `DD.MM.YYYY` in Europe/Berlin and `{HH:MM}` is the 24-hour pickup time in Europe/Berlin.
+
+### history_held
+
+**Trigger:** `hist:held:<page>`.
+
+**Text (packages):**
+> Packages you held for others:
+>
+> {for each package, newest first: "For {recipient_label} · picked up {date} {HH:MM}"}
+
+**Text (none):**
+> No picked-up packages you held for others yet.
+
+**Keyboard:** same Previous/Next/Back layout as `history_received`, with `hist:held:<page>` callbacks.
+
+**Behaviour:** show `picked_up` packages where the caller's household is the holding household, newest `picked_up_at` first, 10 per page. `{recipient_label}` is the package's snapshotted `recipient_label`, so later alias renames or removals do not rewrite history.
 
 ### household
 
@@ -461,6 +517,12 @@ flowchart TD
   main_menu -->|pkg:mine| mine
   mine -->|pkg:picked:package_id| mine
 
+  main_menu -->|hist:open| history
+  history -->|hist:received:page| history_received
+  history -->|hist:held:page| history_held
+  history_received -->|hist:received:page| history_received
+  history_held -->|hist:held:page| history_held
+
   main_menu -->|hh:open| household
   household -->|hh:add| household_add
   household_add -->|hh:invite| delegated_invitation
@@ -487,6 +549,9 @@ flowchart TD
 | `pkg:new` | Start a new "I received a package" search |
 | `pkg:for:<alias_id>` | Notify the household owning this alias |
 | `pkg:mine` | Show packages waiting for my household |
+| `hist:open` | Show the history chooser |
+| `hist:received:<page>` | Show received package history page |
+| `hist:held:<page>` | Show held-for-others package history page |
 | `pkg:picked:<package_id>` | Mark a package as picked up |
 | `pkg:plan:<package_id>` | Fallback/legacy: send the holding apartment floor plan to a recipient household member in package context |
 | `hh:open` | Show the household |
@@ -533,5 +598,5 @@ Resolved during alignment: flat is confirmed from the invitation's apartment `ad
 - Keep the callback_data scheme in section 8, and parse it in one place.
 - Multiple Telegram members may share a household; there is no owner role. Each member's own alias can be renamed but never removed; other members are removed only by leaving/deleting their own account.
 - All household aliases are searchable; do not add publish/unpublish or visibility opt-in.
-- Package statuses are `waiting` and `picked_up`; `cancelled` is internal only for household deactivation/last-member deletion. There is no parcel count, reject/cancel user action, report message thread, or notification-job outbox.
+- Package statuses are `waiting` and `picked_up`; `cancelled` is internal only for household deactivation/last-member deletion. History lists only `picked_up` packages and is retained until the household is deleted. There is no parcel count, reject/cancel user action, report message thread, or notification-job outbox.
 - Do not add Mini Apps, web views, or HTML widgets.

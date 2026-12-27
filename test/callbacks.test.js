@@ -7,6 +7,7 @@ test('parses simple UI_SPEC callbacks', () => {
   for (const key of [
     'consent:yes',
     'menu:main',
+    'hist:open',
     'pkg:new',
     'pkg:mine',
     'hh:open',
@@ -58,6 +59,18 @@ test('parses callbacks carrying a numeric id', () => {
     area: 'hh',
     action: 'rm',
     id: 3,
+  });
+  assert.deepEqual(parseCallbackData('hist:received:2'), {
+    key: 'hist:received',
+    area: 'hist',
+    action: 'received',
+    id: 2,
+  });
+  assert.deepEqual(parseCallbackData('hist:held:1'), {
+    key: 'hist:held',
+    area: 'hist',
+    action: 'held',
+    id: 1,
   });
 });
 

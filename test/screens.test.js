@@ -8,6 +8,8 @@ import {
   consentScreen,
   fallbackScreen,
   flatConfirmScreen,
+  historyMenuScreen,
+  historyScreen,
   householdAddScreen,
   householdEditScreen,
   householdRemoveScreen,
@@ -72,7 +74,10 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
           { text: '🕒 Pickup times', callback_data: 'times:open' },
         ],
         [
+          { text: '🕘 History', callback_data: 'hist:open' },
           { text: '⚙️ Account', callback_data: 'acct:open' },
+        ],
+        [
           { text: '🔒 Privacy and legal', callback_data: 'legal:open' },
         ],
       ],
@@ -512,6 +517,16 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
         holderFlat: '3B',
         receivedTime: 'Mon 18:05',
       }]),
+      historyMenuScreen(language),
+      historyScreen(language, 'received', [{
+        holderName: 'Ada',
+        holderFlat: '3B',
+        pickedUpTime: '01.06.2026 12:00',
+      }], { page: 1, hasMore: true }),
+      historyScreen(language, 'held', [{
+        recipientLabel: 'Müller',
+        pickedUpTime: '01.06.2026 12:00',
+      }], { page: 2, hasMore: false }),
       packageMarkedScreen(language),
       accountScreen(language, { paused: false }),
       accountScreen(language, { paused: true }),
@@ -556,4 +571,55 @@ test('builds fallback and neutral invalid-invitation screens', () => {
   assert.deepEqual(invitationInvalidScreen('en'), {
     text: 'This invitation link is invalid or no longer available.',
   });
+});
+
+test('builds the history chooser', () => {
+  assert.deepEqual(historyMenuScreen('en'), {
+    text: 'What would you like to see?',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '📥 Received', callback_data: 'hist:received:1' },
+          { text: '📦 Held for others', callback_data: 'hist:held:1' },
+        ],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('builds received history with pagination controls', () => {
+  assert.deepEqual(historyScreen('en', 'received', [
+    { holderName: 'Owner', holderFlat: 'Flat 1', pickedUpTime: '01.06.2026 12:00' },
+  ], { page: 2, hasMore: true }), {
+    text: 'Packages you received:\n\nHeld by Owner (flat Flat 1) · picked up 01.06.2026 12:00',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '⬅️ Previous', callback_data: 'hist:received:1' }],
+        [{ text: 'Next ➡️', callback_data: 'hist:received:3' }],
+        [{ text: '⬅️ Back', callback_data: 'hist:open' }],
+      ],
+    },
+  });
+});
+
+test('builds held history and empty states', () => {
+  assert.deepEqual(historyScreen('en', 'held', [
+    { recipientLabel: 'Ada', pickedUpTime: '01.06.2026 12:00' },
+  ], { page: 1, hasMore: false }), {
+    text: 'Packages you held for others:\n\nFor Ada · picked up 01.06.2026 12:00',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '⬅️ Back', callback_data: 'hist:open' }],
+      ],
+    },
+  });
+  assert.equal(
+    historyScreen('en', 'received', [], { page: 1, hasMore: false }).text,
+    'No picked-up packages you received yet.',
+  );
+  assert.equal(
+    historyScreen('en', 'held', [], { page: 1, hasMore: false }).text,
+    'No picked-up packages you held for others yet.',
+  );
 });

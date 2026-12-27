@@ -19,6 +19,7 @@ The menu has these actions:
 
 - `📦 I received a package` — tell a neighbour that you are holding a package for them.
 - `📬 Packages for me` — see packages waiting for your household and mark them picked up.
+- `🕘 History` — see packages your household received and held for others.
 - `🏠 My household` — manage the names neighbours can search for.
 - `🕒 Pickup times` — set when you can receive packages and an optional note.
 - `⚙️ Account` — pause notifications or delete your account.
@@ -40,7 +41,13 @@ Tap `📬 Packages for me` to see packages waiting for your household, including
 
 Any active member of your household can mark a package as picked up. The notification message is then updated to "✅ Marked as picked up." (a photo notification keeps its photo) and its buttons disappear. The active members of the household holding the package are notified that it was picked up.
 
-Packages you mark as picked up are automatically deleted after 30 days. Waiting packages stay visible until marked picked up.
+Picked-up packages stay in your household's history until the household is deleted. Waiting packages stay visible until marked picked up.
+
+## Package history
+
+Tap `🕘 History` to see packages your household received and packages your household held for others. Both lists show picked-up packages only, newest first, 10 per page. Waiting packages stay in `📬 Packages for me`.
+
+History belongs to the household, so every active member sees the same lists. Names shown for recipients are the names selected when the package was reported, so later renames do not change the history.
 
 ## Pickup times and note
 
@@ -71,7 +78,7 @@ If someone leaves or loses access, a remaining member can issue a new invitation
 Tap `⚙️ Account`:
 
 - `⏸ Pause notifications` stops notifications to you and hides your own name from search. Your household, its other members, and its packages are unaffected. Tap `▶️ Resume notifications` to restore both.
-- `🗑 Delete my data` removes you from the household and deletes your own name and access. Other active household members are notified, and the link between your consent record and your Telegram ID is removed. If you are the last member, the household is deactivated, its names are removed, and waiting packages are cancelled with the other households notified. Picked-up packages remain until their normal retention deletion. This cannot be undone; to join again you need a new invitation.
+- `🗑 Delete my data` removes you from the household and deletes your own name and access. Other active household members are notified, and the link between your consent record and your Telegram ID is removed. If you are the last member, the household is deactivated, its names are removed, and waiting packages are cancelled with the other households notified. Picked-up packages remain until the household is deleted. This cannot be undone; to join again you need a new invitation.
 
 ## Changing the language
 

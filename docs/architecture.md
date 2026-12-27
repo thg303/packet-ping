@@ -86,7 +86,7 @@ tgcloud/
       consents.js         # consent timestamp/policy version; unlink on delete
       invitations.js
       redemption.js       # atomic invitation consumption + member + own alias
-      packages.js         # package CRUD and conditional waiting -> picked_up
+      packages.js         # package CRUD, conditional pickup, household history
       plans.js
     auth.js               # requireMember / requirePackageAccess
     tokens.js             # generate + digest invitation tokens
@@ -144,7 +144,7 @@ Notes:
 - All household members are peers; there is no owner column. Pause is per member (`notifications_paused_at`) and hides only that member's own alias from search while pausing notifications to that member.
 - `members.building_id` is denormalized from the household to make the one-active-household-per-account-per-building partial unique index possible. It is written from the household at membership creation and never trusted from client input.
 - `households.disambiguator` holds the consented floor/label context shown only when needed to distinguish matches; the UI flat is always the apartment's `address_label`. Multiple households may share an apartment, and operator invitations create pending placeholder households that are cleaned up if abandoned.
-- `packages` has no count, reject/cancel, message thread, or notification-job rows. Status is `waiting` or `picked_up`; `cancelled` is internal only for household deactivation or last-member deletion, and `picked_up_at`/`cancelled_at` record the terminal timestamp used by retention. `recipient_label` snapshots the selected alias for stable display after rename/delete.
+- `packages` has no count, reject/cancel, message thread, or notification-job rows. Status is `waiting` or `picked_up`; `cancelled` is internal only for household deactivation or last-member deletion, and `picked_up_at`/`cancelled_at` record the terminal timestamps. Picked-up and cancelled packages are kept as household history until the holding or recipient household is deleted. `recipient_label` snapshots the selected alias for stable display after rename/delete.
 - `consent_records` holds only the consent timestamp, policy version, and Telegram ID link; account deletion clears the Telegram ID (unlinks the record) while preserving the consent evidence. The verified invitation context is held in short-lived state before consent so the callback can resume onboarding.
 - `privacy_policy_settings` stores the hosted privacy notice URL outside the public source repository. `operatorPolicyUrl` sets it; onboarding refuses to save temporary invitation state when the setting is missing.
 - `operator_settings` stores the organizer contact and the bot owner's Telegram user ID outside the public source repository. `operatorContact` sets the contact and `operatorOwner` sets the owner ID; `operatorSettings` prints the privacy URL, organizer contact, and owner ID. `operatorInvite` falls back to the stored privacy URL and contact when its input omits them and fails closed if either is unset. The configured owner alone can send a plan photo to the bot to receive its selected Telegram `fileId`; the handler stores nothing and logs no file ID.
@@ -190,9 +190,13 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 - Verify active membership and recipient-household scope; reject holder-side callbacks.
 - Apply one conditional update `UPDATE packages SET status='picked_up', picked_up_at=now WHERE id=? AND status='waiting' AND recipient_household_id=?` returning the row; repeated or stale callbacks are harmless.
 - Edit the message that carried the button to "✅ Marked as picked up." and remove its keyboard. Other active members may have their own notification copy; stale buttons there revalidate server-side and stay harmless.
-- On the first successful pickup, every active unpaused member of the holding household is notified directly with the package's recipient alias. There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up packages use `picked_up_at` and cancelled packages use `cancelled_at` as their 30-day retention clock, never `created_at`.
+- On the first successful pickup, every active unpaused member of the holding household is notified directly with the package's recipient alias. There is no reject or cancel user action. Waiting packages do not auto-expire; the MVP sends no reminders. Picked-up and cancelled packages are retained until their household is deleted.
 
-### 5.5 Pause, departure, deletion, and recovery
+### 5.5 Package history
+
+`hist:open` shows a chooser with received and held-for-others lists. `hist:received:<page>` lists `picked_up` packages where the caller's household is the recipient household, newest `picked_up_at` first; `hist:held:<page>` lists `picked_up` packages where the caller's household is the holding household. Lists are household-scoped, show 10 per page, and revalidate active membership on every callback. Received entries resolve the holding household's primary alias with the apartment flat as fallback when the household is inactive; held entries use the package's `recipient_label` snapshot. `cancelled` packages and waiting packages are not shown.
+
+### 5.6 Pause, departure, deletion, and recovery
 
 - Pause sets `members.notifications_paused_at`; notifications to that member stop and that member's own alias is hidden from search. Other household members, aliases, and packages are unaffected. Resume clears the value and restores both.
 - Delete/leave removes the member and their alias, notifies remaining active household members, and unlinks the consent record's Telegram ID. If it was the last member, deactivate the household, revoke unused delegated invitations, remove all household aliases, and cancel waiting packages (`status='cancelled'`) with holders notified. Picked-up packages remain under retention.
@@ -200,9 +204,9 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 - Organizer revocation/alias removal runs as an idempotent CLI task keyed by building, apartment, alias, and an optional Telegram user ID. A member-backed alias revokes that member (invalidating access, removing the alias, revoking unused delegated invitations they issued, notifying remaining active household members, and deactivating the household if last). A non-Telegram alias is deleted directly and remaining active household members are notified.
 - Administrative changes remain idempotent CLI tasks guarded by the organizer token.
 
-### 5.6 Retention
+### 5.7 Retention
 
-A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and cancelled packages after 30 days based on `picked_up_at` or `cancelled_at`, invitations after 90 days, redacted security logs after 90 days, expired `state_entries`, abandoned pending households with no open invitation, and sweeps orphans. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
+A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and cancelled packages as household history until their household is deleted, deletes invitations after 90 days, redacted security logs after 90 days, expired `state_entries`, abandoned pending households with no open invitation, and sweeps orphans. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
 
 ## 6. Authorization model
 
@@ -210,7 +214,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It deletes picked-up and c
 - Trust the Telegram user identity because the platform authenticated the update, never because of a display name or user-supplied field.
 - On every command and callback: load active membership server-side and verify building, household and resource scope. Callback payloads are untrusted identifiers, not permissions; parse and format `area:action:id` in one module.
 - Directory search returns active aliases of active households in the caller's building, excludes the caller's own household, requires at least 2 characters, caps at 5 results, and shows flat only for duplicate displayed names. Each Telegram member's own alias is non-deletable; non-member aliases are removable.
-- Package reads/writes are limited to active members of the holding or recipient household. Only recipient-household active members may mark a package picked up; the holder cannot do so. No package exists outside the two households.
+- Package reads/writes are limited to active members of the holding or recipient household. Only recipient-household active members may mark a package picked up; the holder cannot do so. Household history is readable only by active members of the household on the relevant received or held side. No package exists outside the two households.
 - Apartment address and floor are readable only by active members of the building. A floor plan is readable only by the recipient household in package context (shown inline in the package notification photo, or via the fallback `pkg:plan:<id>` callback, showing the holding apartment's plan), never in search results or logs.
 - Pickup times and note are readable only by the recipient household in an existing package relationship (holder info in the recipient notification); the holder does not see the recipient's pickup info. Never in directory lookup and never by unrelated or departed members.
 - Notifications are sent directly only to active recipient-household members, excluding paused members, after the package is persisted; re-check membership before sending. There is no queued job that can leak to departed members.

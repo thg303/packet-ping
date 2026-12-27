@@ -152,9 +152,9 @@ npx tgcloud run tasks/operatorRevoke '{
 
 ## 8. Retention, cleanup, and the hourly schedule
 
-`tgcloud.jsonc` schedules `tasks/cleanup.js` hourly in UTC. It enforces ADR-0015/ADR-0024 retention:
+`tgcloud.jsonc` schedules `tasks/cleanup.js` hourly in UTC. It enforces ADR-0015/ADR-0024/ADR-0032 retention:
 
-- Picked-up and cancelled packages are deleted 30 days after `picked_up_at` or `cancelled_at`.
+- Picked-up and cancelled packages are kept as household history until the holding or recipient household is deleted after the 3-year inactive-household window.
 - Expired, consumed, and revoked invitations and redacted security logs are deleted after 90 days.
 - Waiting packages are kept while open; there is no automatic expiry or reminder.
 - Orphaned rows, abandoned pending households from expired or revoked invitations, and stale aliases are swept; consent records are retained with timestamp and policy version, account deletion clears the Telegram user ID link, and unlinked consent records are deleted 3 years after consent.

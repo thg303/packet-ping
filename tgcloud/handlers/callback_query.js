@@ -5,13 +5,15 @@ import { CONSENT_POLICY_VERSION } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
-import { formatReceivedTime } from '../lib/domain/format.js';
+import { formatHistoryTime, formatReceivedTime } from '../lib/domain/format.js';
 import { resolveLanguage, translate, translations } from '../lib/domain/i18n.js';
 import { buildDeepLink } from '../lib/domain/invitations.js';
 import {
   accountDeleteConfirmScreen,
   accountDeletedScreen,
   accountScreen,
+  historyMenuScreen,
+  historyScreen,
   householdAddScreen,
   householdEditScreen,
   householdRemoveScreen,
@@ -53,6 +55,7 @@ import {
 import {
   createPackage,
   getHoldingContext,
+  listPackageHistory,
   listWaitingPackagesForHousehold,
   markPackagePickedUp,
   resolveRecipientAlias,
@@ -571,6 +574,52 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
   return ctx?.update ? null : { ignored: true };
 }
 
+async function handleHistoryCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+  const member = auth.member;
+  const language = member.language;
+  const memberFields = { ...fields, language };
+
+  if (parsed.key === 'hist:open') {
+    return editScreen(query, ctx, historyMenuScreen(language), 'history', memberFields);
+  }
+
+  const role = parsed.key === 'hist:held' ? 'holder' : 'recipient';
+  const page = parsed.id ?? 1;
+  const result = await listPackageHistory({
+    buildingId: member.buildingId,
+    householdId: member.householdId,
+    role,
+    page,
+  });
+  const items = result.items.map((row) => (role === 'holder'
+    ? {
+      recipientLabel: row.recipientLabel,
+      pickedUpTime: formatHistoryTime(language, row.pickedUpAt),
+    }
+    : {
+      holderName: row.holderName,
+      holderFlat: row.holderFlat,
+      pickedUpTime: formatHistoryTime(language, row.pickedUpAt),
+    }));
+  return editScreen(
+    query,
+    ctx,
+    historyScreen(language, role === 'holder' ? 'held' : 'received', items, {
+      page: result.page,
+      hasMore: result.hasMore,
+    }),
+    role === 'holder' ? 'history_held' : 'history_received',
+    memberFields,
+  );
+}
+
 async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
   const auth = await requireMember(telegramUserId);
   const member = auth.ok ? auth.member : null;
@@ -712,6 +761,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'pkg') {
       return await handlePackageCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'hist') {
+      return await handleHistoryCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
     if (parsed.area === 'acct') {
       return await handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);

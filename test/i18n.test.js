@@ -69,6 +69,19 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'menu_pickup_button',
     'menu_account_button',
     'menu_legal_button',
+    'menu_history_button',
+    'history_text',
+    'history_received_button',
+    'history_held_button',
+    'history_back_button',
+    'history_received_header',
+    'history_received_line',
+    'history_received_empty',
+    'history_held_header',
+    'history_held_line',
+    'history_held_empty',
+    'history_prev_button',
+    'history_next_button',
     'legal_text',
     'legal_privacy_button',
     'legal_terms_button',
@@ -184,6 +197,11 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.mine_package_line.includes('{holder_flat}'));
     assert.ok(strings.mine_package_line.includes('{time}'));
     assert.ok(strings.picked_up_from_button.includes('{holder_name}'));
+    assert.ok(strings.history_received_line.includes('{holder_name}'));
+    assert.ok(strings.history_received_line.includes('{holder_flat}'));
+    assert.ok(strings.history_received_line.includes('{time}'));
+    assert.ok(strings.history_held_line.includes('{recipient_label}'));
+    assert.ok(strings.history_held_line.includes('{time}'));
     assert.ok(strings.invite_text.includes('{link}'));
     for (const removed of [
       'visibility_published',

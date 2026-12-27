@@ -855,3 +855,122 @@ test('household invite button issues a 48-hour delegated invitation link', async
   });
   assert.equal(runtimeTable('invitations')[0].purpose, 'delegated');
 });
+
+function historyFixture() {
+  const picked = {
+    ...packageRow,
+    status: 'picked_up',
+    pickedUpAt: new Date('2026-06-01T10:00:00.000Z'),
+  };
+  return {
+    members: [{ ...recipient, language: 'en' }],
+    households: [
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 2, status: 'active' },
+    ],
+    apartments: [
+      { id: 1, buildingId: 5, addressLabel: 'Flat 1', status: 'active' },
+      { id: 2, buildingId: 5, addressLabel: 'Flat 2', status: 'active' },
+    ],
+    delivery_aliases: [
+      {
+        id: 4,
+        householdId: 20,
+        apartmentId: 1,
+        memberId: null,
+        displayLabel: 'Owner',
+        normalizedSearchLabel: 'owner',
+      },
+    ],
+    packages: [
+      { ...picked, id: 8, holdingHouseholdId: 30, recipientHouseholdId: 20, recipientLabel: 'Bo' },
+      picked,
+      { ...packageRow, id: 9 },
+      { ...picked, id: 10, status: 'cancelled', pickedUpAt: null, cancelledAt: NOW },
+    ],
+  };
+}
+
+test('history chooser opens and received history lists only picked-up packages with holder names', async () => {
+  resetRuntimeDb(historyFixture());
+  resetRuntimeSdk();
+
+  const chooser = await handleCallbackQuery({
+    id: 'cb-hist-open',
+    from: { id: 20, language_code: 'en' },
+    data: 'hist:open',
+    message: { message_id: 80, chat: { id: 20, type: 'private' }, text: 'menu' },
+  }, { update: { update_id: 801 } });
+  assert.equal(chooser.text, 'What would you like to see?');
+  assert.deepEqual(chooser.reply_markup.inline_keyboard[0], [
+    { text: '📥 Received', callback_data: 'hist:received:1' },
+    { text: '📦 Held for others', callback_data: 'hist:held:1' },
+  ]);
+
+  const received = await handleCallbackQuery({
+    id: 'cb-hist-received',
+    from: { id: 20, language_code: 'en' },
+    data: 'hist:received:1',
+    message: { message_id: 81, chat: { id: 20, type: 'private' }, text: 'history' },
+  }, { update: { update_id: 802 } });
+  assert.equal(
+    received.text,
+    'Packages you received:\n\nHeld by Owner (flat Flat 1) · picked up 01.06.2026 12:00',
+  );
+});
+
+test('held history uses the snapshotted recipient label and paginates', async () => {
+  const fixture = historyFixture();
+  fixture.members = [{ ...holder, language: 'en' }];
+  fixture.packages = Array.from({ length: 11 }, (_, index) => ({
+    ...packageRow,
+    id: index + 1,
+    status: 'picked_up',
+    recipientLabel: `Guest ${index + 1}`,
+    pickedUpAt: new Date(Date.UTC(2026, 5, 1, 10 - index)),
+  }));
+  fixture.delivery_aliases = [];
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  const first = await handleCallbackQuery({
+    id: 'cb-hist-held',
+    from: { id: 10, language_code: 'en' },
+    data: 'hist:held:1',
+    message: { message_id: 82, chat: { id: 10, type: 'private' }, text: 'history' },
+  }, { update: { update_id: 803 } });
+  assert.match(first.text, /^Packages you held for others:\n\nFor Guest 1 · picked up 01\.06\.2026 12:00/);
+  assert.deepEqual(first.reply_markup.inline_keyboard[0], [
+    { text: 'Next ➡️', callback_data: 'hist:held:2' },
+  ]);
+
+  const second = await handleCallbackQuery({
+    id: 'cb-hist-held-2',
+    from: { id: 10, language_code: 'en' },
+    data: 'hist:held:2',
+    message: { message_id: 83, chat: { id: 10, type: 'private' }, text: 'history' },
+  }, { update: { update_id: 804 } });
+  assert.match(second.text, /For Guest 11 · picked up/);
+  assert.deepEqual(second.reply_markup.inline_keyboard, [
+    [{ text: '⬅️ Previous', callback_data: 'hist:held:1' }],
+    [{ text: '⬅️ Back', callback_data: 'hist:open' }],
+  ]);
+});
+
+test('history callbacks reject inactive members', async () => {
+  const fixture = historyFixture();
+  fixture.members = [{ ...recipient, status: 'revoked', language: 'en' }];
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  const reply = await handleCallbackQuery({
+    id: 'cb-hist-revoked',
+    from: { id: 20, language_code: 'en' },
+    data: 'hist:received:1',
+    message: { message_id: 84, chat: { id: 20, type: 'private' }, text: 'history' },
+  }, { update: { update_id: 805 } });
+  assert.equal(
+    reply.text,
+    'This invitation link is invalid or no longer available.',
+  );
+});
