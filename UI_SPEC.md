@@ -512,6 +512,8 @@ Plain text messages with no keyboard, sent to affected active, unpaused members:
 - When a waiting package is marked picked up: "✅ {person_name} marked the package as picked up." Sent to every active, unpaused member of the holding household; `{person_name}` is the package's selected recipient alias.
 - When a waiting package is cancelled because a household was deactivated: "📦 A waiting package was cancelled because a household was deactivated."
 
+Each status message is tracked and best-effort deleted on the recipient's next private message or button tap, so it does not stay as a leftover message pushing the bot UI upward. Deletion failures are ignored, and tracking expires after 48 hours. The package waiting notification is not a status message and keeps its own pickup-deletion lifecycle.
+
 Never include the sender, the carrier, tracking numbers, or the contents of a package in any message.
 
 ## 7. Navigation

@@ -26,7 +26,7 @@ import {
 import { parseStartMessage } from '../lib/domain/start.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { writeLog } from '../lib/log.js';
-import { notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
+import { clearPendingNotices, notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
 import { checkActionRateLimit } from '../lib/ratelimit.js';
 import {
   createAlias,
@@ -619,6 +619,11 @@ export default async function handleMessage(message, ctx = {}) {
   if (ctx?.update?.update_id !== undefined && await isDuplicateUpdate(ctx.update.update_id)) {
     writeLog('update_duplicate', { chat_type: chatType, outcome: 'ignored' });
     return null;
+  }
+  if (chatType === 'private'
+    && Number.isSafeInteger(message?.chat?.id)
+    && Number.isSafeInteger(message?.from?.id)) {
+    await clearPendingNotices(message.from.id, ctx);
   }
   if (Array.isArray(message?.photo)) return handleOwnerPhoto(message, chatType, ctx);
   const start = parseStartMessage(message);

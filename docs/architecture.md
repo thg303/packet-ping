@@ -79,6 +79,7 @@ tgcloud/
       account.js          # member leave/deletion and last-member cleanup
       onboarding.js       # pending invitation state + awaiting text states (state_entries)
       state.js            # expiring database-backed transient state
+      notices.js          # tracked status notice message ids (state_entries)
       searchContext.js    # short-lived search result context for duplicate-name flat
       households.js
       aliases.js          # auto-published aliases; member-backed non-deletable
@@ -136,7 +137,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `consent_records` | `id`, `telegram_user_id` (nullable, unlinked on account deletion), `policy_version`, `consented_at` | index `(telegram_user_id)` |
 | `invitations` | `id`, `household_id`, `apartment_id`, `request_id`, `token_digest`, `purpose`, `issuer_member_id`, `expires_at`, `consumed_at`, `revoked_at`, `created_at` | unique `(token_digest)`; unique `(household_id, request_id)`; unique `(apartment_id, request_id)`; unique `(household_id) WHERE purpose='bootstrap' AND consumed_at IS NULL AND revoked_at IS NULL`; index `(household_id, consumed_at)` |
 | `packages` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `recipient_alias_id`, `recipient_label`, `status`, `created_at`, `picked_up_at` (nullable), `cancelled_at` (nullable) | index `(building_id, status)`, `(holding_household_id)`, `(recipient_household_id)` |
-| `state_entries` | `id`, `state_key` (unique), `value` (json), `expires_at` | index `(expires_at)`; short-lived onboarding, awaiting, search and update-dedupe state |
+| `state_entries` | `id`, `state_key` (unique), `value` (json), `expires_at` | index `(expires_at)`; short-lived onboarding, awaiting, search, notice-tracking and update-dedupe state |
 | `security_log` | `id`, `event`, `subject_hash`, `created_at` | index `(created_at)`; no raw tokens, aliases or payloads |
 
 Notes:
@@ -218,6 +219,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and can
 - Apartment address and floor are readable only by active members of the building. A floor plan is readable only by the recipient household in package context (shown inline in the package notification photo, or via the `pkg:plan:<id>` callback from the notification fallback or `Packages for me`, showing the holding apartment's plan with its `address_label` caption and a Back button), never in search results or logs.
 - Pickup times and note are readable only by the recipient household in an existing package relationship (holder info in the recipient notification); the holder does not see the recipient's pickup info. Never in directory lookup and never by unrelated or departed members.
 - Notifications are sent directly only to active recipient-household members, excluding paused members, after the package is persisted; re-check membership before sending. There is no queued job that can leak to departed members.
+- Plain status notices (picked up, cancelled, household join/leave/revoke, alias change) are sent directly and their message ids are tracked in `state_entries` under `notice:<telegram_user_id>` with a 48-hour TTL. On the recipient's next private message or callback, tracked ids are best-effort deleted before showing the next screen; deletion failures are logged and ignored. The package waiting notification is not tracked and is deleted on pickup.
 - Onboarding stores nothing before consent, validates the invitation without revealing household data, and records consent timestamp/policy version on agreement.
 - Administrative actions live only in operator tasks, are idempotent, and require the CLI token.
 

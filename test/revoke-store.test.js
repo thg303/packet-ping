@@ -185,6 +185,13 @@ test('operator task reports alias removal and notifies remaining household membe
   const sent = runtimeSdkState().sentMessages;
   assert.equal(sent.length, 2);
   assert.ok(sent.every((message) => message.text.includes('Oma')));
+  assert.deepEqual(
+    runtimeTable('state_entries')
+      .filter((entry) => entry.key.startsWith('notice:'))
+      .map((entry) => entry.key)
+      .sort(),
+    ['notice:100', 'notice:400'],
+  );
 });
 
 test('operator recovery rejects ambiguous aliases unless a Telegram id resolves a member', async () => {

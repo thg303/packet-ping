@@ -6,6 +6,7 @@ import { deliverNotifications } from './domain/notifications.js';
 import { packageNotificationScreen } from './domain/screens.js';
 import { writeLog } from './log.js';
 import { findNotifiableMember, findOtherActiveMembers } from './store/members.js';
+import { addPendingNotice, takePendingNotices } from './store/notices.js';
 import { setPlanFileId } from './store/plans.js';
 import { sendPlanPhoto } from './telegram.js';
 
@@ -112,18 +113,70 @@ export async function notifyPackageWaiting({
   });
 }
 
+async function sendStatusNotice(member, text) {
+  const sent = await api.sendMessage({
+    chat_id: member.privateChatId,
+    text,
+  });
+  if (!Number.isSafeInteger(sent?.message_id)
+    || !Number.isSafeInteger(member.telegramUserId)
+    || !Number.isSafeInteger(member.privateChatId)) return;
+  try {
+    await addPendingNotice(member.telegramUserId, {
+      chatId: member.privateChatId,
+      messageId: sent.message_id,
+    });
+  } catch (error) {
+    writeLog('notice_record', {
+      chat_type: 'private',
+      language: member.language,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+  }
+}
+
+export async function clearPendingNotices(telegramUserId, ctx) {
+  if (!ctx?.update) return;
+  let messages;
+  try {
+    messages = await takePendingNotices(telegramUserId);
+  } catch (error) {
+    writeLog('notice_delete', {
+      chat_type: 'private',
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return;
+  }
+  for (const message of messages) {
+    try {
+      await api.deleteMessage({
+        chat_id: message.chatId,
+        message_id: message.messageId,
+      });
+    } catch (error) {
+      writeLog('notice_delete', {
+        chat_type: 'private',
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+  }
+}
+
 export async function notifyPackagePickedUp(members, personName, ctx) {
   if (!ctx?.update) return [];
   return deliverNotifications({
     recipients: members,
     isEligible: isStillNotifiable,
     send: async (member) => {
-      await api.sendMessage({
-        chat_id: member.privateChatId,
-        text: translate(member.language, 'package_picked_up_notify', translations, {
+      await sendStatusNotice(
+        member,
+        translate(member.language, 'package_picked_up_notify', translations, {
           person_name: personName,
         }),
-      });
+      );
     },
     onOutcome: notifyOutcomeLogger('package_picked_up_notify'),
   });
@@ -134,10 +187,10 @@ export async function notifyPackageCancelledMembers(members) {
     recipients: members,
     isEligible: isStillNotifiable,
     send: async (member) => {
-      await api.sendMessage({
-        chat_id: member.privateChatId,
-        text: translate(member.language, 'package_cancelled_text', translations),
-      });
+      await sendStatusNotice(
+        member,
+        translate(member.language, 'package_cancelled_text', translations),
+      );
     },
     onOutcome: notifyOutcomeLogger('package_cancelled_notify'),
   });
@@ -158,10 +211,10 @@ export async function notifyMembersWithKey({
     recipients: members,
     isEligible: isStillNotifiable,
     send: async (member) => {
-      await api.sendMessage({
-        chat_id: member.privateChatId,
-        text: translate(member.language, key, translations, params),
-      });
+      await sendStatusNotice(
+        member,
+        translate(member.language, key, translations, params),
+      );
     },
     onOutcome: notifyOutcomeLogger(event),
   });
@@ -185,10 +238,10 @@ export async function notifyMemberJoined(householdId, memberId, ctx) {
     recipients: others,
     isEligible: isStillNotifiable,
     send: async (other) => {
-      await api.sendMessage({
-        chat_id: other.privateChatId,
-        text: translate(other.language, 'member_joined_notify', translations),
-      });
+      await sendStatusNotice(
+        other,
+        translate(other.language, 'member_joined_notify', translations),
+      );
     },
     onOutcome: notifyOutcomeLogger('member_joined_notify'),
   });

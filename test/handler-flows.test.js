@@ -239,6 +239,113 @@ test('marking a package picked up notifies active unpaused holders once', async 
   assert.equal(runtimeSdkState().sentMessages.length, 0);
 });
 
+test('deletes a picked-up status notice on the holder next interaction', async () => {
+  resetRuntimeDb({
+    members: [holder, pausedHolder, recipient],
+    packages: [packageRow],
+    state_entries: [],
+  });
+  resetRuntimeSdk();
+  queueRawRunResult({ rowsAffected: 1 });
+
+  await handleCallbackQuery(pickupCallback(), { update: { update_id: 601 } });
+
+  const notice = runtimeTable('state_entries').find((entry) => entry.key === 'notice:10');
+  assert.ok(notice);
+  assert.deepEqual(notice.value, { messages: [{ chatId: 10, messageId: 1 }] });
+
+  const reply = await handleMessage(privateMessage('/menu', 10), { update: { update_id: 602 } });
+  assert.match(reply.text, /Hallo/);
+  assert.deepEqual(
+    runtimeSdkState().deletedMessages.filter(
+      (message) => message.chat_id === 10 && message.message_id === 1,
+    ),
+    [{ chat_id: 10, message_id: 1 }],
+  );
+  assert.equal(
+    runtimeTable('state_entries').some((entry) => entry.key === 'notice:10'),
+    false,
+  );
+});
+
+test('a failed notice deletion does not block the next screen', async () => {
+  resetRuntimeDb({
+    members: [holder],
+    state_entries: [{
+      id: 1,
+      key: 'notice:10',
+      value: { messages: [{ chatId: 10, messageId: 1 }] },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  });
+  resetRuntimeSdk({ deleteError: new Error('delete failed') });
+
+  const logs = [];
+  const originalInfo = console.info;
+  console.info = (line) => logs.push(line);
+  let reply;
+  try {
+    reply = await handleMessage(privateMessage('/menu', 10), { update: { update_id: 603 } });
+  } finally {
+    console.info = originalInfo;
+  }
+
+  assert.match(reply.text, /Hallo/);
+  assert.equal(
+    runtimeTable('state_entries').some((entry) => entry.key === 'notice:10'),
+    false,
+  );
+  assert.ok(logs.some((line) => line.includes('notice_delete')));
+});
+
+test('deletes status notices on the recipient next callback', async () => {
+  resetRuntimeDb({
+    members: [recipient],
+    state_entries: [{
+      id: 1,
+      key: 'notice:20',
+      value: { messages: [{ chatId: 20, messageId: 9 }, { chatId: 20, messageId: 10 }] },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-menu',
+    from: { id: 20, language_code: 'de' },
+    data: 'menu:main',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'screen' },
+  }, { update: { update_id: 604 } });
+
+  assert.deepEqual(
+    runtimeSdkState().deletedMessages,
+    [{ chat_id: 20, message_id: 9 }, { chat_id: 20, message_id: 10 }],
+  );
+  assert.equal(
+    runtimeTable('state_entries').some((entry) => entry.key === 'notice:20'),
+    false,
+  );
+});
+
+test('synthetic previews leave pending notices untouched', async () => {
+  resetRuntimeDb({
+    members: [holder],
+    state_entries: [{
+      id: 1,
+      key: 'notice:10',
+      value: { messages: [{ chatId: 10, messageId: 9 }] },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  });
+  resetRuntimeSdk();
+
+  const reply = await handleMessage(privateMessage('/menu', 10), {});
+
+  assert.match(reply.text, /Hallo/);
+  assert.deepEqual(runtimeSdkState().deletedMessages, []);
+  assert.ok(runtimeTable('state_entries').some((entry) => entry.key === 'notice:10'));
+});
+
 test('package notification includes the holding household pickup times and note', async () => {
   const holderMember = {
     ...holder,
@@ -327,6 +434,10 @@ test('package notification includes the holding household pickup times and note'
   assert.equal(JSON.stringify(sent[0].reply_markup).includes('pkg:plan'), false);
   const sentText = runtimeSdkState().editedMessages.at(-1).text;
   assert.equal(sentText, 'Ada was notified that a package is waiting.');
+  assert.equal(
+    runtimeTable('state_entries').some((entry) => entry.key.startsWith('notice:')),
+    false,
+  );
 });
 
 function notificationFixture({

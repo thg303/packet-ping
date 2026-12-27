@@ -34,6 +34,7 @@ import {
 } from '../lib/domain/screens.js';
 import { writeLog } from '../lib/log.js';
 import {
+  clearPendingNotices,
   notifyAliasChange,
   notifyPackageCancelled,
   notifyPackagePickedUp,
@@ -834,6 +835,8 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     writeLog('callback_ignored', { chat_type: chatType, outcome: 'ignored' });
     return null;
   }
+
+  await clearPendingNotices(telegramUserId, ctx);
 
   if (!parsed) {
     await answer();
