@@ -324,9 +324,107 @@ test('package notification includes the holding household pickup times and note'
     sent[0].text,
     '📦 A package for Ada is waiting at Owner (flat Flat 1).\n\nBest pickup times:\nEvenings\n\nNote from Owner:\nRing twice',
   );
+  assert.equal(JSON.stringify(sent[0].reply_markup).includes('pkg:plan'), false);
   const sentText = runtimeSdkState().editedMessages.at(-1).text;
-  assert.match(sentText, /Best pickup times:\nMornings/);
-  assert.match(sentText, /Note from Ada:\nRecipient note/);
+  assert.equal(sentText, 'Ada was notified that a package is waiting.');
+});
+
+test('recipient notification links the holding apartment plan and only recipient members can open it', async () => {
+  const holderMember = { ...holder, language: 'en' };
+  const recipientMember = { ...recipient, language: 'en' };
+  resetRuntimeDb({
+    members: [holderMember, recipientMember],
+    households: [
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 2, status: 'active' },
+    ],
+    apartments: [
+      {
+        id: 1,
+        buildingId: 5,
+        floor: '1',
+        addressLabel: 'Flat 1',
+        status: 'active',
+        planBlob: new Uint8Array([1, 2, 3]),
+        planFileId: 'holder-plan-id',
+      },
+      {
+        id: 2,
+        buildingId: 5,
+        floor: '2',
+        addressLabel: 'Flat 2',
+        status: 'active',
+        planBlob: new Uint8Array([4, 5, 6]),
+        planFileId: 'recipient-plan-id',
+      },
+    ],
+    delivery_aliases: [
+      {
+        id: 4,
+        householdId: 20,
+        apartmentId: 1,
+        memberId: 1,
+        displayLabel: 'Owner',
+        normalizedSearchLabel: 'owner',
+      },
+      {
+        id: 5,
+        householdId: 30,
+        apartmentId: 2,
+        memberId: 2,
+        displayLabel: 'Ada',
+        normalizedSearchLabel: 'ada',
+      },
+    ],
+    pickup_preferences: [],
+    packages: [],
+    state_entries: [{
+      id: 1,
+      key: 'search:10',
+      value: { results: [{ id: 5, displayLabel: 'Ada', showFlat: false }] },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-pkg-for-plan',
+    from: { id: 10, language_code: 'en' },
+    data: 'pkg:for:5',
+    message: { message_id: 55, chat: { id: 10, type: 'private' }, text: 'results' },
+  }, { update: { update_id: 611 } });
+
+  const sent = runtimeSdkState().sentMessages;
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].reply_markup.inline_keyboard[0], [{
+    text: '🏠 View floor plan',
+    callback_data: 'pkg:plan:1',
+  }]);
+  const sentScreen = runtimeSdkState().editedMessages.at(-1);
+  assert.equal(JSON.stringify(sentScreen.reply_markup).includes('pkg:plan'), false);
+
+  resetRuntimeSdk();
+  const delivered = await handleCallbackQuery({
+    id: 'cb-plan-recipient',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:plan:1',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  }, { update: { update_id: 612 } });
+  assert.deepEqual(delivered, { kind: 'sent' });
+  assert.deepEqual(runtimeSdkState().photoMessages, [{
+    chat_id: 20,
+    photo: 'holder-plan-id',
+  }]);
+
+  resetRuntimeSdk();
+  const denied = await handleCallbackQuery({
+    id: 'cb-plan-holder',
+    from: { id: 10, language_code: 'en' },
+    data: 'pkg:plan:1',
+    message: { message_id: 78, chat: { id: 10, type: 'private' }, text: 'sent' },
+  }, { update: { update_id: 613 } });
+  assert.deepEqual(denied, { kind: 'forbidden' });
+  assert.equal(runtimeSdkState().photoMessages.length, 0);
 });
 
 test('owner photo message returns the selected plan file id without writing plan state', async () => {

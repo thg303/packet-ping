@@ -243,37 +243,17 @@ test('builds received and search result screens', () => {
   });
 });
 
-test('builds the sent screen with optional pickup blocks, duplicate flat, and plan button', () => {
-  assert.deepEqual(sentScreen('en', {
-    name: 'Müller',
-    flat: 'Flat 1',
-    times: 'Mon-Fri 18:00',
-    note: 'Ring twice',
-  }), {
-    text: 'Müller (flat Flat 1) was notified that a package is waiting.\n\nBest pickup times:\nMon-Fri 18:00\n\nNote from Müller:\nRing twice',
+test('builds the sent screen with optional duplicate flat', () => {
+  assert.deepEqual(sentScreen('en', { name: 'Müller', flat: 'Flat 1' }), {
+    text: 'Müller (flat Flat 1) was notified that a package is waiting.',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
     },
   });
-  assert.deepEqual(sentScreen('en', { name: 'Ada', flat: null, times: null, note: null }), {
+  assert.deepEqual(sentScreen('en', { name: 'Ada', flat: null }), {
     text: 'Ada was notified that a package is waiting.',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back to menu', callback_data: 'menu:main' }]],
-    },
-  });
-  assert.deepEqual(sentScreen('en', {
-    name: 'Ada',
-    flat: null,
-    times: null,
-    note: null,
-    planPackageId: 42,
-  }), {
-    text: 'Ada was notified that a package is waiting.',
-    reply_markup: {
-      inline_keyboard: [
-        [{ text: '🏠 View floor plan', callback_data: 'pkg:plan:42' }],
-        [{ text: '⬅️ Back to menu', callback_data: 'menu:main' }],
-      ],
     },
   });
 });
@@ -291,6 +271,27 @@ test('builds the package notification message and buttons', () => {
         { text: '✅ Picked up', callback_data: 'pkg:picked:42' },
         { text: '📬 Packages for me', callback_data: 'pkg:mine' },
       ]],
+    },
+  });
+});
+
+test('adds a floor plan button to the package notification when the holding apartment has a plan', () => {
+  assert.deepEqual(packageNotificationScreen('en', {
+    personName: 'Müller',
+    holderName: 'Ada',
+    holderFlat: 'Flat 2',
+    packageId: 42,
+    planPackageId: 42,
+  }), {
+    text: '📦 A package for Müller is waiting at Ada (flat Flat 2).',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🏠 View floor plan', callback_data: 'pkg:plan:42' }],
+        [
+          { text: '✅ Picked up', callback_data: 'pkg:picked:42' },
+          { text: '📬 Packages for me', callback_data: 'pkg:mine' },
+        ],
+      ],
     },
   });
 });
@@ -402,17 +403,10 @@ test('isolates mixed-direction Arabic labels, numbers, and buttons while preserv
   ]);
 });
 
-test('isolates mixed-direction Arabic sent pickup blocks and keeps callbacks', () => {
-  const sent = sentScreen('ar', {
-    name: 'Ada',
-    flat: '3B',
-    times: 'Mo-Fr 18:00',
-    note: 'Ring twice',
-  });
+test('isolates mixed-direction Arabic sent screen text and keeps callbacks', () => {
+  const sent = sentScreen('ar', { name: 'Ada', flat: '3B' });
   assert.ok(sent.text.includes('\u2068Ada\u2069'));
   assert.ok(sent.text.includes('\u20683B\u2069'));
-  assert.ok(sent.text.includes('\u2068Mo-Fr 18:00\u2069'));
-  assert.ok(sent.text.includes('\u2068Ring twice\u2069'));
   assert.deepEqual(sent.reply_markup.inline_keyboard, [[
     { text: '⬅️ رجوع إلى القائمة', callback_data: 'menu:main' },
   ]]);
@@ -504,15 +498,13 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
       sentScreen(language, {
         name: 'Ada',
         flat: 'Flat 1',
-        times: 'Mon',
-        note: 'Note',
-        planPackageId: 42,
       }),
       packageNotificationScreen(language, {
         personName: 'Müller',
         holderName: 'Ada',
         holderFlat: '3B',
         packageId: 42,
+        planPackageId: 42,
       }),
       mineScreen(language, [{
         id: 42,

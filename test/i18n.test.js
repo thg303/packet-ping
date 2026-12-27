@@ -101,7 +101,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'sent_name_with_flat',
     'sent_times_heading',
     'sent_note_heading',
-    'sent_plan_button',
+    'package_plan_button',
     'sent_back_button',
     'package_notification_text',
     'package_picked_up_button',

@@ -218,36 +218,15 @@ export function searchResultsScreen(language, query, matches) {
 export function sentScreen(language, {
   name,
   flat = null,
-  times = null,
-  note = null,
-  planPackageId = null,
 }) {
   const nameWithFlat = flat
     ? translate(language, 'sent_name_with_flat', translations, { name, flat })
     : name;
-  const paragraphs = [translate(language, 'sent_notified_text', translations, { name: nameWithFlat })];
-  if (times) {
-    paragraphs.push(
-      `${translate(language, 'sent_times_heading', translations)}\n${isolateMixedDirection(language, times)}`,
-    );
-  }
-  if (note) {
-    paragraphs.push(
-      `${translate(language, 'sent_note_heading', translations, { name })}\n${isolateMixedDirection(language, note)}`,
-    );
-  }
-  const rows = [];
-  if (planPackageId !== null) {
-    rows.push([button(
-      language,
-      'sent_plan_button',
-      formatCallbackData('pkg:plan', planPackageId),
-    )]);
-  }
-  rows.push([button(language, 'sent_back_button', 'menu:main')]);
   return {
-    text: paragraphs.join('\n\n'),
-    reply_markup: keyboard(rows),
+    text: translate(language, 'sent_notified_text', translations, { name: nameWithFlat }),
+    reply_markup: keyboard([
+      [button(language, 'sent_back_button', 'menu:main')],
+    ]),
   };
 }
 
@@ -258,6 +237,7 @@ export function packageNotificationScreen(language, {
   holderTimes = null,
   holderNote = null,
   packageId,
+  planPackageId = null,
 }) {
   const paragraphs = [translate(language, 'package_notification_text', translations, {
     person_name: personName,
@@ -274,15 +254,24 @@ export function packageNotificationScreen(language, {
       `${translate(language, 'sent_note_heading', translations, { name: holderName })}\n${isolateMixedDirection(language, holderNote)}`,
     );
   }
+  const rows = [];
+  if (planPackageId !== null) {
+    rows.push([button(
+      language,
+      'package_plan_button',
+      formatCallbackData('pkg:plan', planPackageId),
+    )]);
+  }
+  rows.push([
+    {
+      text: translate(language, 'package_picked_up_button', translations),
+      callback_data: formatCallbackData('pkg:picked', packageId),
+    },
+    button(language, 'package_mine_button', 'pkg:mine'),
+  ]);
   return {
     text: paragraphs.join('\n\n'),
-    reply_markup: keyboard([[
-      {
-        text: translate(language, 'package_picked_up_button', translations),
-        callback_data: formatCallbackData('pkg:picked', packageId),
-      },
-      button(language, 'package_mine_button', 'pkg:mine'),
-    ]]),
+    reply_markup: keyboard(rows),
   };
 }
 

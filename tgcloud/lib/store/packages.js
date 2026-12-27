@@ -1,4 +1,4 @@
-import db, { and, asc, eq } from 'sdk/db';
+import db, { and, asc, eq, isNotNull } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, members, packages } from '../../schema.js';
 import { requireMember, requirePackageAccess } from '../auth.js';
@@ -64,10 +64,16 @@ export async function getHoldingContext({ buildingId, householdId }) {
       .map((member) => member.id),
   );
   const primaryAlias = aliases.find((alias) => isAliasVisible(alias, unpausedMemberIds));
+  const plan = await db.select({ id: apartments.id }).from(apartments)
+    .where(and(
+      eq(apartments.id, household.apartmentId),
+      isNotNull(apartments.planBlob),
+    )).get();
   return {
     household,
     holderName: primaryAlias?.displayLabel ?? apartment.addressLabel,
     holderFlat: apartment.addressLabel,
+    hasPlan: Boolean(plan),
   };
 }
 

@@ -57,21 +57,21 @@ export async function setPlanFileId({ apartmentId, fileId }) {
 }
 
 export async function getPlanForPackage({ telegramUserId, packageId }) {
-  const access = await requirePackageAccess(telegramUserId, packageId, { as: 'holder' });
+  const access = await requirePackageAccess(telegramUserId, packageId, { as: 'recipient' });
   if (!access.ok) return { kind: access.reason };
   const { member: activeMember, package: packageRow } = access;
 
-  const recipientHousehold = await db.select().from(households)
-    .where(eq(households.id, packageRow.recipientHouseholdId)).get();
+  const holdingHousehold = await db.select().from(households)
+    .where(eq(households.id, packageRow.holdingHouseholdId)).get();
   const decision = authorizePlanAccess({
     member: activeMember,
     packageRow,
-    recipientHousehold,
+    holdingHousehold,
   });
   if (!decision.ok) return { kind: decision.reason };
 
   const apartment = await db.select().from(apartments)
-    .where(eq(apartments.id, recipientHousehold.apartmentId)).get();
+    .where(eq(apartments.id, holdingHousehold.apartmentId)).get();
   if (!apartment || apartment.buildingId !== packageRow.buildingId) {
     return { kind: 'forbidden' };
   }

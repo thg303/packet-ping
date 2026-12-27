@@ -185,23 +185,16 @@ Sets state `search`.
 
 **Text:**
 > {name} was notified that a package is waiting.
->
-> Best pickup times:
-> {times}
->
-> Note from {name}:
-> {note}
 
-Use `{name} (flat {flat})` in the first line when the name was a duplicate in the results. Leave out the "Best pickup times" block if no times are set, and the "Note" block if no note is set. Times and note come from the recipient household's pickup info.
+Use `{name} (flat {flat})` in the first line when the name was a duplicate in the results. The sent screen does not show the recipient household's pickup times or note.
 
 **Keyboard:**
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
-| 1 | 🏠 View floor plan (only when the recipient's apartment has a plan) | `pkg:plan:<package_id>` | sends the plan photo |
-| 2 | ⬅️ Back to menu | `menu:main` | `main_menu` |
+| 1 | ⬅️ Back to menu | `menu:main` | `main_menu` |
 
-**Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6 to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household. The floor plan is the recipient apartment's plan and is available only from this package context: any active member of the holding household is authorized to view it, repeated taps resend the photo, and the plan never appears in search results, notifications, or logs.
+**Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6 to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household. The floor plan is the holding apartment's plan: the recipient notification includes a `🏠 View floor plan` button when that apartment has a plan. Any active member of the recipient household is authorized to view it from that package context, repeated taps resend the photo, and the plan never appears in search results or logs. The holder cannot view the recipient apartment's plan.
 
 ### mine
 
@@ -322,7 +315,7 @@ Sets state `hh_add`. On a valid name, add a delivery alias for the non-Telegram 
 | 2 | 🗑 Remove note (only if a note is set) | `times:note:rm` | `pickup` (refreshed) |
 | 3 | ⬅️ Back | `menu:main` | `main_menu` |
 
-Times and note are free text for the pilot. Changes apply to the household's pickup info. When a package connects two households, each household's pickup info is shown to the other: recipient info on the `sent` screen and holding-household info in the recipient notification.
+Times and note are free text for the pilot. Changes apply to the household's pickup info. When a package connects two households, only the holding household's pickup info is shown to the recipient in the package notification; the holder does not see the recipient's pickup info.
 
 ### pickup_times_edit
 
@@ -418,8 +411,9 @@ Sent to every active member of the recipient household when a neighbour selects 
 
 | Row | Label | callback_data |
 |---|---|---|
-| 1 | ✅ Picked up | `pkg:picked:<package_id>` |
-| 1 | 📬 Packages for me | `pkg:mine` |
+| 1 | 🏠 View floor plan (only when the holding apartment has a plan) | `pkg:plan:<package_id>` |
+| 2 | ✅ Picked up | `pkg:picked:<package_id>` |
+| 2 | 📬 Packages for me | `pkg:mine` |
 
 After "Picked up", edit that message to "✅ Marked as picked up." and remove the keyboard. Any active member of the recipient household may do this; stale copies in other members' chats stay harmless and revalidate authorization server-side.
 
@@ -493,7 +487,7 @@ flowchart TD
 | `pkg:for:<alias_id>` | Notify the household owning this alias |
 | `pkg:mine` | Show packages waiting for my household |
 | `pkg:picked:<package_id>` | Mark a package as picked up |
-| `pkg:plan:<package_id>` | Send the recipient apartment floor plan in package context |
+| `pkg:plan:<package_id>` | Send the holding apartment floor plan to a recipient household member in package context |
 | `hh:open` | Show the household |
 | `hh:add` | Add a non-Telegram delivery alias or invite a Telegram member |
 | `hh:invite` | Issue a 48-hour delegated invitation link |

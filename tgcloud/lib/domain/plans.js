@@ -123,15 +123,15 @@ export function validatePlanInput(input) {
   return { buildingKey, apartmentKey, selected: selectPlanPhotoSize(input.photo) };
 }
 
-export function authorizePlanAccess({ member, packageRow, recipientHousehold }) {
-  const access = authorizePackageAccess({ member, packageRow, as: 'holder' });
+export function authorizePlanAccess({ member, packageRow, holdingHousehold }) {
+  const access = authorizePackageAccess({ member, packageRow, as: 'recipient' });
   if (!access.ok) return access;
   if (packageRow.status !== 'waiting' && packageRow.status !== 'picked_up') {
     return { ok: false, reason: 'forbidden' };
   }
-  if (!recipientHousehold
-    || recipientHousehold.id !== packageRow.recipientHouseholdId
-    || recipientHousehold.buildingId !== packageRow.buildingId) {
+  if (!holdingHousehold
+    || holdingHousehold.id !== packageRow.holdingHouseholdId
+    || holdingHousehold.buildingId !== packageRow.buildingId) {
     return { ok: false, reason: 'forbidden' };
   }
   return { ok: true };

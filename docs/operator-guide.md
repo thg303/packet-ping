@@ -122,7 +122,7 @@ npx tgcloud run tasks/operatorPlan '{
 ```
 
 - Outcomes: `stored` (first plan), `replaced` (plan changed), `unchanged` (identical blob and file ID).
-- The plan is viewable only by active members of a holding household from the `sent` package context; it never appears in search results, notifications, or logs.
+- A holding apartment's plan is viewable only by active members of the recipient household from the package notification's `🏠 View floor plan` button; it never appears in search results or logs.
 - Plans are stored in the database with no backup; a database loss requires re-uploading them.
 
 ## 6. Revoke a member or remove an alias

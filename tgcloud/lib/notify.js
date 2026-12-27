@@ -36,6 +36,7 @@ export async function notifyPackageWaiting({
   holderTimes = null,
   holderNote = null,
   packageId,
+  planPackageId = null,
   ctx,
 }) {
   if (!ctx?.update) return [];
@@ -50,6 +51,7 @@ export async function notifyPackageWaiting({
         holderTimes,
         holderNote,
         packageId,
+        planPackageId,
       });
       await api.sendMessage({
         chat_id: member.privateChatId,

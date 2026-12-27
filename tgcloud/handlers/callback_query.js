@@ -453,7 +453,6 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
     }
     const duplicate = searchResults.find((item) => item.id === parsed.id)?.showFlat ?? false;
-    const pickup = await getPickupInfo(resolved.household.id);
     const holdingPickup = await getPickupInfo(holding.household.id);
     const recipients = await findActiveUnpausedMembers(resolved.household.id);
     await notifyPackageWaiting({
@@ -464,29 +463,12 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       holderTimes: holdingPickup.times,
       holderNote: holdingPickup.note,
       packageId: created.id,
+      planPackageId: holding.hasPlan ? created.id : null,
       ctx,
     });
-    let planPackageId = null;
-    try {
-      const plan = await getPlanForPackage({
-        telegramUserId: member.telegramUserId,
-        packageId: created.id,
-      });
-      if (plan.kind === 'ok') planPackageId = created.id;
-    } catch (error) {
-      writeLog('package_plan', {
-        ...fields,
-        language: member.language,
-        outcome: 'failed',
-        error_name: errorName(error),
-      });
-    }
     return editScreen(query, ctx, sentScreen(member.language, {
       name: created.recipientLabel,
       flat: duplicate ? resolved.flat : null,
-      times: pickup.times,
-      note: pickup.note,
-      planPackageId,
     }), 'package_sent', {
       ...fields,
       language: member.language,

@@ -28,4 +28,4 @@
 
 ## Pickup information
 
-- Pickup preferences store two free-text fields: pickup times and an optional pickup note. Both are readable by a holding household after a package for that recipient exists, never in directory search. The pickup screen edits times and note separately and can remove the note.
+- Pickup preferences store two free-text fields: pickup times and an optional pickup note. Only the holding household's pickup info is shown to the recipient in the package notification; the holder does not see the recipient's pickup info (amended by ADR-0029). Pickup info is never in directory search. The pickup screen edits times and note separately and can remove the note.

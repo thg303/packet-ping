@@ -97,13 +97,13 @@ test('coerces plan blobs from supported byte containers only', () => {
   assert.equal(toBytes(null), null);
 });
 
-test('allows only an active holding household member to access a package plan', () => {
+test('allows only an active recipient household member to access the holding apartment plan', () => {
   const member = {
     id: 1,
     telegramUserId: 10,
     status: 'active',
     buildingId: 5,
-    householdId: 20,
+    householdId: 30,
   };
   const packageRow = {
     id: 7,
@@ -112,25 +112,33 @@ test('allows only an active holding household member to access a package plan', 
     recipientHouseholdId: 30,
     status: 'waiting',
   };
-  const recipientHousehold = { id: 30, buildingId: 5 };
+  const holdingHousehold = { id: 20, buildingId: 5 };
 
   assert.deepEqual(
-    authorizePlanAccess({ member, packageRow, recipientHousehold }),
+    authorizePlanAccess({ member, packageRow, holdingHousehold }),
     { ok: true },
   );
   assert.deepEqual(
     authorizePlanAccess({
       member: { ...member, id: 2, telegramUserId: 11 },
       packageRow,
-      recipientHousehold,
+      holdingHousehold,
     }),
     { ok: true },
   );
   assert.deepEqual(
     authorizePlanAccess({
+      member: { ...member, householdId: 20 },
+      packageRow,
+      holdingHousehold,
+    }),
+    { ok: false, reason: 'forbidden' },
+  );
+  assert.deepEqual(
+    authorizePlanAccess({
       member: { ...member, householdId: 21 },
       packageRow,
-      recipientHousehold,
+      holdingHousehold,
     }),
     { ok: false, reason: 'forbidden' },
   );
@@ -138,7 +146,7 @@ test('allows only an active holding household member to access a package plan', 
     authorizePlanAccess({
       member: { ...member, buildingId: 6 },
       packageRow,
-      recipientHousehold,
+      holdingHousehold,
     }),
     { ok: false, reason: 'forbidden' },
   );
@@ -146,7 +154,7 @@ test('allows only an active holding household member to access a package plan', 
     authorizePlanAccess({
       member: { ...member, status: 'revoked' },
       packageRow,
-      recipientHousehold,
+      holdingHousehold,
     }),
     { ok: false, reason: 'not_member' },
   );
@@ -154,7 +162,7 @@ test('allows only an active holding household member to access a package plan', 
     authorizePlanAccess({
       member,
       packageRow: { ...packageRow, status: 'cancelled' },
-      recipientHousehold,
+      holdingHousehold,
     }),
     { ok: false, reason: 'forbidden' },
   );
@@ -162,12 +170,20 @@ test('allows only an active holding household member to access a package plan', 
     authorizePlanAccess({
       member,
       packageRow,
-      recipientHousehold: { id: 30, buildingId: 6 },
+      holdingHousehold: { id: 20, buildingId: 6 },
     }),
     { ok: false, reason: 'forbidden' },
   );
   assert.deepEqual(
-    authorizePlanAccess({ member, packageRow: null, recipientHousehold }),
+    authorizePlanAccess({
+      member,
+      packageRow,
+      holdingHousehold: { id: 21, buildingId: 5 },
+    }),
+    { ok: false, reason: 'forbidden' },
+  );
+  assert.deepEqual(
+    authorizePlanAccess({ member, packageRow: null, holdingHousehold }),
     { ok: false, reason: 'not_found' },
   );
 });

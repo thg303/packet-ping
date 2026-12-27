@@ -3,6 +3,7 @@ const state = {
   editedMessages: [],
   answeredCallbacks: [],
   clearedMarkups: [],
+  photoMessages: [],
   kv: new Map(),
   cache: new Map(),
   nextMessageId: 1,
@@ -14,6 +15,7 @@ export function resetRuntimeSdk({ kvUnavailable = false } = {}) {
   state.editedMessages = [];
   state.answeredCallbacks = [];
   state.clearedMarkups = [];
+  state.photoMessages = [];
   state.kv = new Map();
   state.cache = new Map();
   state.nextMessageId = 1;
@@ -63,6 +65,7 @@ export const api = {
     return new Uint8Array([1, 2, 3]);
   },
   async sendPhoto(payload) {
+    state.photoMessages.push(payload);
     return { photo: [] };
   },
 };
