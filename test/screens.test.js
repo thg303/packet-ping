@@ -248,6 +248,72 @@ test('builds received and search result screens', () => {
   });
 });
 
+test('renders apartment labels in the viewer language with canonical fallback', () => {
+  const label = {
+    addressLabel: 'ground floor, entrance left door',
+    addressLabels: {
+      de: 'Erdgeschoss, Eingang linke Tür',
+    },
+  };
+  assert.equal(
+    flatConfirmScreen('de', label).text,
+    'Ist das deine Wohnung?\nErdgeschoss, Eingang linke Tür\n\nWenn das nicht stimmt, kontaktiere den Organisator.',
+  );
+  assert.equal(
+    searchResultsScreen('de', 'Ada', [
+      { id: 1, displayLabel: 'Ada', showFlat: true, flat: label },
+    ]).reply_markup.inline_keyboard[0][0].text,
+    'Ada · Wohnung Erdgeschoss, Eingang linke Tür',
+  );
+  assert.equal(
+    sentScreen('de', { name: 'Ada', flat: label }).text,
+    'Ada (Wohnung Erdgeschoss, Eingang linke Tür) wurde benachrichtigt, dass ein Paket wartet.',
+  );
+  assert.equal(
+    packageNotificationScreen('de', {
+      personName: 'Ada',
+      holderName: null,
+      holderFlat: label,
+      packageId: 42,
+    }).text,
+    '📦 Ein Paket für Ada wartet bei Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür).',
+  );
+  const mine = mineScreen('de', [{
+    id: 42,
+    holderName: null,
+    holderFlat: label,
+    receivedTime: 'Mo 18:05',
+    hasPlan: false,
+  }]);
+  assert.equal(
+    mine.text,
+    '📬 Wartende Pakete für dich:\n\n📦 Bei Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür)\n🕒 Erhalten Mo 18:05',
+  );
+  assert.deepEqual(mine.reply_markup.inline_keyboard[0], [
+    { text: '✅ Abgeholt von Erdgeschoss, Eingang linke Tür', callback_data: 'pkg:picked:42' },
+  ]);
+  assert.equal(
+    historyScreen('de', 'received', [{
+      holderName: null,
+      holderFlat: label,
+      pickedUpTime: '01.06.2026 12:00',
+    }]).text,
+    'Deine erhaltenen Pakete:\n\nAufbewahrt von Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür) · abgeholt 01.06.2026 12:00',
+  );
+  assert.equal(
+    packageMarkedScreen('de', {
+      personName: 'Ada',
+      holderName: 'Owner',
+      holderFlat: label,
+    }).text,
+    '✅ Paket für Ada bei Owner (Wohnung Erdgeschoss, Eingang linke Tür) abgeholt.',
+  );
+  assert.equal(
+    flatConfirmScreen('tr', label).text,
+    'Daireniz bu mu?\nground floor, entrance left door\n\nBu yanlışsa organizatörle iletişime geçin.',
+  );
+});
+
 test('builds the sent screen with optional duplicate flat', () => {
   assert.deepEqual(sentScreen('en', { name: 'Müller', flat: 'Flat 1' }), {
     text: 'Müller (flat Flat 1) was notified that a package is waiting.',

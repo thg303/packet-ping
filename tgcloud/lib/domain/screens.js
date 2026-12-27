@@ -1,6 +1,12 @@
+import { addressLabelFor } from './address-label.js';
 import { formatCallbackData } from './callbacks.js';
 import { isolateMixedDirection, translate, translations } from './i18n.js';
 import { formatPickupInfo } from './pickup.js';
+
+function holderNameFor(language, holderName, holderFlat) {
+  if (holderName !== null && holderName !== undefined) return holderName;
+  return addressLabelFor(language, holderFlat);
+}
 
 function button(language, key, callbackData) {
   return { text: translate(language, key, translations), callback_data: callbackData };
@@ -40,7 +46,9 @@ export function nameScreen(language) {
 
 export function flatConfirmScreen(language, flat) {
   return {
-    text: translate(language, 'flat_confirm_text', translations, { flat }),
+    text: translate(language, 'flat_confirm_text', translations, {
+      flat: addressLabelFor(language, flat),
+    }),
     reply_markup: keyboard([
       [button(language, 'flat_confirm_button', 'onboarding:flat:confirm')],
     ]),
@@ -208,7 +216,7 @@ export function searchResultsScreen(language, query, matches) {
     text: match.showFlat
       ? translate(language, 'results_label_with_flat', translations, {
         name: match.displayLabel,
-        flat: match.flat,
+        flat: addressLabelFor(language, match.flat),
       })
       : isolateMixedDirection(language, match.displayLabel),
     callback_data: formatCallbackData('pkg:for', match.id),
@@ -222,8 +230,11 @@ export function sentScreen(language, {
   name,
   flat = null,
 }) {
-  const nameWithFlat = flat
-    ? translate(language, 'sent_name_with_flat', translations, { name, flat })
+  const flatText = flat === null || flat === undefined
+    ? ''
+    : addressLabelFor(language, flat);
+  const nameWithFlat = flatText
+    ? translate(language, 'sent_name_with_flat', translations, { name, flat: flatText })
     : name;
   return {
     text: translate(language, 'sent_notified_text', translations, { name: nameWithFlat }),
@@ -242,10 +253,12 @@ export function packageNotificationScreen(language, {
   packageId,
   planPackageId = null,
 }) {
+  const resolvedFlat = addressLabelFor(language, holderFlat);
+  const resolvedName = holderNameFor(language, holderName, holderFlat);
   const paragraphs = [translate(language, 'package_notification_text', translations, {
     person_name: personName,
-    holder_name: holderName,
-    holder_flat: holderFlat,
+    holder_name: resolvedName,
+    holder_flat: resolvedFlat,
   })];
   if (holderTimes) {
     paragraphs.push(
@@ -254,7 +267,7 @@ export function packageNotificationScreen(language, {
   }
   if (holderNote) {
     paragraphs.push(
-      `${translate(language, 'sent_note_heading', translations, { name: holderName })}\n${isolateMixedDirection(language, holderNote)}`,
+      `${translate(language, 'sent_note_heading', translations, { name: resolvedName })}\n${isolateMixedDirection(language, holderNote)}`,
     );
   }
   const rows = [];
@@ -279,28 +292,33 @@ export function packageNotificationScreen(language, {
 }
 
 export function mineScreen(language, packages) {
-  const text = packages.length > 0
-    ? `${translate(language, 'mine_header', translations)}\n\n${packages
+  const resolvedPackages = packages.map((pkg) => ({
+    ...pkg,
+    resolvedName: holderNameFor(language, pkg.holderName, pkg.holderFlat),
+    resolvedFlat: addressLabelFor(language, pkg.holderFlat),
+  }));
+  const text = resolvedPackages.length > 0
+    ? `${translate(language, 'mine_header', translations)}\n\n${resolvedPackages
       .map((pkg) => translate(language, 'mine_package_line', translations, {
-        holder_name: pkg.holderName,
-        holder_flat: pkg.holderFlat,
+        holder_name: pkg.resolvedName,
+        holder_flat: pkg.resolvedFlat,
         time: pkg.receivedTime,
       }))
       .join('\n\n')}`
     : translate(language, 'mine_empty_text', translations);
   const rows = [];
-  for (const pkg of packages) {
+  for (const pkg of resolvedPackages) {
     if (pkg.hasPlan) {
       rows.push([{
         text: translate(language, 'mine_plan_button', translations, {
-          holder_name: pkg.holderName,
+          holder_name: pkg.resolvedName,
         }),
         callback_data: formatCallbackData('pkg:plan', pkg.id),
       }]);
     }
     rows.push([{
       text: translate(language, 'picked_up_from_button', translations, {
-        holder_name: pkg.holderName,
+        holder_name: pkg.resolvedName,
       }),
       callback_data: formatCallbackData('pkg:picked', pkg.id),
     }]);
@@ -339,7 +357,11 @@ export function historyScreen(language, role, items, { page = 1, hasMore = false
   const text = items.length > 0
     ? `${header}\n\n${items.map((item) => translate(language, lineKey, translations, held
       ? { recipient_label: item.recipientLabel, time: item.pickedUpTime }
-      : { holder_name: item.holderName, holder_flat: item.holderFlat, time: item.pickedUpTime })).join('\n')}`
+      : {
+        holder_name: holderNameFor(language, item.holderName, item.holderFlat),
+        holder_flat: addressLabelFor(language, item.holderFlat),
+        time: item.pickedUpTime,
+      })).join('\n')}`
     : translate(language, emptyKey, translations);
   const route = held ? 'hist:held' : 'hist:received';
   const rows = [];
@@ -357,8 +379,8 @@ export function packageMarkedScreen(language, details = null) {
   const text = details
     ? translate(language, 'package_marked_detail_text', translations, {
       person_name: details.personName,
-      holder_name: details.holderName,
-      holder_flat: details.holderFlat,
+      holder_name: holderNameFor(language, details.holderName, details.holderFlat),
+      holder_flat: addressLabelFor(language, details.holderFlat),
     })
     : translate(language, 'package_marked_text', translations);
   return {

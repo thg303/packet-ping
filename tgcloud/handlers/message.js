@@ -186,6 +186,7 @@ async function handleStart(start, chatType, ctx) {
       buildingId: pending.buildingId,
       apartmentId: pending.apartmentId,
       addressLabel: pending.addressLabel,
+      addressLabels: pending.addressLabels,
       language: start.language,
     });
     return sendReply({
@@ -337,7 +338,10 @@ async function handleFreeText(message, chatType, ctx) {
 
       const reply = await sendReply({
         chatId,
-        ...flatConfirmScreen(language, awaiting.addressLabel),
+        ...flatConfirmScreen(language, {
+          addressLabel: awaiting.addressLabel,
+          addressLabels: awaiting.addressLabels,
+        }),
       }, 'flat_confirm', {
         chat_type: chatType,
         language,

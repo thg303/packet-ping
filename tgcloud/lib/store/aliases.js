@@ -1,6 +1,7 @@
 import db, { and, asc, eq, inArray, isNull } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, members } from '../../schema.js';
+import { addressLabelSource } from '../domain/address-label.js';
 import { canRemoveAlias } from '../domain/aliases.js';
 import { isAliasVisible } from '../domain/auth.js';
 
@@ -71,11 +72,12 @@ export async function listActiveBuildingAliases({ buildingId, excludeHouseholdId
   const apartmentRows = await db.select({
     id: apartments.id,
     addressLabel: apartments.addressLabel,
+    addressLabels: apartments.addressLabels,
   }).from(apartments)
     .where(inArray(apartments.id, apartmentIds))
     .all();
   const flatByApartment = new Map(
-    apartmentRows.map((apartment) => [apartment.id, apartment.addressLabel]),
+    apartmentRows.map((apartment) => [apartment.id, addressLabelSource(apartment)]),
   );
   const householdById = new Map(
     visibleHouseholds.map((household) => [household.id, household]),

@@ -2,7 +2,7 @@
 
 PaketPing is a private Telegram bot for your building. When a neighbour accepts a package addressed to you, they can let you know in the bot without exchanging phone numbers or joining a group. You can then pick up the package and mark it as picked up.
 
-The interface is available in German, English, Russian, Ukrainian, Turkish, and Arabic. German is the default; the bot detects your Telegram language and you can change it at any time.
+The interface is available in German, English, Russian, Ukrainian, Turkish, and Arabic. German is the default; the bot detects your Telegram language and you can change it at any time. Apartment flat labels appear in your interface language when the organizer provided a translation, otherwise in the building's canonical label.
 
 ## Joining
 

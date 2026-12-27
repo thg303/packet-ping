@@ -9,6 +9,20 @@ function conflict(path, field) {
   throw new OperatorError('PROVISIONING_CONFLICT', `Provisioning conflict at ${location}`, location);
 }
 
+function storedAddressLabels(value) {
+  return value && Object.keys(value).length > 0 ? value : null;
+}
+
+function sameAddressLabels(left, right) {
+  const a = left ?? {};
+  const b = right ?? {};
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
 async function buildingByKey(provisioningKey) {
   return db.select().from(buildings).where(eq(buildings.provisioningKey, provisioningKey)).get();
 }
@@ -39,6 +53,7 @@ export async function provision(input) {
     const totals = {
       created: { buildings: 0, apartments: 0 },
       existing: { buildings: 0, apartments: 0 },
+      updated: { apartments: 0 },
     };
 
     const buildingInsert = await db.insert(buildings).values({
@@ -56,6 +71,7 @@ export async function provision(input) {
         provisioningKey: apartmentInput.key,
         floor: apartmentInput.floor,
         addressLabel: apartmentInput.addressLabel,
+        addressLabels: storedAddressLabels(apartmentInput.addressLabels),
         status: 'active',
       }).onConflictDoNothing({ target: [apartments.buildingId, apartments.provisioningKey] }).run();
       totals[apartmentInsert.rowsAffected === 1 ? 'created' : 'existing'].apartments += 1;
@@ -63,6 +79,15 @@ export async function provision(input) {
       if (!apartment) throw new Error('Apartment insert did not produce a readable row');
       const apartmentField = apartmentConflict(apartmentInput, apartment, building.id);
       if (apartmentField) conflict(`apartments[${apartmentIndex}]`, apartmentField);
+      if (apartmentInput.addressLabels !== undefined
+        && !sameAddressLabels(apartmentInput.addressLabels, apartment.addressLabels)) {
+        const updated = await db.update(apartments).set({
+          addressLabels: storedAddressLabels(apartmentInput.addressLabels),
+        }).where(eq(apartments.id, apartment.id)).run();
+        if (updated.rowsAffected === 1 && apartmentInsert.rowsAffected !== 1) {
+          totals.updated.apartments += 1;
+        }
+      }
     }
 
     return totals;

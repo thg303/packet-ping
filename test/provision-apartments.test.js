@@ -8,6 +8,15 @@ import {
 } from '../scripts/provision-apartments.mjs';
 
 const HEADER = 'buildingKey,apartmentKey,floor,addressLabel,planFileId';
+const LANGUAGE_COLUMNS = [
+  'addressLabelDe',
+  'addressLabelEn',
+  'addressLabelRu',
+  'addressLabelUk',
+  'addressLabelTr',
+  'addressLabelAr',
+];
+const EXTENDED_HEADER = [HEADER, ...LANGUAGE_COLUMNS].join(',');
 
 function csv(...rows) {
   return [HEADER, ...rows].join('\n');
@@ -62,6 +71,38 @@ test('parses RFC 4180 quoting, escaped quotes, and trimming', () => {
       planFileId: 'SYNTHETIC_PLAN_FILE_ID',
     },
   ]);
+});
+
+test('parses optional trailing language columns and omits blank translations', () => {
+  const content = [
+    EXTENDED_HEADER,
+    'pilot-building,apt-01,1,"Example entrance, apartment 01",,Erdgeschoss,,, ,,',
+  ].join('\n');
+  const parsed = parseApartmentCsv(content);
+  assert.deepEqual(parsed.provisionInput, {
+    buildingKey: 'pilot-building',
+    apartments: [{
+      key: 'apt-01',
+      floor: '1',
+      addressLabel: 'Example entrance, apartment 01',
+      addressLabels: { de: 'Erdgeschoss' },
+    }],
+  });
+  assert.deepEqual(parsed.rows[0].addressLabels, { de: 'Erdgeschoss' });
+});
+
+test('reports the language column name for an invalid translation', () => {
+  const content = [
+    EXTENDED_HEADER,
+    `pilot-building,apt-01,1,Example,,${'x'.repeat(161)},,,,,`,
+  ].join('\n');
+  assert.throws(
+    () => parseApartmentCsv(content),
+    (error) => error.row === 2
+      && error.field === 'addressLabelDe'
+      && /row 2/i.test(error.message)
+      && /addressLabelDe/i.test(error.message),
+  );
 });
 
 test('parses newlines inside quoted fields and keeps record line numbers', () => {

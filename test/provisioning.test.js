@@ -23,6 +23,44 @@ test('normalizes valid provisioning input', () => {
   assert.equal(result.apartments[0].addressLabel, 'Example entrance');
 });
 
+test('normalizes optional per-language address labels', () => {
+  const result = validateProvisioningInput({
+    buildingKey: 'pilot-building',
+    apartments: [{
+      key: 'apt-01',
+      floor: '1',
+      addressLabel: 'Example entrance',
+      addressLabels: {
+        de: ' Beispiel Eingang ',
+        ar: ' مدخل المثال ',
+      },
+    }],
+  });
+  assert.deepEqual(result.apartments[0].addressLabels, {
+    de: 'Beispiel Eingang',
+    ar: 'مدخل المثال',
+  });
+});
+
+test('rejects malformed per-language address labels with safe field paths', () => {
+  const apartment = { key: 'apt-01', floor: '1', addressLabel: 'Example' };
+  const cases = [
+    [{ ...apartment, addressLabels: { xx: 'Unknown' } }, 'apartments[0].addressLabels.xx'],
+    [{ ...apartment, addressLabels: { de: '' } }, 'apartments[0].addressLabels.de'],
+    [{ ...apartment, addressLabels: { de: 'x'.repeat(161) } }, 'apartments[0].addressLabels.de'],
+    [{ ...apartment, addressLabels: { de: '\n' } }, 'apartments[0].addressLabels.de'],
+    [{ ...apartment, addressLabels: null }, 'apartments[0].addressLabels'],
+  ];
+  for (const [item, field] of cases) {
+    assert.throws(
+      () => validateProvisioningInput({ buildingKey: 'pilot-building', apartments: [item] }),
+      (error) => error instanceof OperatorError
+        && error.code === 'INVALID_INPUT'
+        && error.field === field,
+    );
+  }
+});
+
 test('enforces key, text, and apartment bounds', () => {
   const apartment = { key: 'apt-01', floor: '1', addressLabel: 'Example' };
   assert.doesNotThrow(() => validateProvisioningInput({

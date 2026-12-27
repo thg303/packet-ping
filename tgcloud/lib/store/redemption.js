@@ -79,6 +79,7 @@ export async function validateInvitation({
     buildingId: household.buildingId,
     apartmentId: apartment.id,
     addressLabel: apartment.addressLabel,
+    addressLabels: apartment.addressLabels ?? null,
   };
 }
 

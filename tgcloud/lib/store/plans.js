@@ -2,6 +2,7 @@ import db, { and, eq, isNotNull } from 'sdk/db';
 
 import { apartments, buildings, households } from '../../schema.js';
 import { requirePackageAccess } from '../auth.js';
+import { addressLabelSource } from '../domain/address-label.js';
 import { OperatorError } from '../domain/operator-error.js';
 import { authorizePlanAccess, toBytes } from '../domain/plans.js';
 
@@ -102,5 +103,5 @@ export async function getPlanForPackage({ telegramUserId, packageId }) {
   const plan = apartmentPlan(apartment);
   if (!plan) return { kind: 'no_plan' };
 
-  return { kind: 'ok', ...plan, addressLabel: apartment.addressLabel };
+  return { kind: 'ok', ...plan, addressLabel: addressLabelSource(apartment) };
 }

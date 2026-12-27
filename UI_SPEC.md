@@ -17,7 +17,7 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 
 ## 2. Conventions
 
-**Language:** Six interface languages: German (default and fallback), English, Russian, Ukrainian, Turkish, and Arabic. All user-facing strings live in one strings file, keyed by screen id, so every screen is translated consistently. The English copy below is the source copy; preserve meaning, placeholders, emoji, and callback_data in translations. Detect language from Telegram and let the member change it with `/language`.
+**Language:** Six interface languages: German (default and fallback), English, Russian, Ukrainian, Turkish, and Arabic. All user-facing strings live in one strings file, keyed by screen id, so every screen is translated consistently. The English copy below is the source copy; preserve meaning, placeholders, emoji, and callback_data in translations. Detect language from Telegram and let the member change it with `/language`. Apartment flat labels are operator-provided data: `address_label` is the canonical fallback and printed-invitation label, while optional per-language `address_labels` entries override it for a member's language. Missing entries fall back to `address_label`.
 
 **Parse mode:** none (plain text). Names and notes come from users, so they must never be interpreted as HTML or Markdown.
 
@@ -110,7 +110,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 >
 > If this is wrong, contact the organizer.
 
-`{flat}` is the apartment's `address_label` carried by the invitation. No separate flat field is stored.
+`{flat}` is the apartment's address label in the member's language: its `address_labels` entry for that language when present, otherwise the `address_label` carried by the invitation. No separate flat field is stored.
 
 **Keyboard:**
 
@@ -178,7 +178,7 @@ Sets state `search`.
 - Case-insensitive substring match anywhere in the alias label. Also ignore diacritics, so "Muller" finds "Müller" and "pani" finds "Al John Panic".
 - Never list the searcher's own household.
 - Show at most 5 results, and require at least 2 typed characters, so the whole building cannot be listed.
-- Show `· flat {flat}` only when two or more results have the same displayed name. Otherwise show the name alone. `{flat}` is the apartment's `address_label`.
+- Show `· flat {flat}` only when two or more results have the same displayed name. Otherwise show the name alone. `{flat}` is the apartment's address label in the searcher's language: `address_labels` when present, otherwise `address_label`.
 
 ### sent
 
@@ -187,7 +187,7 @@ Sets state `search`.
 **Text:**
 > {name} was notified that a package is waiting.
 
-Use `{name} (flat {flat})` in the first line when the name was a duplicate in the results. The sent screen does not show the recipient household's pickup times or note.
+Use `{name} (flat {flat})` in the first line when the name was a duplicate in the results, with `{flat}` in the caller's language from `address_labels` or the `address_label` fallback. The sent screen does not show the recipient household's pickup times or note.
 
 **Keyboard:**
 
@@ -211,7 +211,7 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 **Text (none):**
 > No packages are waiting for you.
 
-`{holder_name}` is the holding household's primary alias (the earliest-created active alias; never the reporting member's identity). `{holder_flat}` is the holding household's apartment `address_label`. Time is shown in Europe/Berlin.
+`{holder_name}` is the holding household's primary alias (the earliest-created active alias; never the reporting member's identity), or the holding apartment's address label when no alias remains. `{holder_flat}` is the holding household's apartment address label in the viewer's language: `address_labels` when present, otherwise `address_label`. Time is shown in Europe/Berlin.
 
 **Keyboard:**
 
@@ -227,7 +227,7 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 
 **Trigger:** `pkg:plan:<package_id>` from `mine` or a fallback package notification.
 
-**Photo:** the holding apartment's floor plan image, with the holding apartment's `address_label` as the caption.
+**Photo:** the holding apartment's floor plan image, with the holding apartment's address label in the viewer's language (`address_labels` when present, otherwise `address_label`) as the caption.
 
 **Keyboard:**
 
@@ -274,7 +274,7 @@ History is household-level: any active member of the household sees the same lis
 | 1 | Next ➡️ (only when a further page exists) | `hist:received:<page+1>` | `history_received` |
 | last | ⬅️ Back | `hist:open` | `history` |
 
-**Behaviour:** show `picked_up` packages where the caller's household is the recipient household, newest `picked_up_at` first, 10 per page. `{holder_name}` is the holding household's primary alias, or the holding apartment's `address_label` when no alias remains (for example an inactive household). `{date}` is `DD.MM.YYYY` in Europe/Berlin and `{HH:MM}` is the 24-hour pickup time in Europe/Berlin.
+**Behaviour:** show `picked_up` packages where the caller's household is the recipient household, newest `picked_up_at` first, 10 per page. `{holder_name}` is the holding household's primary alias, or the holding apartment's address label when no alias remains (for example an inactive household). `{holder_flat}` and a label fallback use the viewer's language (`address_labels` when present, otherwise `address_label`). `{date}` is `DD.MM.YYYY` in Europe/Berlin and `{HH:MM}` is the 24-hour pickup time in Europe/Berlin.
 
 ### history_held
 
@@ -480,7 +480,7 @@ Sent when a neighbour selects an alias in `results`: to the selected member if t
 > Note from {holder_name}:
 > {holder_note}
 
-`{person_name}` is the selected recipient alias. `{holder_name}` is the holding household's primary alias and `{holder_flat}` is the holding household's apartment `address_label`. Leave out the "Best pickup times" block if the holding household has no times set, and the "Note" block if it has no note set. Times and note come from the holding household's pickup info.
+`{person_name}` is the selected recipient alias. `{holder_name}` is the holding household's primary alias, or the holding apartment's address label when no alias remains. `{holder_flat}` is the holding household's apartment address label in the recipient member's language (`address_labels` when present, otherwise `address_label`). Leave out the "Best pickup times" block if the holding household has no times set, and the "Note" block if it has no note set. Times and note come from the holding household's pickup info.
 
 **Keyboard:**
 
@@ -489,7 +489,7 @@ Sent when a neighbour selects an alias in `results`: to the selected member if t
 | 1 | ✅ Picked up | `pkg:picked:<package_id>` |
 | 1 | 📬 Packages for me | `pkg:mine` |
 
-After "Picked up", delete that message (text or photo) and answer the callback with a toast: "✅ Picked up package for {person_name} from {holder_name} (flat {holder_flat})." The toast is capped at Telegram's 200-character callback limit. If deletion fails, edit the message to the same text with a single `🏠 Menu` button. When the holder details cannot be resolved, use "✅ Marked as picked up." Pickup from `Packages for me` refreshes that screen and shows the same toast without deleting it. From a photo notification, "Packages for me" opens a fresh text screen. Any active member of the recipient household may mark the package picked up; stale copies in other chats stay harmless and revalidate authorization server-side.
+After "Picked up", delete that message (text or photo) and answer the callback with a toast: "✅ Picked up package for {person_name} from {holder_name} (flat {holder_flat})." `{holder_name}` and `{holder_flat}` use the recipient member's language and address-label fallback as above. The toast is capped at Telegram's 200-character callback limit. If deletion fails, edit the message to the same text with a single `🏠 Menu` button. When the holder details cannot be resolved, use "✅ Marked as picked up." Pickup from `Packages for me` refreshes that screen and shows the same toast without deleting it. From a photo notification, "Packages for me" opens a fresh text screen. Any active member of the recipient household may mark the package picked up; stale copies in other chats stay harmless and revalidate authorization server-side.
 
 ### Delegated invitation
 
@@ -611,7 +611,7 @@ Errors are sent as a new message. The input state stays active so the user can r
 3. **Imprint and contact.** The `legal` screen may need an imprint or contact link, depending on the legal check for the pilot.
 4. **Translation.** All new screens, labels, texts, and errors need German, Russian, Ukrainian, Turkish, and Arabic translations; English copy above is the source copy.
 
-Resolved during alignment: flat is confirmed from the invitation's apartment `address_label` (no building invite links); pause/delete are member-level; deleting the last member cancels waiting packages; all household aliases are auto-published; the holder household is notified when a package is marked picked up; `/aliases` and `/pickup` are retired.
+Resolved during alignment: flat is confirmed from the invitation's apartment address label, using the member's language with `address_label` fallback (no building invite links); pause/delete are member-level; deleting the last member cancels waiting packages; all household aliases are auto-published; the holder household is notified when a package is marked picked up; `/aliases` and `/pickup` are retired.
 
 ## 11. Notes for the coding AI
 

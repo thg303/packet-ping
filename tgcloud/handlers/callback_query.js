@@ -3,6 +3,7 @@ import { api } from 'sdk';
 import { requireMember } from '../lib/auth.js';
 import { CONSENT_POLICY_VERSION } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
+import { addressLabelFor } from '../lib/domain/address-label.js';
 import { canRemoveAlias } from '../lib/domain/aliases.js';
 import { parseCallbackData } from '../lib/domain/callbacks.js';
 import { formatHistoryTime, formatReceivedTime } from '../lib/domain/format.js';
@@ -417,7 +418,7 @@ async function deliverPackagePlan(query, ctx, member, packageId, fields) {
       chatId: member.privateChatId,
       blob: plan.blob,
       fileId: plan.fileId,
-      caption: plan.addressLabel,
+      caption: addressLabelFor(member.language, plan.addressLabel),
       replyMarkup: {
         inline_keyboard: [[{
           text: translate(member.language, 'mine_back_button', translations),
@@ -790,6 +791,7 @@ async function handleConsent(query, ctx, telegramUserId, fallbackLanguage, field
     buildingId: pending.buildingId,
     apartmentId: pending.apartmentId,
     addressLabel: pending.addressLabel,
+    addressLabels: pending.addressLabels,
     language,
   });
   return editScreen(query, ctx, nameScreen(language), 'name', {

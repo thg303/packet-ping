@@ -51,6 +51,7 @@ Provisioning uses stable operator-chosen keys:
 
 - `buildingKey`, apartment `key`, and `requestId` match `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`.
 - `floor` is 1–32 characters, `addressLabel` is 1–160 characters.
+- Optional `addressLabels` maps interface languages (`de`, `en`, `ru`, `uk`, `tr`, `ar`) to 1–160-character labels. Missing entries fall back to `addressLabel`.
 - Keep keys neutral. Do not put resident names, aliases, or other personal data in keys; keys are operational identifiers, not resident records.
 - Provisioning is idempotent: identical retries are no-ops; changing immutable data for an existing key fails with a conflict. Existing records are never updated by provisioning.
 - Apartments may contain up to 20 non-inactive households, and a building up to 500. Households are created when operator invitations are accepted; there is no `mailboxKey`.
@@ -66,13 +67,16 @@ npx tgcloud run tasks/operatorProvision '{
     {
       "key": "apt-01",
       "floor": "1",
-      "addressLabel": "Example entrance, apartment 01"
+      "addressLabel": "Example entrance, apartment 01",
+      "addressLabels": {
+        "de": "Beispiel Eingang, Wohnung 01"
+      }
     }
   ]
 }'
 ```
 
-- `addressLabel` is the flat shown to residents. Floor and plan belong to the apartment, not the household.
+- `addressLabel` is the canonical flat and the label printed on physical invitations. Residents see their interface language's `addressLabels` entry when available, falling back to `addressLabel`. Re-provisioning may add or replace `addressLabels` without changing the immutable key, floor, or `addressLabel`; omitting `addressLabels` leaves stored translations untouched. Floor and plan belong to the apartment, not the household.
 - Apartment keys are unique per building.
 - Residents do not belong to pre-created households. Each accepted operator invitation creates a new household in its target apartment.
 
@@ -84,7 +88,7 @@ Fill a copy of `docs/apartments-template.csv` and run the local script:
 npm run provision:apartments -- docs/apartments.csv
 ```
 
-The exact header order is `buildingKey,apartmentKey,floor,addressLabel,planFileId`. The file is RFC 4180 CSV with quoted commas, escaped quotes, and newlines inside fields. It must contain one building with 1–200 apartment rows, unique `apartmentKey` values, and the same non-empty `buildingKey` on every row. Whitespace around keys and `planFileId` is ignored; empty `planFileId` means no plan upload.
+The exact base header order is `buildingKey,apartmentKey,floor,addressLabel,planFileId`. To supply per-language labels, use the extended header that appends `addressLabelDe,addressLabelEn,addressLabelRu,addressLabelUk,addressLabelTr,addressLabelAr` in that order; empty translation cells are ignored. The file is RFC 4180 CSV with quoted commas, escaped quotes, and newlines inside fields. It must contain one building with 1–200 apartment rows, unique `apartmentKey` values, and the same non-empty `buildingKey` on every row. Whitespace around keys and `planFileId` is ignored; empty `planFileId` means no plan upload. Re-running provisioning with translations updates the stored labels of existing apartments without wiping data.
 
 The script validates the rows locally and reports the CSV row number and field on failure. It then runs `tasks/operatorProvision`; after provisioning succeeds, each row with a `planFileId` runs `tasks/operatorPlan` with `{ buildingKey, apartmentKey, fileId }` and prints the plan outcome (`stored`, `replaced`, or `unchanged`). If provisioning fails, no plans are uploaded. If a plan upload fails, the failing row and `planFileId` field are reported and the command exits non-zero. Identical re-runs are safe: provisioning is idempotent and unchanged plans report `unchanged`; conflicting provisioning changes still fail.
 

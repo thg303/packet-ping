@@ -2,6 +2,7 @@ import db, { and, asc, desc, eq, isNotNull } from 'sdk/db';
 
 import { apartments, deliveryAliases, households, members, packages } from '../../schema.js';
 import { requireMember, requirePackageAccess } from '../auth.js';
+import { addressLabelSource } from '../domain/address-label.js';
 import { canSelectRecipientAlias, isAliasVisible } from '../domain/auth.js';
 import { pickUpPackageStatement } from '../domain/concurrency.js';
 import {
@@ -29,11 +30,12 @@ export async function resolveRecipientAlias({ buildingId, aliasId }) {
   const apartment = await db.select({
     id: apartments.id,
     addressLabel: apartments.addressLabel,
+    addressLabels: apartments.addressLabels,
   }).from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
   if (!apartment) return null;
 
-  return { alias, household, member, flat: apartment.addressLabel };
+  return { alias, household, member, flat: addressLabelSource(apartment) };
 }
 
 export async function getHoldingContext({ buildingId, householdId }) {
@@ -46,6 +48,7 @@ export async function getHoldingContext({ buildingId, householdId }) {
   const apartment = await db.select({
     id: apartments.id,
     addressLabel: apartments.addressLabel,
+    addressLabels: apartments.addressLabels,
   }).from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
   if (!apartment) return null;
@@ -66,8 +69,8 @@ export async function getHoldingContext({ buildingId, householdId }) {
   const primaryAlias = aliases.find((alias) => isAliasVisible(alias, unpausedMemberIds));
   return {
     household,
-    holderName: primaryAlias?.displayLabel ?? apartment.addressLabel,
-    holderFlat: apartment.addressLabel,
+    holderName: primaryAlias?.displayLabel ?? null,
+    holderFlat: addressLabelSource(apartment),
   };
 }
 
@@ -90,8 +93,8 @@ export async function listWaitingPackagesForHousehold(householdId) {
       : null;
     result.push({
       ...row,
-      holderName: holding?.holderName ?? '',
-      holderFlat: holding?.holderFlat ?? '',
+      holderName: holding?.holderName ?? null,
+      holderFlat: holding?.holderFlat ?? null,
       hasPlan: Boolean(plan),
     });
   }
@@ -105,21 +108,22 @@ async function getHistoryHolder({ buildingId, householdId }) {
   const household = await db.select().from(households)
     .where(eq(households.id, householdId)).get();
   if (!household || household.buildingId !== buildingId) {
-    return { holderName: '', holderFlat: '' };
+    return { holderName: null, holderFlat: null };
   }
   const apartment = await db.select({
     id: apartments.id,
     addressLabel: apartments.addressLabel,
+    addressLabels: apartments.addressLabels,
   }).from(apartments)
     .where(eq(apartments.id, household.apartmentId)).get();
-  if (!apartment) return { holderName: '', holderFlat: '' };
+  if (!apartment) return { holderName: null, holderFlat: null };
   const aliases = await db.select().from(deliveryAliases)
     .where(eq(deliveryAliases.householdId, householdId))
     .orderBy(asc(deliveryAliases.id))
     .all();
   return {
-    holderName: aliases[0]?.displayLabel ?? apartment.addressLabel,
-    holderFlat: apartment.addressLabel,
+    holderName: aliases[0]?.displayLabel ?? null,
+    holderFlat: addressLabelSource(apartment),
   };
 }
 

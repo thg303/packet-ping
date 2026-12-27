@@ -197,6 +197,38 @@ test('onboarding still works when the platform kv store is unavailable', async (
   assert.match(menu, /Hi Ada!/);
 });
 
+test('onboarding shows the apartment flat in the selected language', async () => {
+  const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
+  const tables = await onboardingTables(token, 'https://resident.example/policy/opaque-path');
+  tables.apartments[0].addressLabel = 'ground floor, entrance left door';
+  tables.apartments[0].addressLabels = { de: 'Erdgeschoss, Eingang linke Tür' };
+  resetRuntimeDb(tables);
+  resetRuntimeSdk();
+
+  await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'de' },
+    text: `/start ${token}`,
+  }, { update: { update_id: 711 } });
+  await handleCallbackQuery({
+    id: 'cb-consent-de',
+    from: { id: 456, language_code: 'de' },
+    data: 'consent:yes',
+    message: { message_id: 10, chat: { id: 456, type: 'private' }, text: 'consent' },
+  }, { update: { update_id: 712 } });
+  queueRawRunResult({ rowsAffected: 1 });
+  const flatConfirm = await handleMessage({
+    chat: { id: 456, type: 'private' },
+    from: { id: 456, language_code: 'de' },
+    text: 'Ada',
+  }, { update: { update_id: 713 } });
+
+  assert.equal(
+    flatConfirm.text,
+    'Ist das deine Wohnung?\nErdgeschoss, Eingang linke Tür\n\nWenn das nicht stimmt, kontaktiere den Organisator.',
+  );
+});
+
 test('does not save pre-consent state when the private policy URL is not configured', async () => {
   const token = 'M6WdzMxoXpE-g5SAfgNeTQ';
   resetRuntimeDb(await onboardingTables(token, null));
@@ -636,6 +668,127 @@ test('non-Telegram recipient alias notifies every active unpaused member and cac
   assert.equal(runtimeTable('apartments')[0].planFileId, 'cached-holder-plan');
 });
 
+test('package notifications localize the holding flat per recipient and in the sent screen', async () => {
+  const germanRecipient = {
+    ...recipient,
+    id: 3,
+    telegramUserId: 40,
+    privateChatId: 40,
+    language: 'de',
+  };
+  const fixture = notificationFixture({
+    planFileId: null,
+    planBlob: null,
+    memberId: null,
+    extraMembers: [germanRecipient],
+  });
+  fixture.members[0].language = 'de';
+  fixture.apartments[0].addressLabels = {
+    en: 'English flat 1',
+    de: 'Deutsche Wohnung 1',
+  };
+  fixture.apartments[1].addressLabels = {
+    de: 'Deutsche Wohnung 2',
+  };
+  fixture.state_entries[0].value = {
+    results: [{ id: 5, displayLabel: 'Ada', showFlat: true }],
+  };
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  await sendPackageNotification(661);
+
+  const textsByChat = new Map(
+    runtimeSdkState().sentMessages.map((message) => [message.chat_id, message.text]),
+  );
+  assert.equal(
+    textsByChat.get(20),
+    '📦 A package for Ada is waiting at Owner (flat English flat 1).',
+  );
+  assert.equal(
+    textsByChat.get(40),
+    '📦 Ein Paket für Ada wartet bei Owner (Wohnung Deutsche Wohnung 1).',
+  );
+  assert.equal(
+    runtimeSdkState().editedMessages.at(-1).text,
+    'Ada (Wohnung Deutsche Wohnung 2) wurde benachrichtigt, dass ein Paket wartet.',
+  );
+});
+
+test('search results show localized holding flats when names collide', async () => {
+  const fixture = {
+    members: [{ ...holder, language: 'de' }],
+    households: [
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 2, status: 'active' },
+      { id: 40, buildingId: 5, apartmentId: 3, status: 'active' },
+    ],
+    apartments: [
+      { id: 1, buildingId: 5, addressLabel: 'Canonical 1', status: 'active' },
+      {
+        id: 2,
+        buildingId: 5,
+        addressLabel: 'Canonical 2',
+        addressLabels: { de: 'Deutsche Wohnung 2' },
+        status: 'active',
+      },
+      {
+        id: 3,
+        buildingId: 5,
+        addressLabel: 'Canonical 3',
+        addressLabels: { de: 'Deutsche Wohnung 3' },
+        status: 'active',
+      },
+    ],
+    delivery_aliases: [
+      { id: 1, householdId: 20, apartmentId: 1, memberId: 1, displayLabel: 'Owner', normalizedSearchLabel: 'owner' },
+      { id: 2, householdId: 30, apartmentId: 2, memberId: null, displayLabel: 'Ada', normalizedSearchLabel: 'ada' },
+      { id: 3, householdId: 40, apartmentId: 3, memberId: null, displayLabel: 'Ada', normalizedSearchLabel: 'ada' },
+    ],
+    state_entries: [{
+      id: 1,
+      key: 'awaiting:10',
+      value: { state: 'search', promptChatId: 10, promptMessageId: 9, language: 'de' },
+      expiresAt: new Date(Date.now() + 3600 * 1000),
+    }],
+  };
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  const reply = await handleMessage({
+    chat: { id: 10, type: 'private' },
+    from: { id: 10, language_code: 'de' },
+    text: 'Ada',
+  }, { update: { update_id: 671 } });
+
+  assert.deepEqual(reply.reply_markup.inline_keyboard.slice(0, 2), [
+    [{ text: 'Ada · Wohnung Deutsche Wohnung 2', callback_data: 'pkg:for:2' }],
+    [{ text: 'Ada · Wohnung Deutsche Wohnung 3', callback_data: 'pkg:for:3' }],
+  ]);
+});
+
+test('plan photo caption uses the recipient language for the holding flat', async () => {
+  const fixture = notificationFixture();
+  fixture.members = [{ ...recipient, language: 'de' }];
+  fixture.apartments[0].addressLabels = {
+    en: 'English flat 1',
+    de: 'Deutsche Wohnung 1',
+  };
+  fixture.packages = [packageRow];
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  const delivered = await handleCallbackQuery({
+    id: 'cb-plan-de',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:plan:7',
+    message: { message_id: 77, chat: { id: 20, type: 'private' }, text: 'notification' },
+  }, { update: { update_id: 695 } });
+
+  assert.deepEqual(delivered, { kind: 'sent' });
+  assert.equal(runtimeSdkState().photoMessages[0].caption, 'Deutsche Wohnung 1');
+});
+
 test('package notification falls back to text with a plan button when photo delivery fails', async () => {
   resetRuntimeDb(notificationFixture());
   resetRuntimeSdk({ photoError: new Error('photo failed') });
@@ -888,6 +1041,42 @@ test('packages-for-me shows a floor plan button only for waiting packages whose 
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'pkg:planback' }]],
     },
   }]);
+});
+
+test('packages-for-me localizes the holding flat and fallback holder name', async () => {
+  resetRuntimeDb({
+    members: [{ ...recipient, language: 'de' }],
+    households: [
+      { id: 20, buildingId: 5, apartmentId: 1, status: 'active' },
+      { id: 30, buildingId: 5, apartmentId: 2, status: 'active' },
+    ],
+    apartments: [
+      {
+        id: 1,
+        buildingId: 5,
+        addressLabel: 'ground floor, entrance left door',
+        addressLabels: { de: 'Erdgeschoss, Eingang linke Tür' },
+        status: 'active',
+      },
+      { id: 2, buildingId: 5, addressLabel: 'Flat 2', status: 'active' },
+    ],
+    delivery_aliases: [],
+    packages: [packageRow],
+  });
+  resetRuntimeSdk();
+
+  await handleCallbackQuery({
+    id: 'cb-mine-de',
+    from: { id: 20, language_code: 'en' },
+    data: 'pkg:mine',
+    message: { message_id: 79, chat: { id: 20, type: 'private' }, text: 'menu' },
+  }, { update: { update_id: 681 } });
+
+  const screen = runtimeSdkState().editedMessages.at(-1);
+  assert.equal(
+    screen.text,
+    '📬 Wartende Pakete für dich:\n\n📦 Bei Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür)\n🕒 Erhalten Mo. 12:00',
+  );
 });
 
 test('packages-for-me from a photo notification opens a fresh text screen', async () => {
@@ -1266,6 +1455,28 @@ test('history chooser opens and received history lists only picked-up packages w
   assert.equal(
     received.text,
     'Packages you received:\n\nHeld by Owner (flat Flat 1) · picked up 01.06.2026 12:00',
+  );
+});
+
+test('received history localizes the holding flat and fallback holder name', async () => {
+  const fixture = historyFixture();
+  fixture.members = [{ ...recipient, language: 'de' }];
+  fixture.apartments[0].addressLabel = 'ground floor, entrance left door';
+  fixture.apartments[0].addressLabels = { de: 'Erdgeschoss, Eingang linke Tür' };
+  fixture.delivery_aliases = [];
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  const received = await handleCallbackQuery({
+    id: 'cb-hist-de',
+    from: { id: 20, language_code: 'en' },
+    data: 'hist:received:1',
+    message: { message_id: 81, chat: { id: 20, type: 'private' }, text: 'history' },
+  }, { update: { update_id: 691 } });
+
+  assert.equal(
+    received.text,
+    'Deine erhaltenen Pakete:\n\nAufbewahrt von Erdgeschoss, Eingang linke Tür (Wohnung Erdgeschoss, Eingang linke Tür) · abgeholt 01.06.2026 12:00',
   );
 });
 

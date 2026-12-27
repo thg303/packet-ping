@@ -1,4 +1,4 @@
-buildingKey,apartmentKey,floor,addressLabel,planFileId
-pilot-building,apt-01,1,"Example entrance, apartment 01",SYNTHETIC_PLAN_FILE_ID
-pilot-building,apt-02,2,Example entrance apartment 02,
-pilot-building,apt-03,3,Example entrance apartment 03,
+buildingKey,apartmentKey,floor,addressLabel,planFileId,addressLabelDe,addressLabelEn,addressLabelRu,addressLabelUk,addressLabelTr,addressLabelAr
+pilot-building,apt-01,1,"Example entrance, apartment 01",SYNTHETIC_PLAN_FILE_ID,"Beispiel Eingang, Wohnung 01",,,,,
+pilot-building,apt-02,2,Example entrance apartment 02,,,,,,,
+pilot-building,apt-03,3,Example entrance apartment 03,,,,,,,

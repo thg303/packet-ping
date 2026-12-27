@@ -1,5 +1,17 @@
+import { SUPPORTED_LANGUAGES } from './i18n.js';
 import { invalidInput } from './operator-error.js';
 import { key, list, object, text } from './operator-input.js';
+
+function normalizeAddressLabels(value, path) {
+  object(value, SUPPORTED_LANGUAGES, path);
+  const labels = {};
+  for (const language of SUPPORTED_LANGUAGES) {
+    if (Object.hasOwn(value, language)) {
+      labels[language] = text(value[language], 160, `${path}.${language}`);
+    }
+  }
+  return labels;
+}
 
 export function validateProvisioningInput(input) {
   try {
@@ -14,16 +26,23 @@ export function validateProvisioningInput(input) {
 
   const apartments = apartmentsInput.map((apartmentInput, apartmentIndex) => {
     const apartmentPath = `apartments[${apartmentIndex}]`;
-    object(apartmentInput, ['key', 'floor', 'addressLabel'], apartmentPath);
+    object(apartmentInput, ['key', 'floor', 'addressLabel', 'addressLabels'], apartmentPath);
     const apartmentKey = key(apartmentInput.key, `${apartmentPath}.key`);
     if (apartmentKeys.has(apartmentKey)) throw invalidInput(`${apartmentPath}.key`);
     apartmentKeys.add(apartmentKey);
 
-    return {
+    const apartment = {
       key: apartmentKey,
       floor: text(apartmentInput.floor, 32, `${apartmentPath}.floor`),
       addressLabel: text(apartmentInput.addressLabel, 160, `${apartmentPath}.addressLabel`),
     };
+    if (apartmentInput.addressLabels !== undefined) {
+      apartment.addressLabels = normalizeAddressLabels(
+        apartmentInput.addressLabels,
+        `${apartmentPath}.addressLabels`,
+      );
+    }
+    return apartment;
   });
 
   return { buildingKey, apartments };

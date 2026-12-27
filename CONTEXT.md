@@ -15,7 +15,7 @@ A physical dwelling and address within a building, shared by the households that
 _Avoid_: unit, household
 
 **Flat**:
-The user-facing flat label shown in the UI; it is the apartment's `address_label`, not a separate entity or a field on the household.
+The user-facing flat label shown in the UI; it is the apartment's `address_label` or its per-language `address_labels` entry for the viewer, not a separate entity or a field on the household.
 _Avoid_: duplicate flat record
 
 **Household**:

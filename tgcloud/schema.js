@@ -17,6 +17,7 @@ export const apartments = table('apartments', {
   provisioningKey: text('provisioning_key').notNull(),
   floor: text('floor').notNull(),
   addressLabel: text('address_label').notNull(),
+  addressLabels: text('address_labels', { mode: 'json' }),
   planBlob: blob('plan_blob'),
   planFileId: text('plan_file_id'),
   status: text('status').notNull(),

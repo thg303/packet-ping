@@ -7,10 +7,12 @@ export default async function operatorProvision(rawInput) {
   try {
     const input = validateProvisioningInput(rawInput);
     const result = await provision(input);
-    const created = result.created.buildings + result.created.apartments;
+    const changed = result.created.buildings
+      + result.created.apartments
+      + result.updated.apartments;
     writeLog('operator.provision', {
       operation: 'create',
-      outcome: created === 0 ? 'unchanged' : 'completed',
+      outcome: changed === 0 ? 'unchanged' : 'completed',
     });
     return result;
   } catch (error) {

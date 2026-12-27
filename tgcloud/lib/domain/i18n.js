@@ -765,6 +765,8 @@ export const translations = {
   },
 };
 
+export const SUPPORTED_LANGUAGES = Object.freeze(Object.keys(translations));
+
 function baseLanguageCode(languageCode) {
   if (typeof languageCode !== 'string') return null;
   return languageCode.trim().toLowerCase().replaceAll('_', '-').split('-')[0];

@@ -30,7 +30,13 @@ function fixture() {
     apartments: [
       { id: 1, buildingId: 5, addressLabel: 'Flat 1', status: 'active' },
       { id: 2, buildingId: 5, addressLabel: 'Flat 2', status: 'active' },
-      { id: 3, buildingId: 5, addressLabel: 'Flat 3', status: 'active' },
+      {
+        id: 3,
+        buildingId: 5,
+        addressLabel: 'Flat 3',
+        addressLabels: { de: 'Wohnung 3' },
+        status: 'active',
+      },
     ],
     members: [],
     delivery_aliases: [
@@ -55,10 +61,16 @@ test('lists received package history newest first with holder display and fallba
   const result = await listPackageHistory({ buildingId: 5, householdId: 30, role: 'recipient' });
 
   assert.deepEqual(result.items.map((item) => item.id), [4, 1, 6, 7]);
-  assert.equal(result.items[0].holderName, 'Flat 3');
-  assert.equal(result.items[0].holderFlat, 'Flat 3');
+  assert.equal(result.items[0].holderName, null);
+  assert.deepEqual(result.items[0].holderFlat, {
+    addressLabel: 'Flat 3',
+    addressLabels: { de: 'Wohnung 3' },
+  });
   assert.equal(result.items[1].holderName, 'Owner');
-  assert.equal(result.items[1].holderFlat, 'Flat 1');
+  assert.deepEqual(result.items[1].holderFlat, {
+    addressLabel: 'Flat 1',
+    addressLabels: null,
+  });
   assert.equal(result.hasMore, false);
   assert.equal(result.page, 1);
 });

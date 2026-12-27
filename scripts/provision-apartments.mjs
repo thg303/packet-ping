@@ -7,6 +7,20 @@ import { OperatorError } from '../tgcloud/lib/domain/operator-error.js';
 import { validateProvisioningInput } from '../tgcloud/lib/domain/provisioning.js';
 
 const HEADER = ['buildingKey', 'apartmentKey', 'floor', 'addressLabel', 'planFileId'];
+const LANGUAGE_COLUMNS = [
+  ['addressLabelDe', 'de'],
+  ['addressLabelEn', 'en'],
+  ['addressLabelRu', 'ru'],
+  ['addressLabelUk', 'uk'],
+  ['addressLabelTr', 'tr'],
+  ['addressLabelAr', 'ar'],
+];
+const EXTENDED_HEADER = [...HEADER, ...LANGUAGE_COLUMNS.map(([column]) => column)];
+
+function headerMatches(actual, expected) {
+  return actual.length === expected.length
+    && actual.every((name, index) => name === expected[index]);
+}
 
 function csvError(rowNumber, field, message) {
   const error = new Error(`Row ${rowNumber}: ${field ? `${field} ` : ''}${message}`);
@@ -111,9 +125,15 @@ export function parseApartmentCsv(csvText) {
   }
 
   const header = records[0].fields;
-  if (header.length !== HEADER.length || header.some((name, index) => name !== HEADER[index])) {
-    throw csvError(1, 'header', `must be ${HEADER.join(',')}`);
+  const isExtendedHeader = headerMatches(header, EXTENDED_HEADER);
+  if (!headerMatches(header, HEADER) && !isExtendedHeader) {
+    throw csvError(
+      1,
+      'header',
+      `must be ${HEADER.join(',')} or ${EXTENDED_HEADER.join(',')}`,
+    );
   }
+  const expectedHeader = isExtendedHeader ? EXTENDED_HEADER : HEADER;
 
   const dataRecords = records
     .slice(1)
@@ -123,16 +143,18 @@ export function parseApartmentCsv(csvText) {
   }
 
   const rows = dataRecords.map(({ rowNumber, fields }) => {
-    if (fields.length !== HEADER.length) {
-      const missingIndex = Math.min(fields.length, HEADER.length - 1);
-      const field = fields.length < HEADER.length ? HEADER[missingIndex] : 'planFileId';
+    if (fields.length !== expectedHeader.length) {
+      const missingIndex = Math.min(fields.length, expectedHeader.length - 1);
+      const field = fields.length < expectedHeader.length
+        ? expectedHeader[missingIndex]
+        : expectedHeader.at(-1);
       throw csvError(
         rowNumber,
         field,
-        `expected ${HEADER.length} columns, found ${fields.length}`,
+        `expected ${expectedHeader.length} columns, found ${fields.length}`,
       );
     }
-    return {
+    const item = {
       rowNumber,
       buildingKey: fields[0].trim(),
       key: fields[1].trim(),
@@ -140,6 +162,15 @@ export function parseApartmentCsv(csvText) {
       addressLabel: fields[3],
       planFileId: fields[4].trim(),
     };
+    if (isExtendedHeader) {
+      const addressLabels = {};
+      for (const [offset, [column, language]] of LANGUAGE_COLUMNS.entries()) {
+        const value = fields[HEADER.length + offset];
+        if (value.trim() !== '') addressLabels[language] = value;
+      }
+      if (Object.keys(addressLabels).length > 0) item.addressLabels = addressLabels;
+    }
+    return item;
   });
 
   const buildingKey = rows[0].buildingKey;
@@ -162,11 +193,15 @@ export function parseApartmentCsv(csvText) {
 
   const provisionInput = {
     buildingKey,
-    apartments: rows.map((item) => ({
-      key: item.key,
-      floor: item.floor,
-      addressLabel: item.addressLabel,
-    })),
+    apartments: rows.map((item) => {
+      const apartment = {
+        key: item.key,
+        floor: item.floor,
+        addressLabel: item.addressLabel,
+      };
+      if (item.addressLabels) apartment.addressLabels = item.addressLabels;
+      return apartment;
+    }),
   };
 
   let normalizedInput;
@@ -175,9 +210,14 @@ export function parseApartmentCsv(csvText) {
   } catch (error) {
     if (!(error instanceof OperatorError)) throw error;
     const field = error.field || '';
-    const match = /^apartments\[(\d+)\]\.(key|floor|addressLabel)$/.exec(field);
+    const match = /^apartments\[(\d+)\]\.(key|floor|addressLabel|addressLabels)(?:\.([a-z]{2}))?$/.exec(field);
     if (match) {
-      const fieldName = match[2] === 'key' ? 'apartmentKey' : match[2];
+      const languageColumn = match[2]
+        ? LANGUAGE_COLUMNS.find(([, language]) => language === match[3])?.[0]
+        : null;
+      const fieldName = match[2] === 'key'
+        ? 'apartmentKey'
+        : languageColumn ?? match[2];
       throw csvError(rows[Number(match[1])].rowNumber, fieldName, 'is invalid');
     }
     if (field === 'buildingKey') {
