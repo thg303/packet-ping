@@ -367,3 +367,90 @@ test('owner lists, creates, and deletes a non-Telegram alias', async () => {
   await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
   assert.equal(runtimeTable('deliveryAliases').length, 0);
 });
+
+test('plan Back from apartment picker returns to the building picker and reset state', async () => {
+  resetRuntimeDb(adminTables());
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:plan'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  assert.match(lastEditedText(), /Choose an apartment for the floor plan/);
+  await handleCallbackQuery(adminCallback('adm:back'), updateContext());
+
+  assert.match(lastEditedText(), /Choose a building for the floor plan/);
+  const callbacks = runtimeSdkState().editedMessages.at(-1).reply_markup.inline_keyboard
+    .flat()
+    .map((button) => button.callback_data);
+  assert.ok(callbacks.includes('adm:bld:1'));
+  assert.equal(callbacks.includes('adm:apt:1'), false);
+  const state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.step, 'plan_pick_building');
+  assert.equal(state.draft.buildingId, null);
+
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  assert.match(lastEditedText(), /Send the floor plan photo/);
+});
+
+test('stale alias confirmation during revoke flow is ignored and preserves the revoke draft', async () => {
+  resetRuntimeDb(adminTables({
+    deliveryAliases: [{
+      id: 7,
+      householdId: 10,
+      apartmentId: 1,
+      memberId: null,
+      displayLabel: 'Oma',
+      normalizedSearchLabel: 'oma',
+    }],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:revoke'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:al:7'), updateContext());
+  assert.match(lastEditedText(), /Confirm revocation/);
+
+  await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
+  assert.equal(runtimeTable('deliveryAliases').length, 1);
+  const state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.flow, 'revoke');
+  assert.equal(state.step, 'revoke_confirm');
+
+  await handleCallbackQuery(adminCallback('adm:revconfirm'), updateContext());
+  assert.equal(runtimeTable('deliveryAliases').length, 0);
+  assert.match(lastEditedText(), /Alias removed/);
+});
+
+test('stale revoke confirmation during alias delete flow is ignored and preserves the alias draft', async () => {
+  resetRuntimeDb(adminTables({
+    deliveryAliases: [{
+      id: 7,
+      householdId: 10,
+      apartmentId: 1,
+      memberId: null,
+      displayLabel: 'Oma',
+      normalizedSearchLabel: 'oma',
+    }],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:aliasdelete'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:al:7'), updateContext());
+  assert.match(lastEditedText(), /Confirm alias deletion/);
+
+  await handleCallbackQuery(adminCallback('adm:revconfirm'), updateContext());
+  assert.equal(runtimeTable('deliveryAliases').length, 1);
+  const state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.flow, 'alias');
+  assert.equal(state.step, 'alias_confirm');
+
+  await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
+  assert.equal(runtimeTable('deliveryAliases').length, 0);
+  assert.match(lastEditedText(), /Alias operation result: alias_removed/);
+});

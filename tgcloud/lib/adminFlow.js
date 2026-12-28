@@ -466,14 +466,12 @@ async function handleAdminBack(query, senderId, state, ctx) {
   if (state.flow === 'plan') {
     const buildings = await listAdminBuildings();
     if (state.step === 'plan_pick_apartment') {
-      const building = findBuilding(buildings, state.draft.buildingId);
-      await setAdminState(senderId, { ...state, step: 'plan_pick_building', draft: { buildingId: null, buildingKey: null } });
-      return editAdminScreen(
-        query,
-        building ? adminApartmentsScreen(`Choose an apartment in ${building.buildingKey} for the floor plan.`, building) : adminBuildingsScreen('Choose a building for the floor plan.', buildings),
-        'admin_plan',
-        ctx,
-      );
+      await setAdminState(senderId, {
+        ...state,
+        step: 'plan_pick_building',
+        draft: { buildingId: null, buildingKey: null },
+      });
+      return editAdminScreen(query, adminBuildingsScreen('Choose a building for the floor plan.', buildings), 'admin_plan', ctx);
     }
     await clearAdminState(senderId);
     return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
@@ -813,7 +811,7 @@ export async function handleAdminCallback(query, parsed, ctx) {
     if (parsed.key === 'adm:revconfirm') {
       const state = await getAdminState(senderId);
       const row = state?.draft?.aliasRow;
-      if (!row) {
+      if (state?.flow !== 'revoke' || state?.step !== 'revoke_confirm' || !row) {
         return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
       const result = await revokeMemberFromInput({
@@ -828,7 +826,7 @@ export async function handleAdminCallback(query, parsed, ctx) {
     }
     if (parsed.key === 'adm:aliasconfirm') {
       const state = await getAdminState(senderId);
-      if (!state?.draft) {
+      if (state?.flow !== 'alias' || state?.step !== 'alias_confirm' || !state?.draft) {
         return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
       const draft = state.draft;
