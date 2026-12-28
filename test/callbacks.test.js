@@ -28,6 +28,32 @@ test('parses simple UI_SPEC callbacks', () => {
     const [area, action] = key.split(':');
     assert.deepEqual(parseCallbackData(key), { key, area, action }, key);
   }
+  for (const key of [
+    'adm:home',
+    'adm:close',
+    'adm:cancel',
+    'adm:back',
+    'adm:settings',
+    'adm:provision',
+    'adm:invite',
+    'adm:plan',
+    'adm:revoke',
+    'adm:alias',
+    'adm:provadd',
+    'adm:provreview',
+    'adm:provconfirm',
+    'adm:invdone',
+    'adm:invissue',
+    'adm:invreplace',
+    'adm:revconfirm',
+    'adm:aliaslist',
+    'adm:aliascreate',
+    'adm:aliasrename',
+    'adm:aliasdelete',
+    'adm:aliasconfirm',
+  ]) {
+    assert.equal(parseCallbackData(key)?.key, key, key);
+  }
 });
 
 test('parses callbacks carrying a numeric id', () => {
@@ -73,6 +99,14 @@ test('parses callbacks carrying a numeric id', () => {
     action: 'held',
     id: 1,
   });
+  for (const key of ['adm:sfield', 'adm:bld', 'adm:apt', 'adm:al']) {
+    assert.deepEqual(parseCallbackData(`${key}:12`), {
+      key,
+      area: 'adm',
+      action: key.slice(4),
+      id: 12,
+    });
+  }
 });
 
 test('parses callbacks carrying a keyword suffix', () => {
