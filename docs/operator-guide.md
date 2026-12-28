@@ -7,8 +7,7 @@ Use synthetic data on the isolated test bot first. Never put real resident data,
 ## 1. Prerequisites and deployment
 
 - Node.js with npm, the project dependencies installed, and the `tgcloud` CLI (`npx tgcloud`).
-- Link the bot once with `npx tgcloud login`. Credentials are stored in the git-ignored `.tgcloud/credentials`; never paste or commit the token.
-- Deploy code and schema from the repository root:
+- **Development/test bot:** link the test bot once with `npx tgcloud login`. Credentials are stored in the git-ignored `.tgcloud/credentials`; never paste or commit the token. Deploy code and check schema from the repository root:
 
 ```sh
 npm test
@@ -16,12 +15,13 @@ npx tgcloud push
 npx tgcloud migrate --dry-run
 ```
 
-Review the dry run. Apply only reviewed, safe additive changes:
+Review the dry run. Apply only reviewed, safe additive changes to the test bot:
 
 ```sh
 npx tgcloud migrate --safe
 ```
 
+- **Production bot:** never store its token in a local checkout. The production bot token lives in the GitHub `production` environment secret `TGCLOUD_TOKEN`. Configure that environment with required reviewers and restrict deployment branches to `production`. Deploy by merging the tested `main` commit into `production`; `.github/workflows/deploy-production.yml` then runs tests, fetches the current bot snapshot, pushes code and schedules, runs `migrate --dry-run`, and applies `migrate --safe` after environment approval. Warning or manual migrations are not applied by the workflow.
 - `push` deploys code and schedules atomically and never changes data. `migrate` is separate. There are no down migrations; rollback is redeploying the previous revision with `push` plus a forward-fix migration if needed.
 - The ADR-0027 migration drops `households.mailbox_key` and adds required `apartment_id` columns. On an existing database, wipe resident data first with `npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'`, then review `npx tgcloud migrate --dry-run` and apply the reviewed drop with `npx tgcloud migrate --yes`.
 - Before using the real bot, set the consent policy version in `tgcloud/lib/config.js` and configure the hosted privacy policy URL and the organizer contact and Telegram username settings in the bot database after migration:

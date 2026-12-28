@@ -26,6 +26,7 @@ Single-context: glossary in `CONTEXT.md`, decisions in `docs/adr/`. See `docs/ag
 - Link once with `npx tgcloud login`; credentials live in the git-ignored `.tgcloud/credentials`. Never paste or commit the token.
 - After every change run `npm run check:bot` (pure tests, `tgcloud push`, `tgcloud migrate --dry-run`), then run the relevant synthetic `npx tgcloud run ...` checks against the test bot. Report any check that cannot run as blocked, never as passed.
 - When the dry run shows only safe additive schema changes, apply them with `npx tgcloud migrate --safe`.
+- Production deploys come from the `production` branch through `.github/workflows/deploy-production.yml` with the GitHub `production` environment secret `TGCLOUD_TOKEN`. Never place the production token in a local checkout or the repository.
 
 ## Current modules
 

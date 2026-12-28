@@ -265,8 +265,8 @@ Rules: test external behaviour, not implementation; use only synthetic data; nev
 
 ## 9. Deployment and rollback
 
-- `.tgcloud/` is git-ignored; tokens come from `npx tgcloud login` locally or `TGCLOUD_TOKEN` in CI.
-- Deploy: `npx tgcloud push` (atomic code + schedules), then `npx tgcloud migrate` for reviewed schema changes. `push` never changes data. On an existing database, the ADR-0027 migration requires wiping resident data with `operatorWipe '{ "keepSettings": true }'` before dropping `households.mailbox_key` and adding required `apartment_id` columns.
+- `.tgcloud/` is git-ignored and belongs to the local development/test bot. The production bot token is stored only in the GitHub `production` environment secret `TGCLOUD_TOKEN`; do not keep it in a local checkout.
+- Local/test deploy: `npx tgcloud push` (atomic code + schedules), then `npx tgcloud migrate` for reviewed schema changes. Production deploys from the `production` branch through `.github/workflows/deploy-production.yml`: environment approval gates `tgcloud fetch`, `push`, `migrate --dry-run`, and `migrate --safe`. The environment restricts deployments to `production` and requires a reviewer; `push` never changes data. On an existing database, the ADR-0027 migration requires wiping resident data with `operatorWipe '{ "keepSettings": true }'` before dropping `households.mailbox_key` and adding required `apartment_id` columns.
 - Rollback: redeploy the previous revision with `push`; if a migration shipped, apply a forward-fix migration. There are no down migrations.
 - Keep `tgcloud.jsonc` schedules under version control; removing a schedule requires `"schedules": {}` or the block, not deleting the key.
 - The current schema predates ADR-0024. Align it through a reviewed migration: drop `parcel_reports`, `report_messages`, and `notification_jobs`; remove `delivery_aliases.visibility`; replace pickup `availability_text` with `times_text` and `note_text`; add `consent_records` and `packages` plus member pause and alias ownership fields. Review destructive changes with `migrate --dry-run`; no foreign keys.
