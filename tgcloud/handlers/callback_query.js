@@ -1,5 +1,6 @@
 import { api } from 'sdk';
 
+import { handleAdminCallback } from '../lib/adminFlow.js';
 import { requireMember } from '../lib/auth.js';
 import { CONSENT_POLICY_VERSION } from '../lib/config.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
@@ -902,6 +903,10 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     await answer();
     writeLog('callback_invalid', { ...fields, outcome: 'ignored' });
     return ctx?.update ? null : { ignored: true };
+  }
+
+  if (parsed.area === 'adm') {
+    return await handleAdminCallback(query, parsed, ctx);
   }
 
   try {

@@ -1,5 +1,12 @@
 import { api } from 'sdk';
 
+import { parseAdminCommand } from '../lib/domain/admin.js';
+import {
+  handleAdminCancel,
+  handleAdminCommand,
+  handleAdminPhoto,
+  handleAdminText,
+} from '../lib/adminFlow.js';
 import { requireMember } from '../lib/auth.js';
 import {
   HTML_PARSE_MODE,
@@ -368,6 +375,8 @@ async function handleFreeText(message, chatType, ctx) {
   const fallbackLanguage = resolveLanguage(message.from?.language_code);
 
   try {
+    const adminReply = await handleAdminText(message, chatType, ctx);
+    if (adminReply.handled) return adminReply.reply;
     const awaiting = await getAwaiting(telegramUserId);
     if (awaiting?.state === 'name') {
       const language = awaiting.language ?? fallbackLanguage;
@@ -840,9 +849,19 @@ export default async function handleMessage(message, ctx = {}) {
     && Number.isSafeInteger(message?.from?.id)) {
     await clearPendingNotices(message.from.id, ctx);
   }
-  if (Array.isArray(message?.photo)) return handleOwnerPhoto(message, chatType, ctx);
+  if (Array.isArray(message?.photo)) {
+    const adminPhoto = await handleAdminPhoto(message, chatType, ctx);
+    if (adminPhoto.handled) return adminPhoto.reply;
+    return handleOwnerPhoto(message, chatType, ctx);
+  }
   const start = parseStartMessage(message);
   if (start) return handleStart(start, chatType, ctx);
+
+  const adminCommand = parseAdminCommand(message);
+  if (adminCommand) {
+    const admin = await handleAdminCommand(adminCommand, chatType, ctx);
+    if (admin.handled) return admin.reply;
+  }
 
   const menu = parseMenuCommand(message);
   if (menu) {
@@ -851,6 +870,8 @@ export default async function handleMessage(message, ctx = {}) {
 
   const cancel = parseCancelCommand(message);
   if (cancel) {
+    const admin = await handleAdminCancel(cancel, chatType, ctx);
+    if (admin.handled) return admin.reply;
     return showMainMenu(cancel.chatId, cancel.telegramUserId, cancel.language, chatType, ctx, 'cancel');
   }
 
