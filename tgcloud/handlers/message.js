@@ -37,6 +37,7 @@ import {
 } from '../lib/domain/screens.js';
 import { parseStartMessage } from '../lib/domain/start.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
+import { clearAdminState } from '../lib/store/adminState.js';
 import { writeLog } from '../lib/log.js';
 import { clearPendingNotices, notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
 import { checkActionRateLimit } from '../lib/ratelimit.js';
@@ -855,7 +856,10 @@ export default async function handleMessage(message, ctx = {}) {
     return handleOwnerPhoto(message, chatType, ctx);
   }
   const start = parseStartMessage(message);
-  if (start) return handleStart(start, chatType, ctx);
+  if (start) {
+    await clearAdminState(start.telegramUserId);
+    return handleStart(start, chatType, ctx);
+  }
 
   const adminCommand = parseAdminCommand(message);
   if (adminCommand) {
@@ -865,6 +869,7 @@ export default async function handleMessage(message, ctx = {}) {
 
   const menu = parseMenuCommand(message);
   if (menu) {
+    await clearAdminState(menu.telegramUserId);
     return showMainMenu(menu.chatId, menu.telegramUserId, menu.language, chatType, ctx, 'menu');
   }
 
@@ -877,6 +882,7 @@ export default async function handleMessage(message, ctx = {}) {
 
   const languageCommand = parseLanguageCommand(message);
   if (languageCommand) {
+    await clearAdminState(languageCommand.telegramUserId);
     return handleLanguage(languageCommand, chatType, ctx);
   }
 

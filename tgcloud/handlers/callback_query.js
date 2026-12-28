@@ -52,6 +52,7 @@ import {
 } from '../lib/notify.js';
 import { checkActionRateLimit } from '../lib/ratelimit.js';
 import { deleteMemberAccount } from '../lib/store/account.js';
+import { clearAdminState } from '../lib/store/adminState.js';
 import {
   deleteAlias,
   getMemberAliasLabel,
@@ -908,6 +909,8 @@ export default async function handleCallbackQuery(query, ctx = {}) {
   if (parsed.area === 'adm') {
     return await handleAdminCallback(query, parsed, ctx);
   }
+
+  await clearAdminState(telegramUserId);
 
   try {
     await clearAwaiting(telegramUserId);

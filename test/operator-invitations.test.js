@@ -380,3 +380,72 @@ test('delegated invitation records its apartment for scoping', async () => {
   assert.equal(runtimeTable('invitations')[0].purpose, 'delegated');
   assert.equal(runtimeTable('invitations')[0].apartmentId, 1);
 });
+
+function partialFailureTables() {
+  const households = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 10,
+    buildingId: 1,
+    apartmentId: 2,
+    status: 'active',
+  }));
+  return {
+    ...apartmentTables(households),
+    privacy_policy_settings: [{
+      id: 1,
+      privacyPolicyUrl: 'https://example.test/privacy',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      organizerTelegramUsername: 'Organizer_1',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+  };
+}
+
+test('shared invitation service attaches partial printables when a later apartment fails', async () => {
+  resetRuntimeDb(partialFailureTables());
+  resetRuntimeSdk();
+
+  await assert.rejects(
+    issueInvitations({
+      buildingKey: 'pilot-building',
+      requestId: 'r-partial',
+      replace: false,
+      apartmentKeys: ['apt-01', 'apt-02'],
+    }),
+    (error) => {
+      assert.equal(error.code, 'HOUSEHOLD_LIMIT_REACHED');
+      assert.deepEqual(error.outcomes, ['issued']);
+      assert.equal(error.printables.length, 1);
+      assert.match(error.printables[0], /PAKETPING_INVITATION_V1/);
+      return true;
+    },
+  );
+  assert.equal(runtimeTable('invitations').length, 1);
+});
+
+test('operator invitation CLI prints partial printables before rethrowing', async () => {
+  resetRuntimeDb(partialFailureTables());
+  resetRuntimeSdk();
+  const output = [];
+  const originalLog = console.log;
+  console.log = (line) => output.push(line);
+  try {
+    await assert.rejects(
+      operatorInvite({
+        buildingKey: 'pilot-building',
+        requestId: 'r-cli-partial',
+        replace: false,
+        apartmentKeys: ['apt-01', 'apt-02'],
+      }),
+      (error) => error.code === 'HOUSEHOLD_LIMIT_REACHED',
+    );
+  } finally {
+    console.log = originalLog;
+  }
+
+  assert.equal(runtimeTable('invitations').length, 1);
+  assert.ok(output.some((line) => line.includes('PAKETPING_INVITATION_V1')));
+});

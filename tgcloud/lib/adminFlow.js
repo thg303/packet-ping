@@ -1,12 +1,14 @@
 import { api } from 'sdk';
 
 import {
+  ADMIN_PICKER_LIMIT,
+  adminAliasCreatePrompt,
   adminAliasDeleteConfirmScreen,
   adminAliasMenuScreen,
-  adminAliasOutcomeText,
   adminAliasResultScreen,
   adminApartmentsScreen,
   adminBuildingsScreen,
+  adminCallbackErrorScreen,
   adminErrorText,
   adminHomeScreen,
   adminInvitationOutcomeText,
@@ -29,6 +31,7 @@ import {
   parseFloor,
   parseHouseholdId,
 } from './domain/admin.js';
+import { OperatorError } from './domain/operator-error.js';
 import { writeLog } from './log.js';
 import { clearAdminState, getAdminState, setAdminState } from './store/adminState.js';
 import { getOwnerTelegramUserId } from './store/operatorSettings.js';
@@ -75,11 +78,18 @@ function findAlias(aliases, id) {
 
 function inviteApartmentsScreen(building, draft) {
   const selected = new Set(draft.apartmentIds);
+  const shown = building.apartments.slice(0, ADMIN_PICKER_LIMIT);
+  const lines = [
+    `Choose apartments for ${draft.buildingKey}. Selected: ${draft.apartmentKeys.join(', ') || 'none'}`,
+  ];
+  if (building.apartments.length > shown.length) {
+    lines.push(`Showing ${shown.length} of ${building.apartments.length} apartments.`);
+  }
   return {
-    text: `Choose apartments for ${draft.buildingKey}. Selected: ${draft.apartmentKeys.join(', ') || 'none'}`,
+    text: lines.join('\n'),
     reply_markup: {
       inline_keyboard: [
-        ...building.apartments.map((apartment) => [{
+        ...shown.map((apartment) => [{
           text: `${selected.has(apartment.id) ? '[x]' : '[ ]'} ${apartment.apartmentKey}`,
           callback_data: `adm:apt:${apartment.id}`,
         }]),
@@ -92,7 +102,7 @@ function inviteApartmentsScreen(building, draft) {
 
 function aliasListText(aliases) {
   if (aliases.length === 0) return 'No aliases.';
-  const shown = aliases.slice(0, 40);
+  const shown = aliases.slice(0, ADMIN_PICKER_LIMIT);
   const lines = shown.map((row) => [
     `${row.buildingKey}/${row.apartmentKey}`,
     `household ${row.householdId} (${row.householdStatus ?? 'unknown'})`,
@@ -122,11 +132,16 @@ function aliasPickScreen(title, rows) {
       },
     };
   }
+  const shown = rows.slice(0, ADMIN_PICKER_LIMIT);
+  const lines = [title];
+  if (rows.length > shown.length) {
+    lines.push(`Showing ${shown.length} of ${rows.length} aliases.`);
+  }
   return {
-    text: title,
+    text: lines.join('\n'),
     reply_markup: {
       inline_keyboard: [
-        ...rows.map((row) => [{
+        ...shown.map((row) => [{
           text: `${row.alias}${row.memberBacked ? ' (member)' : ''}`,
           callback_data: `adm:al:${row.aliasId}`,
         }]),
@@ -490,10 +505,6 @@ async function handleAdminBack(query, senderId, state, ctx) {
     return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
   }
   if (state.flow === 'alias') {
-    if (state.step === 'alias_pick_apartment' || state.step === 'alias_pick_target' || state.step === 'alias_confirm' || state.step === 'alias_create_household' || state.step === 'alias_create_name' || state.step === 'alias_rename_name') {
-      await clearAdminState(senderId);
-      return editAdminScreen(query, adminAliasMenuScreen(), 'admin_alias', ctx);
-    }
     await clearAdminState(senderId);
     return editAdminScreen(query, adminAliasMenuScreen(), 'admin_alias', ctx);
   }
@@ -744,7 +755,12 @@ export async function handleAdminCallback(query, parsed, ctx) {
         const draft = { ...state.draft, apartmentId: apartment.id, apartmentKey: apartment.apartmentKey, aliasRow: null };
         if (state.draft.intent === 'create') {
           await setAdminState(senderId, { ...state, step: 'alias_create_household', draft });
-          return editAdminScreen(query, adminTextPrompt('Send the target household ID.'), 'admin_alias', ctx);
+          return editAdminScreen(
+            query,
+            adminAliasCreatePrompt(building.buildingKey, apartment.apartmentKey, apartment.households),
+            'admin_alias',
+            ctx,
+          );
         }
         const aliases = await listAliases();
         const rows = aliasRowsFor(aliases, building.buildingKey, apartment.apartmentKey);
@@ -771,12 +787,20 @@ export async function handleAdminCallback(query, parsed, ctx) {
       if (!state?.draft?.apartmentKeys?.length) {
         return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
-      const result = await issueInvitations({
-        buildingKey: state.draft.buildingKey,
-        requestId: state.draft.requestId,
-        replace: parsed.key === 'adm:invreplace',
-        apartmentKeys: state.draft.apartmentKeys,
-      });
+      let result;
+      try {
+        result = await issueInvitations({
+          buildingKey: state.draft.buildingKey,
+          requestId: state.draft.requestId,
+          replace: parsed.key === 'adm:invreplace',
+          apartmentKeys: state.draft.apartmentKeys,
+        });
+      } catch (error) {
+        for (const printable of error?.printables ?? []) {
+          await sendAdminScreen(chatId, { text: printable }, 'admin_printable', ctx);
+        }
+        throw error;
+      }
       await clearAdminState(senderId);
       for (const printable of result.printables) {
         await sendAdminScreen(chatId, { text: printable }, 'admin_printable', ctx);
@@ -788,23 +812,34 @@ export async function handleAdminCallback(query, parsed, ctx) {
       const state = await getAdminState(senderId);
       const aliases = await listAliases();
       const row = findAlias(aliases, parsed.id);
-      if (!state || !row) {
+      if (!state || !row || !state.draft) {
         return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
+      const inScope = row.buildingKey === state.draft.buildingKey
+        && row.apartmentKey === state.draft.apartmentKey;
       if (state.flow === 'revoke') {
+        if (state.step !== 'revoke_pick_alias' || !inScope) {
+          return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
+        }
         const draft = { ...state.draft, aliasRow: row };
         await setAdminState(senderId, { ...state, step: 'revoke_confirm', draft });
         return editAdminScreen(query, adminRevokeConfirmScreen(row), 'admin_revoke', ctx);
       }
       if (state.flow === 'alias') {
+        if (state.step !== 'alias_pick_target' || !inScope) {
+          return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
+        }
         if (state.draft.intent === 'rename') {
           const draft = { ...state.draft, aliasRow: row };
           await setAdminState(senderId, { ...state, step: 'alias_rename_name', draft });
           return editAdminScreen(query, adminTextPrompt(`Send the new name for "${row.alias}".`), 'admin_alias', ctx);
         }
-        const draft = { ...state.draft, aliasRow: row };
-        await setAdminState(senderId, { ...state, step: 'alias_confirm', draft });
-        return editAdminScreen(query, adminAliasDeleteConfirmScreen(row), 'admin_alias', ctx);
+        if (state.draft.intent === 'delete') {
+          const draft = { ...state.draft, aliasRow: row };
+          await setAdminState(senderId, { ...state, step: 'alias_confirm', draft });
+          return editAdminScreen(query, adminAliasDeleteConfirmScreen(row), 'admin_alias', ctx);
+        }
+        return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
       return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
     }
@@ -866,6 +901,15 @@ export async function handleAdminCallback(query, parsed, ctx) {
       outcome: 'failed',
       error_name: errorName(error),
     });
+    if (!(error instanceof OperatorError)) {
+      await clearAdminState(senderId).catch(() => {});
+      return editAdminScreen(
+        query,
+        noticeScreen(adminHomeScreen(), adminErrorText(error)),
+        'admin_home',
+        ctx,
+      );
+    }
     const state = await getAdminState(senderId).catch(() => null);
     if (!state) {
       return editAdminScreen(
@@ -875,7 +919,6 @@ export async function handleAdminCallback(query, parsed, ctx) {
         ctx,
       );
     }
-    const screen = adminTextPrompt(`${adminErrorText(error)}\n\nSend the value again.`);
-    return editAdminScreen(query, screen, 'admin_error', ctx);
+    return editAdminScreen(query, adminCallbackErrorScreen(error), 'admin_error', ctx);
   }
 }

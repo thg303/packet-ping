@@ -269,6 +269,11 @@ test('invitation flow reports missing settings and keeps the owner on an error s
   await handleCallbackQuery(adminCallback('adm:invissue'), updateContext());
 
   assert.match(lastEditedText(), /Organizer username is not configured/);
+  assert.doesNotMatch(lastEditedText(), /Send the value again/);
+  const callbacks = runtimeSdkState().editedMessages.at(-1).reply_markup.inline_keyboard
+    .flat()
+    .map((button) => button.callback_data);
+  assert.deepEqual(callbacks, ['adm:back', 'adm:cancel']);
   assert.equal(runtimeTable('invitations').length, 0);
 });
 
@@ -354,6 +359,8 @@ test('owner lists, creates, and deletes a non-Telegram alias', async () => {
   await handleCallbackQuery(adminCallback('adm:aliascreate'), updateContext());
   await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
   await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  assert.match(lastEditedText(), /Send the target household ID/);
+  assert.match(lastEditedText(), /Household 10 \(active\)/);
   await handleMessage(adminMessage('10'), updateContext());
   await handleMessage(adminMessage('Oma'), updateContext());
   await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
@@ -453,4 +460,251 @@ test('stale revoke confirmation during alias delete flow is ignored and preserve
   await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
   assert.equal(runtimeTable('deliveryAliases').length, 0);
   assert.match(lastEditedText(), /Alias operation result: alias_removed/);
+});
+
+function apartmentRow(id, key) {
+  return {
+    id,
+    buildingId: 1,
+    provisioningKey: key,
+    floor: String(id),
+    addressLabel: `Flat ${id}`,
+    addressLabels: null,
+    planBlob: null,
+    planFileId: null,
+    status: 'active',
+  };
+}
+
+test('resident /menu clears admin wizard state so later text is not captured', async () => {
+  resetRuntimeDb(adminTables({
+    households: [{ id: 10, buildingId: 1, apartmentId: 1, status: 'active' }],
+    members: [{
+      id: 5,
+      telegramUserId: 900,
+      privateChatId: 900,
+      householdId: 10,
+      buildingId: 1,
+      status: 'active',
+      language: 'en',
+      notificationsPausedAt: null,
+    }],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:sfield:1'), updateContext());
+  assert.ok(runtimeTable('state_entries').some((row) => row.key === 'admin:900'));
+
+  const menuReply = await handleMessage(adminMessage('/menu'), updateContext());
+  assert.ok(menuReply.text);
+  assert.equal(
+    runtimeTable('state_entries').some((row) => row.key === 'admin:900'),
+    false,
+  );
+
+  const textReply = await handleMessage(adminMessage('Not an organizer contact'), updateContext());
+  assert.doesNotMatch(textReply.text, /Organizer contact:|Send the organizer contact|Settings saved/);
+  assert.equal(
+    runtimeTable('operator_settings')[0].organizerContact,
+    'Organizer, organizer@example.test',
+  );
+});
+
+test('resident callback clears admin wizard state', async () => {
+  resetRuntimeDb(adminTables({
+    households: [{ id: 10, buildingId: 1, apartmentId: 1, status: 'active' }],
+    members: [{
+      id: 5,
+      telegramUserId: 900,
+      privateChatId: 900,
+      householdId: 10,
+      buildingId: 1,
+      status: 'active',
+      language: 'en',
+      notificationsPausedAt: null,
+    }],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:sfield:1'), updateContext());
+  assert.ok(runtimeTable('state_entries').some((row) => row.key === 'admin:900'));
+  await handleCallbackQuery(adminCallback('menu:main'), updateContext());
+
+  assert.equal(
+    runtimeTable('state_entries').some((row) => row.key === 'admin:900'),
+    false,
+  );
+  assert.ok(runtimeSdkState().editedMessages.at(-1).text.length > 0);
+});
+
+test('cross-apartment stale adm:al callback is rejected and keeps revoke picker state', async () => {
+  resetRuntimeDb(adminTables({
+    apartments: [apartmentRow(1, 'apt-01'), apartmentRow(2, 'apt-02')],
+    households: [
+      { id: 10, buildingId: 1, apartmentId: 1, status: 'active' },
+      { id: 11, buildingId: 1, apartmentId: 2, status: 'active' },
+    ],
+    deliveryAliases: [
+      {
+        id: 7,
+        householdId: 10,
+        apartmentId: 1,
+        memberId: null,
+        displayLabel: 'Oma',
+        normalizedSearchLabel: 'oma',
+      },
+      {
+        id: 8,
+        householdId: 11,
+        apartmentId: 2,
+        memberId: null,
+        displayLabel: 'Ada',
+        normalizedSearchLabel: 'ada',
+      },
+    ],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:revoke'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  assert.match(lastEditedText(), /Choose the alias to revoke/);
+
+  await handleCallbackQuery(adminCallback('adm:al:8'), updateContext());
+  assert.doesNotMatch(lastEditedText(), /Confirm revocation/);
+  let state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.flow, 'revoke');
+  assert.equal(state.step, 'revoke_pick_alias');
+  assert.equal(state.draft.aliasRow, null);
+
+  await handleCallbackQuery(adminCallback('adm:al:7'), updateContext());
+  assert.match(lastEditedText(), /Confirm revocation/);
+  state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.step, 'revoke_confirm');
+});
+
+test('stale adm:al callback during alias create does not open delete confirmation', async () => {
+  resetRuntimeDb(adminTables({
+    deliveryAliases: [{
+      id: 7,
+      householdId: 10,
+      apartmentId: 1,
+      memberId: null,
+      displayLabel: 'Oma',
+      normalizedSearchLabel: 'oma',
+    }],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:aliascreate'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:al:7'), updateContext());
+
+  assert.doesNotMatch(lastEditedText(), /Confirm alias deletion/);
+  const state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.flow, 'alias');
+  assert.equal(state.step, 'alias_create_household');
+});
+
+test('admin invitation sends partial printables before showing household limit error', async () => {
+  const households = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 1,
+    buildingId: 1,
+    apartmentId: 2,
+    status: 'active',
+  }));
+  resetRuntimeDb(adminTables({
+    apartments: [apartmentRow(1, 'apt-01'), apartmentRow(2, 'apt-02')],
+    households,
+    invitations: [],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invite'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:2'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invdone'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invissue'), updateContext());
+
+  assert.equal(runtimeTable('invitations').length, 1);
+  assert.ok(runtimeSdkState().sentMessages.some((message) => message.text.includes('PAKETPING_INVITATION_V1')));
+  assert.match(lastEditedText(), /Household limit reached/);
+  assert.doesNotMatch(lastEditedText(), /Send the value again/);
+  const callbacks = runtimeSdkState().editedMessages.at(-1).reply_markup.inline_keyboard
+    .flat()
+    .map((button) => button.callback_data);
+  assert.deepEqual(callbacks, ['adm:back', 'adm:cancel']);
+});
+
+test('unexpected admin callback failure clears state and returns to admin home', async () => {
+  resetRuntimeDb(adminTables({
+    state_entries: [{
+      id: 1,
+      key: 'admin:900',
+      value: {
+        flow: 'alias',
+        step: 'alias_confirm',
+        draft: { intent: 'rename', buildingKey: 'pilot-building', apartmentKey: 'apt-01' },
+      },
+      expiresAt: new Date(NOW.getTime() + 3600000),
+    }],
+  }));
+  resetRuntimeSdk();
+
+  await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
+
+  assert.equal(
+    runtimeTable('state_entries').some((row) => row.key === 'admin:900'),
+    false,
+  );
+  assert.match(lastEditedText(), /The operation failed\. Try again\./);
+  assert.match(lastEditedText(), /Admin/);
+});
+
+test('alias list and alias picker cap at 30 rows with an explicit count', async () => {
+  const deliveryAliases = Array.from({ length: 31 }, (_, index) => ({
+    id: index + 1,
+    householdId: 10,
+    apartmentId: 1,
+    memberId: null,
+    displayLabel: `Alias ${index + 1}`,
+    normalizedSearchLabel: `alias-${index + 1}`,
+  }));
+  resetRuntimeDb(adminTables({ deliveryAliases }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:aliaslist'), updateContext());
+  assert.match(lastEditedText(), /Showing 30 of 31 aliases/);
+
+  await handleCallbackQuery(adminCallback('adm:aliasdelete'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  assert.match(lastEditedText(), /Showing 30 of 31 aliases/);
+  const aliasButtons = runtimeSdkState().editedMessages.at(-1).reply_markup.inline_keyboard
+    .flat()
+    .filter((button) => button.callback_data.startsWith('adm:al:'));
+  assert.equal(aliasButtons.length, 30);
+});
+
+test('invite apartment picker caps at 30 rows with an explicit count', async () => {
+  const apartments = Array.from({ length: 31 }, (_, index) => apartmentRow(index + 1, `apt-${index + 1}`));
+  resetRuntimeDb(adminTables({ apartments }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invite'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  assert.match(lastEditedText(), /Showing 30 of 31 apartments/);
+  const apartmentButtons = runtimeSdkState().editedMessages.at(-1).reply_markup.inline_keyboard
+    .flat()
+    .filter((button) => button.callback_data.startsWith('adm:apt:'));
+  assert.equal(apartmentButtons.length, 30);
 });

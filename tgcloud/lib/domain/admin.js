@@ -63,8 +63,12 @@ const ERROR_MESSAGES = {
   ORGANIZER_USERNAME_MISSING: 'Organizer username is not configured. Set it in Settings.',
   BOT_USERNAME_UNAVAILABLE: 'Bot username is unavailable.',
   PLAN_UNAVAILABLE: 'The plan photo could not be stored. Try again.',
+  HOUSEHOLD_LIMIT_REACHED: 'Household limit reached for this apartment or building.',
+  INVITATION_RACE: 'Invitation state changed concurrently. Try again.',
   OPERATOR_STORE_FAILED: 'The operation failed. Try again.',
 };
+
+export const ADMIN_PICKER_LIMIT = 30;
 
 function button(label, data) {
   return { text: label, callback_data: data };
@@ -136,6 +140,32 @@ export function adminTextPrompt(prompt) {
   };
 }
 
+export function adminCallbackErrorScreen(error) {
+  return {
+    text: adminErrorText(error),
+    reply_markup: keyboard([
+      backCancel(),
+    ]),
+  };
+}
+
+export function adminAliasCreatePrompt(buildingKey, apartmentKey, households) {
+  const lines = [`Send the target household ID for ${buildingKey}/${apartmentKey}.`];
+  if (households.length === 0) {
+    lines.push('This apartment has no households.');
+    return adminTextPrompt(lines.join('\n'));
+  }
+  lines.push('Households:');
+  const shown = households.slice(0, ADMIN_PICKER_LIMIT);
+  for (const household of shown) {
+    lines.push(`- Household ${household.id} (${household.status ?? 'unknown'})`);
+  }
+  if (households.length > shown.length) {
+    lines.push(`Showing ${shown.length} of ${households.length} households.`);
+  }
+  return adminTextPrompt(lines.join('\n'));
+}
+
 export function adminSettingsInput(fieldId, rawText) {
   const id = Number(fieldId);
   if (!Object.hasOwn(SETTING_FIELDS, id)) throw invalidInput('field');
@@ -154,10 +184,15 @@ export function adminBuildingsScreen(title, buildings) {
       reply_markup: keyboard([[button('Back', 'adm:back'), button('Cancel', 'adm:cancel')]]),
     };
   }
+  const shown = buildings.slice(0, ADMIN_PICKER_LIMIT);
+  const lines = [title];
+  if (buildings.length > shown.length) {
+    lines.push(`Showing ${shown.length} of ${buildings.length} buildings.`);
+  }
   return {
-    text: title,
+    text: lines.join('\n'),
     reply_markup: keyboard([
-      ...buildings.map((building) => [
+      ...shown.map((building) => [
         button(`${building.buildingKey} (${building.apartments.length} flats)`, `adm:bld:${building.id}`),
       ]),
       [button('Back', 'adm:back'), button('Cancel', 'adm:cancel')],
@@ -172,10 +207,15 @@ export function adminApartmentsScreen(title, building) {
       reply_markup: keyboard([[button('Back', 'adm:back'), button('Cancel', 'adm:cancel')]]),
     };
   }
+  const shown = building.apartments.slice(0, ADMIN_PICKER_LIMIT);
+  const lines = [title];
+  if (building.apartments.length > shown.length) {
+    lines.push(`Showing ${shown.length} of ${building.apartments.length} apartments.`);
+  }
   return {
-    text: title,
+    text: lines.join('\n'),
     reply_markup: keyboard([
-      ...building.apartments.map((apartment) => [
+      ...shown.map((apartment) => [
         button(
           `${apartment.apartmentKey} / ${apartment.addressLabel} (${apartment.households.filter((item) => item.status === 'active').length} active households)`,
           `adm:apt:${apartment.id}`,

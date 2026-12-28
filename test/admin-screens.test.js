@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  adminAliasCreatePrompt,
   adminAliasMenuScreen,
+  adminApartmentsScreen,
+  adminBuildingsScreen,
   adminErrorText,
   adminHomeScreen,
   adminInvitationOutcomeText,
@@ -104,6 +107,58 @@ test('formats outcomes and maps operator errors to plain English', () => {
 
 test('text prompts include Back and Cancel buttons', () => {
   const screen = adminTextPrompt('Send the building key.');
+  const callbacks = screen.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
+  assert.deepEqual(callbacks, ['adm:back', 'adm:cancel']);
+});
+
+test('maps household limit and invitation race errors to plain English', () => {
+  assert.equal(
+    adminErrorText(new OperatorError('HOUSEHOLD_LIMIT_REACHED', 'limit')),
+    'Household limit reached for this apartment or building.',
+  );
+  assert.equal(
+    adminErrorText(new OperatorError('INVITATION_RACE', 'race')),
+    'Invitation state changed concurrently. Try again.',
+  );
+});
+
+test('caps building and apartment pickers at 30 rows with an explicit count', () => {
+  const buildings = Array.from({ length: 31 }, (_, index) => ({
+    id: index + 1,
+    buildingKey: `building-${index + 1}`,
+    apartments: [],
+  }));
+  const buildingScreen = adminBuildingsScreen('Choose a building.', buildings);
+  assert.match(buildingScreen.text, /Showing 30 of 31 buildings\./);
+  const buildingCallbacks = buildingScreen.reply_markup.inline_keyboard
+    .flat()
+    .map((button) => button.callback_data)
+    .filter((data) => data.startsWith('adm:bld:'));
+  assert.equal(buildingCallbacks.length, 30);
+
+  const apartments = Array.from({ length: 31 }, (_, index) => ({
+    id: index + 1,
+    apartmentKey: `apt-${index + 1}`,
+    addressLabel: `Flat ${index + 1}`,
+    households: [],
+  }));
+  const apartmentScreen = adminApartmentsScreen('Choose an apartment.', { apartments });
+  assert.match(apartmentScreen.text, /Showing 30 of 31 apartments\./);
+  const apartmentCallbacks = apartmentScreen.reply_markup.inline_keyboard
+    .flat()
+    .map((button) => button.callback_data)
+    .filter((data) => data.startsWith('adm:apt:'));
+  assert.equal(apartmentCallbacks.length, 30);
+});
+
+test('alias create prompt lists apartment household rows with ids and statuses', () => {
+  const screen = adminAliasCreatePrompt('pilot-building', 'apt-01', [
+    { id: 10, status: 'active' },
+    { id: 11, status: 'pending' },
+  ]);
+  assert.match(screen.text, /Send the target household ID for pilot-building\/apt-01\./);
+  assert.match(screen.text, /Household 10 \(active\)/);
+  assert.match(screen.text, /Household 11 \(pending\)/);
   const callbacks = screen.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
   assert.deepEqual(callbacks, ['adm:back', 'adm:cancel']);
 });

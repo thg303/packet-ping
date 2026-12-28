@@ -24,6 +24,8 @@ async function botUsername() {
 
 export async function issueInvitations(rawInput) {
   let operation = 'issue';
+  const outcomes = [];
+  const printables = [];
   try {
     const input = validateInvitationInput(rawInput);
     operation = input.replace ? 'replace' : 'issue';
@@ -45,9 +47,6 @@ export async function issueInvitations(rawInput) {
         );
       }
     }
-    const outcomes = [];
-    const printables = [];
-
     for (const item of prepared) {
       const result = await processInvitation(item, {
         requestId: input.requestId,
@@ -72,6 +71,8 @@ export async function issueInvitations(rawInput) {
     return { outcomes, printables };
   } catch (error) {
     const safeError = asOperatorError(error);
+    safeError.outcomes = outcomes;
+    safeError.printables = printables;
     writeLog('operator.invite', {
       operation,
       outcome: 'failed',
