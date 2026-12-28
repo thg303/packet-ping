@@ -1,21 +1,4 @@
-import { asOperatorError } from '../lib/domain/operator-error.js';
-import { validateOwnerInput } from '../lib/domain/owner.js';
-import { writeLog } from '../lib/log.js';
-import { setOwnerSettings } from '../lib/store/operatorSettings.js';
-
-export default async function operatorOwner(rawInput) {
-  try {
-    const input = validateOwnerInput(rawInput);
-    await setOwnerSettings(input);
-    writeLog('operator.owner', { operation: 'set', outcome: 'configured' });
-    return { configured: true };
-  } catch (error) {
-    const safeError = asOperatorError(error);
-    writeLog('operator.owner', {
-      operation: 'set',
-      outcome: 'failed',
-      error_name: safeError.code,
-    });
-    throw safeError;
-  }
+import { configureOwner } from '../lib/operator/settings.js';
+export default function operatorOwner(rawInput) {
+  return configureOwner(rawInput);
 }
