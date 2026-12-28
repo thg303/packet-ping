@@ -10,7 +10,7 @@
 
 **Tech Stack:** Plain JavaScript ES modules, Telegram Serverless SDK, `@tgcloud/cli` 0.3.0, Node.js 24 built-in `node:test`, SQLite schema DSL.
 
-**Spec:** [GitHub issue #1 implementation design](https://github.com/thg303/packet-ping/issues/1#issuecomment-7715720386)
+**Spec:** [GitHub issue #1 implementation design](https://github.com/thg303/paket-ping/issues/1#issuecomment-7715720386)
 
 ## Global Constraints
 

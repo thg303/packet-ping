@@ -10,7 +10,7 @@ Treat Superpowers, Ponytail, and the installed Matt Pocock skills as complementa
 
 ### Issue tracker
 
-Issues and specs live as GitHub issues in `thg303/packet-ping`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as GitHub issues in `thg303/paket-ping`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
