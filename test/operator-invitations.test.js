@@ -29,6 +29,7 @@ const {
   processInvitation,
 } = await import('../tgcloud/lib/store/invitations.js');
 const { default: operatorInvite } = await import('../tgcloud/tasks/operatorInvite.js');
+const { issueInvitations } = await import('../tgcloud/lib/operator/invitations.js');
 
 function apartmentTables(extraHouseholds = []) {
   return {
@@ -120,6 +121,44 @@ test('operator invitation issues when the organizer Telegram username is configu
   assert.deepEqual(result, { outcomes: ['issued'] });
   assert.equal(runtimeTable('invitations').length, 1);
   assert.ok(output.some((line) => line.includes('PAKETPING_INVITATION_V1')));
+});
+
+test('shared invitation service returns printables without printing to stdout', async () => {
+  resetRuntimeDb({
+    ...apartmentTables(),
+    privacy_policy_settings: [{
+      id: 1,
+      privacyPolicyUrl: 'https://example.test/privacy',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      organizerTelegramUsername: 'Organizer_1',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+  });
+  resetRuntimeSdk();
+  const printed = [];
+  const originalLog = console.log;
+  console.log = (line) => printed.push(line);
+  let result;
+  try {
+    result = await issueInvitations({
+      buildingKey: 'pilot-building',
+      requestId: 'r-service',
+      replace: false,
+      apartmentKeys: ['apt-01'],
+    });
+  } finally {
+    console.log = originalLog;
+  }
+
+  assert.deepEqual(result.outcomes, ['issued']);
+  assert.equal(result.printables.length, 1);
+  assert.match(result.printables[0], /PAKETPING_INVITATION_V1/);
+  assert.match(result.printables[0], /https:\/\/t\.me\/paketping_test_bot\?start=/);
+  assert.deepEqual(printed, []);
 });
 
 test('operator apartment invitation reserves a pending household and is idempotent', async () => {
