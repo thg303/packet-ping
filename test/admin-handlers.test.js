@@ -3,10 +3,24 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
 import {
-  resetRuntimeDb,
-  runtimeTable,
+  resetRuntimeDb as resetRuntimeDbRaw,
+  runtimeTable as runtimeTableRaw,
 } from './helpers/runtimeSdkDb.js';
 import { resetRuntimeSdk, runtimeSdkState } from './helpers/runtimeSdk.js';
+
+function normalizeAdminTables(tables) {
+  if (!tables || !Object.hasOwn(tables, 'deliveryAliases')) return tables;
+  const { deliveryAliases, ...rest } = tables;
+  return { ...rest, delivery_aliases: deliveryAliases };
+}
+
+function resetRuntimeDb(tables = {}) {
+  return resetRuntimeDbRaw(normalizeAdminTables(tables));
+}
+
+function runtimeTable(name) {
+  return runtimeTableRaw(name === 'deliveryAliases' ? 'delivery_aliases' : name);
+}
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -212,4 +226,144 @@ test('cancel returns admin home and leaves resident awaiting state untouched', a
   const keys = runtimeTable('state_entries').map((row) => row.key);
   assert.ok(keys.includes('awaiting:900'));
   assert.equal(keys.includes('admin:900'), false);
+});
+
+test('owner issues invitations and receives printable blocks only in the owner chat', async () => {
+  resetRuntimeDb({ ...adminTables(), households: [], invitations: [] });
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invite'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invdone'), updateContext());
+  assert.match(lastEditedText(), /Issue apartment invitations/);
+  await handleCallbackQuery(adminCallback('adm:invissue'), updateContext());
+
+  assert.equal(runtimeTable('invitations').length, 1);
+  assert.equal(runtimeTable('households').length, 1);
+  assert.equal(runtimeTable('households')[0].status, 'pending');
+  assert.ok(runtimeSdkState().sentMessages.some((message) => message.text.includes('PAKETPING_INVITATION_V1')));
+  assert.match(lastEditedText(), /Issued|issued/);
+});
+
+test('invitation flow reports missing settings and keeps the owner on an error screen', async () => {
+  resetRuntimeDb({
+    ...adminTables(),
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer',
+      ownerTelegramUserId: 900,
+      updatedAt: NOW,
+    }],
+    households: [],
+    invitations: [],
+  });
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invite'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invdone'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:invissue'), updateContext());
+
+  assert.match(lastEditedText(), /Organizer username is not configured/);
+  assert.equal(runtimeTable('invitations').length, 0);
+});
+
+test('owner stores a floor plan photo through the plan wizard', async () => {
+  resetRuntimeDb(adminTables());
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:plan'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  assert.match(lastEditedText(), /Send the floor plan photo/);
+
+  const photo = {
+    chat: { id: 900, type: 'private' },
+    from: { id: 900, language_code: 'en' },
+    photo: [
+      { file_id: 'small-id', file_unique_id: 'u1', width: 90, height: 90, file_size: 100 },
+      { file_id: 'selected-id', file_unique_id: 'u2', width: 800, height: 600, file_size: 900 },
+    ],
+  };
+  const reply = await handleMessage(photo, updateContext());
+  assert.match(reply.text, /Floor plan stored/);
+  assert.deepEqual([...runtimeTable('apartments')[0].planBlob], [1, 2, 3]);
+});
+
+test('owner photo without an active plan wizard still returns the file id', async () => {
+  resetRuntimeDb(adminTables());
+  resetRuntimeSdk();
+  const photo = {
+    chat: { id: 900, type: 'private' },
+    from: { id: 900, language_code: 'en' },
+    photo: [{ file_id: 'selected-id', file_unique_id: 'u2', width: 800, height: 600 }],
+  };
+  const reply = await handleMessage(photo, updateContext());
+  assert.equal(reply.text, 'selected-id');
+});
+
+test('owner revokes a member-backed alias through confirmation', async () => {
+  resetRuntimeDb(adminTables({
+    members: [{
+      id: 5,
+      telegramUserId: 501,
+      privateChatId: 501,
+      householdId: 10,
+      buildingId: 1,
+      status: 'active',
+      language: 'de',
+      notificationsPausedAt: null,
+    }],
+    deliveryAliases: [{
+      id: 7,
+      householdId: 10,
+      apartmentId: 1,
+      memberId: 5,
+      displayLabel: 'Ada',
+      normalizedSearchLabel: 'ada',
+    }],
+  }));
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:revoke'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:al:7'), updateContext());
+  assert.match(lastEditedText(), /Confirm revocation/);
+  await handleCallbackQuery(adminCallback('adm:revconfirm'), updateContext());
+
+  assert.equal(runtimeTable('members')[0].status, 'revoked');
+  assert.equal(runtimeTable('deliveryAliases').length, 0);
+  assert.match(lastEditedText(), /Member revoked/);
+});
+
+test('owner lists, creates, and deletes a non-Telegram alias', async () => {
+  resetRuntimeDb(adminTables());
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:aliaslist'), updateContext());
+  assert.match(lastEditedText(), /No aliases/);
+
+  await handleCallbackQuery(adminCallback('adm:aliascreate'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleMessage(adminMessage('10'), updateContext());
+  await handleMessage(adminMessage('Oma'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
+  assert.equal(runtimeTable('deliveryAliases').length, 1);
+  assert.equal(runtimeTable('deliveryAliases')[0].displayLabel, 'Oma');
+
+  await handleCallbackQuery(adminCallback('adm:aliasdelete'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:bld:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:apt:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:al:1'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:aliasconfirm'), updateContext());
+  assert.equal(runtimeTable('deliveryAliases').length, 0);
 });
