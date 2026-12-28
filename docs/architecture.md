@@ -20,7 +20,7 @@ Telegram Bot API  --->  Telegram Serverless runtime (tgcloud)
    Bot API calls          db / cache / tasks / fetch
 ```
 
-- The organizer uses local CLI commands (`npx tgcloud run tasks/operator*`) and the owner-gated `/admin` private Telegram area for non-destructive operator tasks, and the local filesystem for printable artefacts. There is no resident-visible admin surface.
+- The organizer uses local CLI commands (`npx tgcloud run tasks/operator*`) and the organizer-only `/admin` private Telegram area for non-destructive operator tasks, and the local filesystem for printable artefacts. There is no resident-visible admin surface.
 - Telegram authenticates update delivery. We build no public endpoint and configure no webhook secret.
 - Telegram, its Serverless runtime and its database, and the organizer are trusted infrastructure. Chats are not end-to-end encrypted. We do not claim trustlessness or anonymity.
 
@@ -58,7 +58,7 @@ tgcloud/
     operatorProvision.js  # idempotent building/apartment creation
     operatorInvite.js     # idempotent issue/reissue apartment invitations
     operatorPlan.js       # store apartment plan blob from a Telegram photo
-    operatorOwner.js      # configure the bot owner's Telegram user ID
+    operatorOrganizer.js  # configure the organizer's Telegram user ID and username
     operatorRevoke.js     # organizer revokes a member or removes an alias
     operatorAlias.js      # organizer lists and CRUDs aliases
     operatorRecover.js    # organizer-issued replacement invitation
@@ -76,12 +76,12 @@ tgcloud/
       onboarding.js       # token/consent/name/flat validations
       packages.js         # package creation/pickup decisions
       auth.js             # pure membership/package/alias predicates
-      admin.js            # owner gate, English admin screens, and input parsers
+      admin.js            # organizer gate, English admin screens, and input parsers
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
       account.js          # member leave/deletion and last-member cleanup
       onboarding.js       # pending invitation state + awaiting text states (state_entries)
-      adminState.js       # owner admin wizard state (state_entries)
+      adminState.js       # organizer admin wizard state (state_entries)
       state.js            # expiring database-backed transient state
       notices.js          # tracked status notice message ids (state_entries)
       searchContext.js    # short-lived search result context for duplicate-name flat
@@ -94,7 +94,7 @@ tgcloud/
       packages.js         # package CRUD, conditional pickup, household history
       plans.js
     auth.js               # requireMember / requirePackageAccess
-    adminFlow.js          # owner-gated /admin routing and wizard flows
+    adminFlow.js          # organizer-only /admin routing and wizard flows
     operator/             # shared operator services for CLI tasks and Telegram admin
     tokens.js             # generate + digest invitation tokens
     ratelimit.js          # cache.incr based limits
@@ -137,7 +137,7 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `apartments` | `id`, `building_id`, `provisioning_key`, `floor`, `address_label`, `address_labels` (json, nullable per-language overrides), `plan_blob` (blob, nullable), `plan_file_id` (text, nullable cache), `status`, `created_at` | index `(building_id, status)`; unique `(building_id, provisioning_key)` |
 | `households` | `id`, `building_id`, `apartment_id`, `status`, `disambiguator` (nullable), `inactive_at` (nullable, set on deactivation), `created_at` | index `(building_id, status)`, `(apartment_id)` |
 | `pickup_preferences` | `id`, `household_id`, `times_text`, `note_text`, `updated_at` | unique `(household_id)` |
-| `operator_settings` | `id`, `organizer_contact`, `organizer_telegram_username` nullable, `owner_telegram_user_id` nullable, `updated_at` | single row `id=1` |
+| `operator_settings` | `id`, `organizer_contact`, `organizer_telegram_username` nullable, `organizer_telegram_user_id` nullable, `updated_at` | single row `id=1`; `owner_telegram_user_id` is deprecated |
 | `delivery_aliases` | `id`, `household_id`, `apartment_id`, `member_id` (nullable), `display_label`, `normalized_search_label`, `created_at` | index `(household_id)`, `(normalized_search_label)`; unique `(apartment_id, normalized_search_label)`; unique `(member_id) WHERE member_id IS NOT NULL` |
 | `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `notifications_paused_at` (nullable), `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
 | `consent_records` | `id`, `telegram_user_id` (nullable, unlinked on account deletion), `policy_version`, `consented_at` | index `(telegram_user_id)` |
@@ -154,7 +154,7 @@ Notes:
 - `packages` has no count, reject/cancel, message thread, or notification-job rows. Status is `waiting` or `picked_up`; `cancelled` is internal only for household deactivation or last-member deletion, and `picked_up_at`/`cancelled_at` record the terminal timestamps. Picked-up and cancelled packages are kept as household history until the holding or recipient household is deleted. `recipient_label` snapshots the selected alias for stable display after rename/delete.
 - `consent_records` holds only the consent timestamp, policy version, and Telegram ID link; account deletion clears the Telegram ID (unlinks the record) while preserving the consent evidence. The verified invitation context is held in short-lived state before consent so the callback can resume onboarding.
 - `privacy_policy_settings` stores the hosted privacy notice URL outside the public source repository. `operatorPolicyUrl` sets it; onboarding refuses to save temporary invitation state when the setting is missing.
-- `operator_settings` stores the organizer contact, the organizer Telegram username, and the bot owner's Telegram user ID outside the public source repository. `operatorContact` sets the contact; `operatorOwner` sets the owner ID and/or the organizer username while leaving omitted settings unchanged; `operatorSettings` prints the privacy URL, organizer contact, organizer username, and owner ID. `operatorInvite` falls back to the stored privacy URL and contact when its input omits them and fails closed if the privacy URL, contact, or organizer username is unset. The configured owner alone can send a plan photo to the bot to receive its selected Telegram `fileId`; the handler stores nothing and logs no file ID.
+- `operator_settings` stores the organizer contact, the organizer Telegram username, and the organizer's Telegram user ID outside the public source repository. `operatorContact` sets the contact; `operatorOrganizer` sets the organizer Telegram user ID and/or username while leaving omitted settings unchanged; `operatorSettings` prints the privacy URL, organizer contact, organizer username, and organizer user ID. `operatorInvite` falls back to the stored privacy URL and contact when its input omits them and fails closed if the privacy URL, contact, or organizer username is unset. The configured organizer alone can send a plan photo to the bot to receive its selected Telegram `fileId`; the handler stores nothing and logs no file ID. ADR-0036 renamed the old `owner_telegram_user_id` column to `organizer_telegram_user_id`; the old column stays deprecated until a reviewed migration drops it.
 - `notification_jobs`, `report_messages`, and `parcel_reports` are removed. The current implemented schema predates ADR-0024; a reviewed migration must drop those tables, drop `delivery_aliases.visibility`, replace `pickup_preferences.availability_text` with `times_text`/`note_text`, add consent/pause/package fields, and create `packages`/`consent_records`. ADR-0027 also removes `households.mailbox_key`, adds `apartment_id` to delivery aliases and invitations, and adds the apartment-wide alias and invitation uniqueness indexes.
 - Plan blobs are the source of truth; `plan_file_id` is only a cache to speed resends and may be null.
 - Plan data remains null during provisioning and is attached only by the plan-image flow.
@@ -227,7 +227,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and can
 - Notifications are sent directly only to active recipient-household members, excluding paused members, after the package is persisted; re-check membership before sending. There is no queued job that can leak to departed members.
 - Plain status notices (picked up, cancelled, household join/leave/revoke, alias change) are sent directly and their message ids are tracked in `state_entries` under `notice:<telegram_user_id>` with a 48-hour TTL. On the recipient's next private message or callback, tracked ids are best-effort deleted before showing the next screen; deletion failures are logged and ignored. The package waiting notification is not tracked and is deleted on pickup.
 - Onboarding stores nothing before consent, validates the invitation without revealing household data, and records consent timestamp/policy version on agreement.
-- Non-destructive operator actions are available through the owner-gated `/admin` private Telegram surface and the idempotent CLI tasks, authorized by the numeric owner Telegram user ID and re-checked on every admin callback, text, and photo; the destructive `operatorWipe` task stays CLI-only.
+- Non-destructive operator actions are available through the organizer-only `/admin` private Telegram surface and the idempotent CLI tasks, authorized by the numeric organizer Telegram user ID and re-checked on every admin callback, text, and photo; the destructive `operatorWipe` task stays CLI-only.
 
 ## 7. Threat model
 
@@ -250,7 +250,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and can
 | T15 | Enumeration | Probing errors/search | Household discovery | Generic errors; all active household aliases searchable only within building; minimum 2 chars; max 5 results; rate limits | Active household aliases are visible to building members by design; an authenticated member can probe substrings |
 | T16 | Data loss | No backups | Loss of pilot data | Accepted and documented; re-provision path | Unrecoverable loss remains possible |
 | T17 | Platform trust | Telegram / runtime access | Metadata exposure | Stated in privacy notice; not sold as E2E or anonymous | Trust in Telegram and organizer remains |
-| T18 | Owner Telegram account compromise | Stolen owner session or device | Operator capabilities, invitation token exposure | Numeric owner gate re-checked on every update; Telegram account security; invitation tokens exist in owner chat history | Accepted for single-organizer pilot; Telegram account security and owner chat history are trusted |
+| T18 | Organizer Telegram account compromise | Stolen organizer session or device | Operator capabilities, invitation token exposure | Numeric organizer gate re-checked on every update; Telegram account security; invitation tokens exist in organizer chat history | Accepted for single-organizer pilot; Telegram account security and organizer chat history are trusted |
 
 ## 8. Testing strategy
 

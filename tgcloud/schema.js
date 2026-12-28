@@ -75,7 +75,8 @@ export const operatorSettings = table('operator_settings', {
   id: integer('id').primaryKey(),
   organizerContact: text('organizer_contact').notNull(),
   organizerTelegramUsername: text('organizer_telegram_username'),
-  ownerTelegramUserId: integer('owner_telegram_user_id'),
+  organizerTelegramUserId: integer('organizer_telegram_user_id'),
+  ownerTelegramUserId: integer('owner_telegram_user_id').deprecated('renamed to organizer_telegram_user_id (ADR-0036)'),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 });
 

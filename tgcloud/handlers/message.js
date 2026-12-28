@@ -67,7 +67,7 @@ import { getHoldingPlanForHousehold, setPlanFileId } from '../lib/store/plans.js
 import {
   getOrganizerContact,
   getOrganizerTelegramUsername,
-  getOwnerTelegramUserId,
+  getOrganizerTelegramUserId,
 } from '../lib/store/operatorSettings.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
 import { sendPlanPhoto } from '../lib/telegram.js';
@@ -812,10 +812,10 @@ async function handleFreeText(message, chatType, ctx) {
   }
 }
 
-async function handleOwnerPhoto(message, chatType, ctx) {
+async function handleOrganizerPhoto(message, chatType, ctx) {
   const fields = { chat_type: chatType };
   const ignore = (outcome) => {
-    writeLog('owner_plan_file_id', { ...fields, outcome });
+    writeLog('organizer_plan_file_id', { ...fields, outcome });
     return null;
   };
   if (chatType !== 'private') return ignore('ignored_non_private');
@@ -824,10 +824,10 @@ async function handleOwnerPhoto(message, chatType, ctx) {
   if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(senderId)) {
     return ignore('ignored_invalid_sender');
   }
-  const ownerTelegramUserId = await getOwnerTelegramUserId();
-  if (ownerTelegramUserId === null) return ignore('ignored_unconfigured');
-  if (senderId !== ownerTelegramUserId || chatId !== ownerTelegramUserId) {
-    return ignore('ignored_not_owner');
+  const organizerTelegramUserId = await getOrganizerTelegramUserId();
+  if (organizerTelegramUserId === null) return ignore('ignored_unconfigured');
+  if (senderId !== organizerTelegramUserId || chatId !== organizerTelegramUserId) {
+    return ignore('ignored_not_organizer');
   }
   let selected;
   try {
@@ -836,7 +836,7 @@ async function handleOwnerPhoto(message, chatType, ctx) {
     return ignore('ignored_invalid_photo');
   }
   if (!selected) return ignore('ignored_invalid_photo');
-  return sendReply({ chatId, text: selected.fileId, plain: true }, 'owner_plan_file_id', fields, ctx);
+  return sendReply({ chatId, text: selected.fileId, plain: true }, 'organizer_plan_file_id', fields, ctx);
 }
 
 export default async function handleMessage(message, ctx = {}) {
@@ -853,7 +853,7 @@ export default async function handleMessage(message, ctx = {}) {
   if (Array.isArray(message?.photo)) {
     const adminPhoto = await handleAdminPhoto(message, chatType, ctx);
     if (adminPhoto.handled) return adminPhoto.reply;
-    return handleOwnerPhoto(message, chatType, ctx);
+    return handleOrganizerPhoto(message, chatType, ctx);
   }
   const start = parseStartMessage(message);
   if (start) {

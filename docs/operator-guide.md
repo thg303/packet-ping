@@ -24,18 +24,19 @@ npx tgcloud migrate --safe
 - **Production bot:** never store its token in a local checkout. The production bot token lives in the GitHub `production` environment secret `TGCLOUD_TOKEN`. Configure that environment with required reviewers and restrict deployment branches to `production`. Deploy by merging the tested `main` commit into `production`; `.github/workflows/deploy-production.yml` then runs tests, fetches the current bot snapshot, pushes code and schedules, runs `migrate --dry-run`, and applies `migrate --safe` after environment approval. Warning or manual migrations are not applied by the workflow.
 - `push` deploys code and schedules atomically and never changes data. `migrate` is separate. There are no down migrations; rollback is redeploying the previous revision with `push` plus a forward-fix migration if needed.
 - The ADR-0027 migration drops `households.mailbox_key` and adds required `apartment_id` columns. On an existing database, wipe resident data first with `npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'`, then review `npx tgcloud migrate --dry-run` and apply the reviewed drop with `npx tgcloud migrate --yes`.
+- ADR-0036 renames `operator_settings.owner_telegram_user_id` to `organizer_telegram_user_id`. The old column stays deprecated until a reviewed migration drops it. After migrating, set the organizer Telegram user ID again with `operatorOrganizer` before using `/admin` or plan-photo capture.
 - Before using the real bot, set the consent policy version in `tgcloud/lib/config.js` and configure the hosted privacy policy URL and the organizer contact and Telegram username settings in the bot database after migration:
 
 ```sh
 npx tgcloud run tasks/operatorPolicyUrl '{ privacyPolicyUrl: "https://your-unlisted-policy-url" }'
 npx tgcloud run tasks/operatorContact '{ organizerContact: "Organizer, organizer@example.test" }'
-npx tgcloud run tasks/operatorOwner '{
-  "ownerTelegramUserId": 123456789,
+npx tgcloud run tasks/operatorOrganizer '{
+  "organizerTelegramUserId": 123456789,
   "organizerTelegramUsername": "@organizer"
 }'
 ```
 
-`operatorOwner` accepts `ownerTelegramUserId`, `organizerTelegramUsername`, or both; omitted values stay unchanged and at least one is required. The organizer username is stored without a leading `@` and must be 5 to 32 letters, digits, or underscores. It is required for new invitations and powers the onboarding screen's `@username` contact line.
+`operatorOrganizer` accepts `organizerTelegramUserId`, `organizerTelegramUsername`, or both; omitted values stay unchanged and at least one is required. The organizer is also the bot owner: the numeric user ID authorizes `/admin` and plan-photo capture. The organizer username is stored without a leading `@` and must be 5 to 32 letters, digits, or underscores. It is required for new invitations and powers the onboarding screen's `@username` contact line.
 
 Check the stored values at any time with:
 
@@ -43,11 +44,11 @@ Check the stored values at any time with:
 npx tgcloud run tasks/operatorSettings '{}'
 ```
 
-`operatorSettings` prints `privacyPolicyUrl`, `organizerContact`, `organizerTelegramUsername`, and `ownerTelegramUserId` (`null` when unset). `operatorWipe '{ "keepSettings": true }'` keeps these settings, including the organizer username and owner ID; the default wipe removes them.
+`operatorSettings` prints `privacyPolicyUrl`, `organizerContact`, `organizerTelegramUsername`, and `organizerTelegramUserId` (`null` when unset). `operatorWipe '{ "keepSettings": true }'` keeps these settings, including the organizer username and organizer user ID; the default wipe removes them.
 
-### Owner Telegram admin
+### Organizer Telegram admin
 
-The owner can also open `/admin` in a private chat with the bot to edit settings, provision buildings and flats, issue and replace invitations, attach floor-plan photos, revoke members or aliases, and manage aliases. Invitation tokens appear in the owner chat. `operatorWipe` remains CLI-only.
+The organizer can also open `/admin` in a private chat with the bot to edit settings, provision buildings and flats, issue and replace invitations, attach floor-plan photos, revoke members or aliases, and manage aliases. Invitation tokens appear in the organizer chat. `operatorWipe` remains CLI-only.
 
 The policy task validates HTTPS and its own logs and return value omit the URL. `tgcloud run` may echo task input locally, so keep its output and shell history private. The URL is not stored in public source, but anyone who receives the link can forward it. Configure the host with `X-Robots-Tag: noindex, nofollow` or an equivalent robots meta tag; this discourages indexing but does not restrict access. Make sure residents can open the notice before agreeing, and bump the consent policy version when it changes.
 
@@ -113,7 +114,7 @@ npx tgcloud run tasks/operatorInvite '{
 }'
 ```
 
-- `organizerContact` and `privacyNoticeUrl` are optional here: they fall back to the values stored with `operatorContact` and `operatorPolicyUrl`. Pass one to override the stored value for a single run; if neither the input nor the stored value is set, the run fails. Issuance also requires the stored `organizerTelegramUsername` set with `operatorOwner`; it fails closed if unset. The organizer contact is printed on the invitation, and the privacy notice URL is shared with residents, who can forward it. Do not commit the real URL to the public repository.
+- `organizerContact` and `privacyNoticeUrl` are optional here: they fall back to the values stored with `operatorContact` and `operatorPolicyUrl`. Pass one to override the stored value for a single run; if neither the input nor the stored value is set, the run fails. Issuance also requires the stored `organizerTelegramUsername` set with `operatorOrganizer`; it fails closed if unset. The organizer contact is printed on the invitation, and the privacy notice URL is shared with residents, who can forward it. Do not commit the real URL to the public repository.
 - Print or copy each complete printable block, place each invitation for the correct apartment, and keep the offline mapping to the apartment. Do not save raw links in shared logs, issues, or the repository.
 - Idempotency: retries with the same `requestId` return `already_processed` and print nothing. A second invitation request for an apartment with an open operator invitation returns `already_issued` and prints nothing.
 - Replacement: to revoke open operator invitations for an apartment and create a fresh one, use a new `requestId` with `"replace": true`. Revoked pending households are removed; only the new link is valid.
@@ -122,7 +123,7 @@ npx tgcloud run tasks/operatorInvite '{
 
 ## 5. Upload an apartment floor plan
 
-To obtain a Telegram `fileId` for this bot, configure the owner with `operatorOwner` and send the plan photo to the bot in a private chat from the owner's account. The bot replies with the selected size's `fileId` as plain text; it does not store the plan itself. Other accounts, groups, documents, and malformed photos are ignored. Telegram `fileId`s are bot-specific, so a file ID from another bot cannot be used.
+To obtain a Telegram `fileId` for this bot, configure the organizer with `operatorOrganizer` and send the plan photo to the bot in a private chat from the organizer's account. The bot replies with the selected size's `fileId` as plain text; it does not store the plan itself. Other accounts, groups, documents, and malformed photos are ignored. Telegram `fileId`s are bot-specific, so a file ID from another bot cannot be used.
 
 The task picks the largest Telegram size at most 1280 px wide (or the smallest available if larger), downloads the bytes, and stores them as the apartment blob with `plan_file_id` as a resend cache. It accepts either a `fileId` or a `photo` array from a Telegram photo message:
 
@@ -238,7 +239,7 @@ You can run cleanup manually with `npx tgcloud run tasks/cleanup '{}'`. There ar
 npx tgcloud run tasks/operatorWipe '{}'
 ```
 
-To wipe resident data while keeping the stored privacy URL, organizer contact, and owner Telegram user ID, pass `keepSettings`:
+To wipe resident data while keeping the stored privacy URL, organizer contact, and organizer Telegram user ID, pass `keepSettings`:
 
 ```sh
 npx tgcloud run tasks/operatorWipe '{ "keepSettings": true }'

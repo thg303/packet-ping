@@ -91,7 +91,7 @@ function pickupCallback() {
   };
 }
 
-function ownerPhotoMessage(userId = 900, overrides = {}) {
+function organizerPhotoMessage(userId = 900, overrides = {}) {
   return {
     chat: { id: userId, type: 'private' },
     from: { id: userId, language_code: 'en' },
@@ -1563,12 +1563,12 @@ test('packages-for-me from a photo notification opens a fresh text screen', asyn
   assert.match(sent[0].text, /^<b>📬 Packages waiting for you:<\/b>/);
 });
 
-test('owner photo message returns the selected plan file id without writing plan state', async () => {
+test('organizer photo message returns the selected plan file id without writing plan state', async () => {
   resetRuntimeDb({
     operator_settings: [{
       id: 1,
       organizerContact: 'Organizer, organizer@example.test',
-      ownerTelegramUserId: 900,
+      organizerTelegramUserId: 900,
       updatedAt: NOW,
     }],
     apartments: [{ id: 1, planBlob: null, planFileId: null }],
@@ -1581,7 +1581,7 @@ test('owner photo message returns the selected plan file id without writing plan
   console.info = (line) => logs.push(line);
   let reply;
   try {
-    reply = await handleMessage(ownerPhotoMessage(), { update: { update_id: 801 } });
+    reply = await handleMessage(organizerPhotoMessage(), { update: { update_id: 801 } });
   } finally {
     console.info = originalInfo;
   }
@@ -1596,24 +1596,24 @@ test('owner photo message returns the selected plan file id without writing plan
     false,
   );
   assert.equal(logs.join('\n').includes('selected-id'), false);
-  assert.ok(logs.some((line) => line.includes('owner_plan_file_id')));
+  assert.ok(logs.some((line) => line.includes('organizer_plan_file_id')));
 });
 
-test('non-owner, unset-owner, group, document, and malformed photo messages are ignored', async () => {
+test('non-organizer, unset-organizer, group, document, and malformed photo messages are ignored', async () => {
   resetRuntimeDb({
     operator_settings: [{
       id: 1,
       organizerContact: 'Organizer, organizer@example.test',
-      ownerTelegramUserId: 900,
+      organizerTelegramUserId: 900,
       updatedAt: NOW,
     }],
     state_entries: [],
   });
   resetRuntimeSdk();
 
-  assert.equal(await handleMessage(ownerPhotoMessage(901)), null);
+  assert.equal(await handleMessage(organizerPhotoMessage(901)), null);
   assert.equal(
-    await handleMessage(ownerPhotoMessage(900, {
+    await handleMessage(organizerPhotoMessage(900, {
       chat: { id: 900, type: 'group' },
     })),
     null,
@@ -1626,15 +1626,15 @@ test('non-owner, unset-owner, group, document, and malformed photo messages are 
     }),
     null,
   );
-  assert.equal(await handleMessage(ownerPhotoMessage(900, { photo: [] })), null);
+  assert.equal(await handleMessage(organizerPhotoMessage(900, { photo: [] })), null);
   assert.equal(
-    await handleMessage(ownerPhotoMessage(900, {
+    await handleMessage(organizerPhotoMessage(900, {
       chat: { id: 901, type: 'private' },
     })),
     null,
   );
   assert.equal(
-    await handleMessage(ownerPhotoMessage(900, {
+    await handleMessage(organizerPhotoMessage(900, {
       photo: [
         { file_id: 'valid-id', width: 800, height: 600 },
         { file_id: 'malformed-id', width: 0, height: 10 },
@@ -1653,24 +1653,24 @@ test('non-owner, unset-owner, group, document, and malformed photo messages are 
     state_entries: [],
   });
   resetRuntimeSdk();
-  assert.equal(await handleMessage(ownerPhotoMessage(900)), null);
+  assert.equal(await handleMessage(organizerPhotoMessage(900)), null);
   assert.equal(runtimeSdkState().sentMessages.length, 0);
 });
 
-test('duplicate owner photo updates are deduplicated', async () => {
+test('duplicate organizer photo updates are deduplicated', async () => {
   resetRuntimeDb({
     operator_settings: [{
       id: 1,
       organizerContact: 'Organizer, organizer@example.test',
-      ownerTelegramUserId: 900,
+      organizerTelegramUserId: 900,
       updatedAt: NOW,
     }],
     state_entries: [],
   });
   resetRuntimeSdk();
 
-  const first = await handleMessage(ownerPhotoMessage(), { update: { update_id: 802 } });
-  const second = await handleMessage(ownerPhotoMessage(), { update: { update_id: 802 } });
+  const first = await handleMessage(organizerPhotoMessage(), { update: { update_id: 802 } });
+  const second = await handleMessage(organizerPhotoMessage(), { update: { update_id: 802 } });
 
   assert.deepEqual(first, { chat_id: 900, text: 'selected-id' });
   assert.equal(second, null);

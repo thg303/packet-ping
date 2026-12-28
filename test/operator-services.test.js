@@ -67,7 +67,7 @@ test('settings service reads all four stored operator values', async () => {
       id: 1,
       organizerContact: 'Organizer',
       organizerTelegramUsername: 'Organizer_1',
-      ownerTelegramUserId: 900,
+      organizerTelegramUserId: 900,
       updatedAt: new Date('2026-12-28T12:00:00.000Z'),
     }],
     privacy_policy_settings: [{
@@ -81,6 +81,6 @@ test('settings service reads all four stored operator values', async () => {
     privacyPolicyUrl: 'https://example.test/privacy',
     organizerContact: 'Organizer',
     organizerTelegramUsername: 'Organizer_1',
-    ownerTelegramUserId: 900,
+    organizerTelegramUserId: 900,
   });
 });

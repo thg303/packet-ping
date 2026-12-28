@@ -18,7 +18,7 @@ registerHooks({
 
 const { default: showSettings } = await import('../tgcloud/tasks/operatorSettings.js');
 
-test('returns the stored privacy URL, organizer contact, organizer username, and owner id', async () => {
+test('returns the stored privacy URL, organizer contact, organizer username, and organizer id', async () => {
   resetRuntimeDb({
     privacy_policy_settings: [{
       id: 1,
@@ -29,7 +29,7 @@ test('returns the stored privacy URL, organizer contact, organizer username, and
       id: 1,
       organizerContact: 'Organizer, organizer@example.test',
       organizerTelegramUsername: 'Organizer_1',
-      ownerTelegramUserId: 7001,
+      organizerTelegramUserId: 7001,
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     }],
   });
@@ -38,7 +38,7 @@ test('returns the stored privacy URL, organizer contact, organizer username, and
     privacyPolicyUrl: 'https://example.test/privacy',
     organizerContact: 'Organizer, organizer@example.test',
     organizerTelegramUsername: 'Organizer_1',
-    ownerTelegramUserId: 7001,
+    organizerTelegramUserId: 7001,
   });
 });
 
@@ -49,6 +49,6 @@ test('returns nulls when nothing is configured', async () => {
     privacyPolicyUrl: null,
     organizerContact: null,
     organizerTelegramUsername: null,
-    ownerTelegramUserId: null,
+    organizerTelegramUserId: null,
   });
 });

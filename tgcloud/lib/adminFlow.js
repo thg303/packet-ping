@@ -34,8 +34,8 @@ import {
 import { OperatorError } from './domain/operator-error.js';
 import { writeLog } from './log.js';
 import { clearAdminState, getAdminState, setAdminState } from './store/adminState.js';
-import { getOwnerTelegramUserId } from './store/operatorSettings.js';
-import { configureContact, configureOwner, configurePolicyUrl, readOperatorSettings } from './operator/settings.js';
+import { getOrganizerTelegramUserId } from './store/operatorSettings.js';
+import { configureContact, configureOrganizer, configurePolicyUrl, readOperatorSettings } from './operator/settings.js';
 import { provisionFromInput } from './operator/provisioning.js';
 import { listAliases, runAliasAction } from './operator/aliases.js';
 import { issueInvitations } from './operator/invitations.js';
@@ -47,17 +47,17 @@ function errorName(error) {
   return typeof error?.name === 'string' ? error.name : 'Error';
 }
 
-async function adminOwnerId() {
+async function adminOrganizerId() {
   try {
-    return await getOwnerTelegramUserId();
+    return await getOrganizerTelegramUserId();
   } catch {
     return null;
   }
 }
 
-async function isOwner({ chatType, chatId, senderId }) {
-  const ownerTelegramUserId = await adminOwnerId();
-  return isAdminSender({ chatType, chatId, senderId, ownerTelegramUserId });
+async function isOrganizer({ chatType, chatId, senderId }) {
+  const organizerTelegramUserId = await adminOrganizerId();
+  return isAdminSender({ chatType, chatId, senderId, organizerTelegramUserId });
 }
 
 function noticeScreen(screen, notice) {
@@ -201,7 +201,7 @@ async function editAdminScreen(query, screen, event, ctx) {
 }
 
 export async function handleAdminCommand(adminCommand, chatType, ctx) {
-  if (!await isOwner({
+  if (!await isOrganizer({
     chatType,
     chatId: adminCommand.chatId,
     senderId: adminCommand.telegramUserId,
@@ -219,7 +219,7 @@ export async function handleAdminCommand(adminCommand, chatType, ctx) {
 }
 
 export async function handleAdminCancel(command, chatType, ctx) {
-  if (!await isOwner({
+  if (!await isOrganizer({
     chatType,
     chatId: command.chatId,
     senderId: command.telegramUserId,
@@ -241,7 +241,7 @@ async function advanceSettingsText(telegramUserId, chatId, text, state, ctx) {
   } else if (fieldId === 2) {
     await configurePolicyUrl(input);
   } else {
-    await configureOwner(input);
+    await configureOrganizer(input);
   }
   await clearAdminState(telegramUserId);
   const screen = noticeScreen(
@@ -341,7 +341,7 @@ export async function handleAdminText(message, chatType, ctx) {
   }
   const chatId = message.chat?.id;
   const senderId = message.from?.id;
-  if (!await isOwner({ chatType, chatId, senderId })) {
+  if (!await isOrganizer({ chatType, chatId, senderId })) {
     return { handled: false, reply: null };
   }
   const state = await getAdminState(senderId);
@@ -376,7 +376,7 @@ export async function handleAdminPhoto(message, chatType, ctx) {
   if (chatType !== 'private') return { handled: false, reply: null };
   const chatId = message.chat?.id;
   const senderId = message.from?.id;
-  if (!await isOwner({ chatType, chatId, senderId })) {
+  if (!await isOrganizer({ chatType, chatId, senderId })) {
     return { handled: false, reply: null };
   }
   const state = await getAdminState(senderId);
@@ -516,7 +516,7 @@ export async function handleAdminCallback(query, parsed, ctx) {
   const chatType = query?.message?.chat?.type;
   const chatId = query?.message?.chat?.id;
   const senderId = query?.from?.id;
-  if (!await isOwner({ chatType, chatId, senderId })) {
+  if (!await isOrganizer({ chatType, chatId, senderId })) {
     writeLog('admin_callback_ignored', {
       chat_type: chatType ?? 'unknown',
       outcome: 'ignored',

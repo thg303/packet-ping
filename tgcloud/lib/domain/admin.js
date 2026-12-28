@@ -2,22 +2,22 @@ import { SUPPORTED_LANGUAGES } from './i18n.js';
 import { validateOperatorContactInput } from './operator-contact.js';
 import { invalidInput } from './operator-error.js';
 import { key, text } from './operator-input.js';
-import { validateOwnerInput } from './owner.js';
+import { validateOrganizerInput } from './organizer.js';
 import { validatePolicyUrlInput } from './policy-url.js';
 
 export function isAdminSender({
   chatType,
   chatId,
   senderId,
-  ownerTelegramUserId,
+  organizerTelegramUserId,
 }) {
   return chatType === 'private'
-    && Number.isSafeInteger(ownerTelegramUserId)
-    && ownerTelegramUserId > 0
+    && Number.isSafeInteger(organizerTelegramUserId)
+    && organizerTelegramUserId > 0
     && Number.isSafeInteger(chatId)
     && Number.isSafeInteger(senderId)
-    && chatId === ownerTelegramUserId
-    && senderId === ownerTelegramUserId;
+    && chatId === organizerTelegramUserId
+    && senderId === organizerTelegramUserId;
 }
 
 export function parseAdminCommand(message) {
@@ -34,14 +34,14 @@ export const SETTING_FIELDS = Object.freeze({
   1: 'organizerContact',
   2: 'privacyPolicyUrl',
   3: 'organizerTelegramUsername',
-  4: 'ownerTelegramUserId',
+  4: 'organizerTelegramUserId',
 });
 
 const FIELD_PROMPTS = {
   1: 'Send the organizer contact (1 to 200 characters).',
   2: 'Send the HTTPS privacy policy URL (up to 500 characters). Use /cancel to stop.',
   3: 'Send the organizer Telegram username (5 to 32 letters, digits, or underscores).',
-  4: 'Send the owner Telegram user ID as a positive integer.',
+  4: 'Send the organizer Telegram user ID as a positive integer.',
 };
 
 const ERROR_MESSAGES = {
@@ -115,13 +115,13 @@ export function adminSettingsScreen(settings) {
       `Privacy URL: ${settings.privacyPolicyUrl ?? '(not set)'}`,
       `Organizer contact: ${settings.organizerContact ?? '(not set)'}`,
       `Organizer username: ${username}`,
-      `Owner user ID: ${settings.ownerTelegramUserId ?? '(not set)'}`,
+      `Organizer user ID: ${settings.organizerTelegramUserId ?? '(not set)'}`,
     ].join('\n'),
     reply_markup: keyboard([
       [button('Organizer contact', 'adm:sfield:1')],
       [button('Privacy URL', 'adm:sfield:2')],
       [button('Organizer username', 'adm:sfield:3')],
-      [button('Owner user ID', 'adm:sfield:4')],
+      [button('Organizer user ID', 'adm:sfield:4')],
       [button('Back', 'adm:home'), button('Close', 'adm:close')],
     ]),
   };
@@ -171,10 +171,10 @@ export function adminSettingsInput(fieldId, rawText) {
   if (!Object.hasOwn(SETTING_FIELDS, id)) throw invalidInput('field');
   if (id === 1) return validateOperatorContactInput({ organizerContact: rawText });
   if (id === 2) return validatePolicyUrlInput({ privacyPolicyUrl: rawText });
-  if (id === 3) return validateOwnerInput({ organizerTelegramUsername: rawText });
+  if (id === 3) return validateOrganizerInput({ organizerTelegramUsername: rawText });
   const trimmed = typeof rawText === 'string' ? rawText.trim() : '';
-  if (!/^[1-9][0-9]*$/.test(trimmed)) throw invalidInput('ownerTelegramUserId');
-  return validateOwnerInput({ ownerTelegramUserId: Number(trimmed) });
+  if (!/^[1-9][0-9]*$/.test(trimmed)) throw invalidInput('organizerTelegramUserId');
+  return validateOrganizerInput({ organizerTelegramUserId: Number(trimmed) });
 }
 
 export function adminBuildingsScreen(title, buildings) {

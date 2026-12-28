@@ -44,11 +44,11 @@ test('renders settings values and the alias menu without HTML', () => {
     privacyPolicyUrl: 'https://example.test/privacy',
     organizerContact: 'Organizer',
     organizerTelegramUsername: 'Organizer_1',
-    ownerTelegramUserId: 900,
+    organizerTelegramUserId: 900,
   });
   assert.match(settings.text, /Privacy URL: https:\/\/example\.test\/privacy/);
   assert.match(settings.text, /Organizer username: @Organizer_1/);
-  assert.match(settings.text, /Owner user ID: 900/);
+  assert.match(settings.text, /Organizer user ID: 900/);
 
   const menu = adminAliasMenuScreen();
   const callbacks = menu.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
@@ -66,11 +66,11 @@ test('parses settings fields with existing operator input rules', () => {
     privacyPolicyUrl: 'https://example.test/privacy',
   });
   assert.deepEqual(adminSettingsInput(4, '123456'), {
-    ownerTelegramUserId: 123456,
+    organizerTelegramUserId: 123456,
   });
   assert.throws(
     () => adminSettingsInput(4, '12.5'),
-    (error) => error.code === 'INVALID_INPUT' && error.field === 'ownerTelegramUserId',
+    (error) => error.code === 'INVALID_INPUT' && error.field === 'organizerTelegramUserId',
   );
 });
 

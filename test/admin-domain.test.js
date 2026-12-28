@@ -3,21 +3,21 @@ import assert from 'node:assert/strict';
 
 import { isAdminSender, parseAdminCommand } from '../tgcloud/lib/domain/admin.js';
 
-test('authorizes only the configured numeric owner in the matching private chat', () => {
+test('authorizes only the configured numeric organizer in the matching private chat', () => {
   assert.equal(isAdminSender({
     chatType: 'private',
     chatId: 900,
     senderId: 900,
-    ownerTelegramUserId: 900,
+    organizerTelegramUserId: 900,
   }), true);
 
   for (const input of [
-    { chatType: 'group', chatId: 900, senderId: 900, ownerTelegramUserId: 900 },
-    { chatType: 'private', chatId: 900, senderId: 901, ownerTelegramUserId: 900 },
-    { chatType: 'private', chatId: 901, senderId: 901, ownerTelegramUserId: 900 },
-    { chatType: 'private', chatId: 900, senderId: 900, ownerTelegramUserId: null },
-    { chatType: 'private', chatId: 900, senderId: 900, ownerTelegramUserId: 0 },
-    { chatType: 'private', chatId: '900', senderId: 900, ownerTelegramUserId: 900 },
+    { chatType: 'group', chatId: 900, senderId: 900, organizerTelegramUserId: 900 },
+    { chatType: 'private', chatId: 900, senderId: 901, organizerTelegramUserId: 900 },
+    { chatType: 'private', chatId: 901, senderId: 901, organizerTelegramUserId: 900 },
+    { chatType: 'private', chatId: 900, senderId: 900, organizerTelegramUserId: null },
+    { chatType: 'private', chatId: 900, senderId: 900, organizerTelegramUserId: 0 },
+    { chatType: 'private', chatId: '900', senderId: 900, organizerTelegramUserId: 900 },
   ]) {
     assert.equal(isAdminSender(input), false, JSON.stringify(input));
   }

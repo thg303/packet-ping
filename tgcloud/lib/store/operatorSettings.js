@@ -2,7 +2,7 @@ import db, { eq } from 'sdk/db';
 
 import { operatorSettings } from '../../schema.js';
 import { isOrganizerTelegramUsername } from '../domain/organizer-username.js';
-import { isOwnerTelegramUserId } from '../domain/owner.js';
+import { isOrganizerTelegramUserId } from '../domain/organizer.js';
 
 const SETTINGS_ID = 1;
 
@@ -39,15 +39,15 @@ export async function getOrganizerTelegramUsername() {
     : null;
 }
 
-export async function getOwnerTelegramUserId() {
+export async function getOrganizerTelegramUserId() {
   const row = await getSettingsRow();
-  return isOwnerTelegramUserId(row?.ownerTelegramUserId) ? row.ownerTelegramUserId : null;
+  return isOrganizerTelegramUserId(row?.organizerTelegramUserId) ? row.organizerTelegramUserId : null;
 }
 
 export async function setOrganizerContact(organizerContact, now = new Date()) {
   await upsertSettings({ organizerContact }, now);
 }
 
-export async function setOwnerSettings(values, now = new Date()) {
+export async function setOrganizerSettings(values, now = new Date()) {
   await upsertSettings(values, now);
 }

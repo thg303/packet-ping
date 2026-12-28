@@ -1,14 +1,14 @@
 import { validateOperatorContactInput } from '../domain/operator-contact.js';
 import { asOperatorError } from '../domain/operator-error.js';
-import { validateOwnerInput } from '../domain/owner.js';
+import { validateOrganizerInput } from '../domain/organizer.js';
 import { validatePolicyUrlInput } from '../domain/policy-url.js';
 import { writeLog } from '../log.js';
 import {
   getOrganizerContact,
   getOrganizerTelegramUsername,
-  getOwnerTelegramUserId,
+  getOrganizerTelegramUserId,
   setOrganizerContact,
-  setOwnerSettings,
+  setOrganizerSettings,
 } from '../store/operatorSettings.js';
 import { getPrivacyPolicyUrl, setPrivacyPolicyUrl } from '../store/policySettings.js';
 
@@ -17,7 +17,7 @@ export async function readOperatorSettings() {
     privacyPolicyUrl: await getPrivacyPolicyUrl(),
     organizerContact: await getOrganizerContact(),
     organizerTelegramUsername: await getOrganizerTelegramUsername(),
-    ownerTelegramUserId: await getOwnerTelegramUserId(),
+    organizerTelegramUserId: await getOrganizerTelegramUserId(),
   };
 }
 
@@ -48,10 +48,10 @@ export async function configurePolicyUrl(rawInput) {
   return { configured: true };
 }
 
-export async function configureOwner(rawInput) {
-  await runSettings('operator.owner', 'set', async () => {
-    const input = validateOwnerInput(rawInput);
-    await setOwnerSettings(input);
+export async function configureOrganizer(rawInput) {
+  await runSettings('operator.organizer', 'set', async () => {
+    const input = validateOrganizerInput(rawInput);
+    await setOrganizerSettings(input);
   });
   return { configured: true };
 }

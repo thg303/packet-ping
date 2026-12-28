@@ -68,7 +68,7 @@ function adminTables(overrides = {}) {
       id: 1,
       organizerContact: 'Organizer, organizer@example.test',
       organizerTelegramUsername: 'Organizer_1',
-      ownerTelegramUserId: 900,
+      organizerTelegramUserId: 900,
       updatedAt: NOW,
     }],
     privacy_policy_settings: [{
@@ -101,7 +101,7 @@ function lastEditedText() {
   return runtimeSdkState().editedMessages.at(-1)?.text ?? '';
 }
 
-test('non-owner /admin and adm callbacks are ignored for admin access', async () => {
+test('non-organizer /admin and adm callbacks are ignored for admin access', async () => {
   resetRuntimeDb(adminTables());
   resetRuntimeSdk();
 
@@ -118,7 +118,7 @@ test('non-owner /admin and adm callbacks are ignored for admin access', async ()
   );
 });
 
-test('owner /admin previews the admin home menu without sending outbound messages', async () => {
+test('organizer /admin previews the admin home menu without sending outbound messages', async () => {
   resetRuntimeDb(adminTables());
   resetRuntimeSdk();
 
@@ -128,7 +128,7 @@ test('owner /admin previews the admin home menu without sending outbound message
   assert.equal(runtimeSdkState().sentMessages.length, 0);
 });
 
-test('owner updates organizer contact through the settings wizard', async () => {
+test('organizer updates organizer contact through the settings wizard', async () => {
   resetRuntimeDb(adminTables());
   resetRuntimeSdk();
 
@@ -166,7 +166,7 @@ test('settings wizard keeps the step open on invalid privacy URL', async () => {
   assert.match(succeeded.text, /Privacy URL: https:\/\/example\.test\/new-policy/);
 });
 
-test('owner provisions a building and apartment through the wizard', async () => {
+test('organizer provisions a building and apartment through the wizard', async () => {
   resetRuntimeDb({
     ...adminTables(),
     buildings: [],
@@ -197,7 +197,7 @@ test('owner provisions a building and apartment through the wizard', async () =>
   assert.match(lastEditedText(), /created 1 building\(s\), 1 flat\(s\)/);
 });
 
-test('owner provisioning wizard stores admin state after the building key', async () => {
+test('organizer provisioning wizard stores admin state after the building key', async () => {
   resetRuntimeDb(adminTables({ state_entries: [] }));
   resetRuntimeSdk();
 
@@ -228,7 +228,7 @@ test('cancel returns admin home and leaves resident awaiting state untouched', a
   assert.equal(keys.includes('admin:900'), false);
 });
 
-test('owner issues invitations and receives printable blocks only in the owner chat', async () => {
+test('organizer issues invitations and receives printable blocks only in the organizer chat', async () => {
   resetRuntimeDb({ ...adminTables(), households: [], invitations: [] });
   resetRuntimeSdk();
 
@@ -247,13 +247,13 @@ test('owner issues invitations and receives printable blocks only in the owner c
   assert.match(lastEditedText(), /Issued|issued/);
 });
 
-test('invitation flow reports missing settings and keeps the owner on an error screen', async () => {
+test('invitation flow reports missing settings and keeps the organizer on an error screen', async () => {
   resetRuntimeDb({
     ...adminTables(),
     operator_settings: [{
       id: 1,
       organizerContact: 'Organizer',
-      ownerTelegramUserId: 900,
+      organizerTelegramUserId: 900,
       updatedAt: NOW,
     }],
     households: [],
@@ -277,7 +277,7 @@ test('invitation flow reports missing settings and keeps the owner on an error s
   assert.equal(runtimeTable('invitations').length, 0);
 });
 
-test('owner stores a floor plan photo through the plan wizard', async () => {
+test('organizer stores a floor plan photo through the plan wizard', async () => {
   resetRuntimeDb(adminTables());
   resetRuntimeSdk();
 
@@ -300,7 +300,7 @@ test('owner stores a floor plan photo through the plan wizard', async () => {
   assert.deepEqual([...runtimeTable('apartments')[0].planBlob], [1, 2, 3]);
 });
 
-test('owner photo without an active plan wizard still returns the file id', async () => {
+test('organizer photo without an active plan wizard still returns the file id', async () => {
   resetRuntimeDb(adminTables());
   resetRuntimeSdk();
   const photo = {
@@ -312,7 +312,7 @@ test('owner photo without an active plan wizard still returns the file id', asyn
   assert.equal(reply.text, 'selected-id');
 });
 
-test('owner revokes a member-backed alias through confirmation', async () => {
+test('organizer revokes a member-backed alias through confirmation', async () => {
   resetRuntimeDb(adminTables({
     members: [{
       id: 5,
@@ -348,7 +348,7 @@ test('owner revokes a member-backed alias through confirmation', async () => {
   assert.match(lastEditedText(), /Member revoked/);
 });
 
-test('owner lists, creates, and deletes a non-Telegram alias', async () => {
+test('organizer lists, creates, and deletes a non-Telegram alias', async () => {
   resetRuntimeDb(adminTables());
   resetRuntimeSdk();
 

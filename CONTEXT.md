@@ -29,12 +29,8 @@ _Avoid_: map, diagram
 ### Membership and access
 
 **Organizer**:
-The trusted person who provisions buildings and apartments, prints invitations for new households, and places them for residents; not necessarily a member.
-_Avoid_: admin, operator
-
-**Bot owner**:
-The Telegram account configured with `ownerTelegramUserId`; the only account allowed to send a plan photo to the bot to obtain a Telegram file ID for plan uploads. May also be the organizer.
-_Avoid_: admin, operator
+The trusted person who provisions buildings and apartments, prints invitations for new households, and places them for residents. The organizer is also the bot owner: the Telegram account configured with `organizerTelegramUserId`, the only account allowed to use the hidden `/admin` area and to send a plan photo to the bot to obtain a Telegram file ID for plan uploads. Not necessarily a member.
+_Avoid_: admin, operator, bot owner
 
 **Delivery alias**:
 A searchable label — a Telegram member's own name, a non-Telegram occupant, surname, or organization name — shown to active members of the same building for routing parcels; not a legal identity claim. Every active household alias is searchable; each Telegram member's own alias can be renamed but not removed while the member is active.
