@@ -20,7 +20,7 @@ Telegram Bot API  --->  Telegram Serverless runtime (tgcloud)
    Bot API calls          db / cache / tasks / fetch
 ```
 
-- The organizer provisions data and prints invitations using local CLI commands (`npx tgcloud run tasks/operator*`) and the local filesystem for printable artefacts. There is no admin surface in the resident bot.
+- The organizer uses local CLI commands (`npx tgcloud run tasks/operator*`) and the owner-gated `/admin` private Telegram area for non-destructive operator tasks, and the local filesystem for printable artefacts. There is no resident-visible admin surface.
 - Telegram authenticates update delivery. We build no public endpoint and configure no webhook secret.
 - Telegram, its Serverless runtime and its database, and the organizer are trusted infrastructure. Chats are not end-to-end encrypted. We do not claim trustlessness or anonymity.
 
@@ -51,8 +51,8 @@ Domain logic stays pure and SDK-free wherever possible so it can be tested with 
 tgcloud/
   schema.js
   handlers/
-    message.js            # /start deep link, commands, onboarding, free-text routing
-    callback_query.js     # inline button actions; one callback_data parser
+    message.js            # /start deep link, /admin routing, commands, onboarding, free-text routing
+    callback_query.js     # inline button actions, admin callbacks; one callback_data parser
   tasks/
     cleanup.js            # retention sweep, scheduled
     operatorProvision.js  # idempotent building/apartment creation
@@ -76,10 +76,12 @@ tgcloud/
       onboarding.js       # token/consent/name/flat validations
       packages.js         # package creation/pickup decisions
       auth.js             # pure membership/package/alias predicates
+      admin.js            # owner gate, English admin screens, and input parsers
     store/                # adapters over sdk/db
       members.js          # active membership, language, pause/resume
       account.js          # member leave/deletion and last-member cleanup
       onboarding.js       # pending invitation state + awaiting text states (state_entries)
+      adminState.js       # owner admin wizard state (state_entries)
       state.js            # expiring database-backed transient state
       notices.js          # tracked status notice message ids (state_entries)
       searchContext.js    # short-lived search result context for duplicate-name flat
@@ -92,6 +94,8 @@ tgcloud/
       packages.js         # package CRUD, conditional pickup, household history
       plans.js
     auth.js               # requireMember / requirePackageAccess
+    adminFlow.js          # owner-gated /admin routing and wizard flows
+    operator/             # shared operator services for CLI tasks and Telegram admin
     tokens.js             # generate + digest invitation tokens
     ratelimit.js          # cache.incr based limits
     dedupe.js             # state_entries based update de-duplication
@@ -223,7 +227,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and can
 - Notifications are sent directly only to active recipient-household members, excluding paused members, after the package is persisted; re-check membership before sending. There is no queued job that can leak to departed members.
 - Plain status notices (picked up, cancelled, household join/leave/revoke, alias change) are sent directly and their message ids are tracked in `state_entries` under `notice:<telegram_user_id>` with a 48-hour TTL. On the recipient's next private message or callback, tracked ids are best-effort deleted before showing the next screen; deletion failures are logged and ignored. The package waiting notification is not tracked and is deleted on pickup.
 - Onboarding stores nothing before consent, validates the invitation without revealing household data, and records consent timestamp/policy version on agreement.
-- Administrative actions live only in operator tasks, are idempotent, and require the CLI token.
+- Non-destructive operator actions are available through the owner-gated `/admin` private Telegram surface and the idempotent CLI tasks, authorized by the numeric owner Telegram user ID and re-checked on every admin callback, text, and photo; the destructive `operatorWipe` task stays CLI-only.
 
 ## 7. Threat model
 
@@ -246,6 +250,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and can
 | T15 | Enumeration | Probing errors/search | Household discovery | Generic errors; all active household aliases searchable only within building; minimum 2 chars; max 5 results; rate limits | Active household aliases are visible to building members by design; an authenticated member can probe substrings |
 | T16 | Data loss | No backups | Loss of pilot data | Accepted and documented; re-provision path | Unrecoverable loss remains possible |
 | T17 | Platform trust | Telegram / runtime access | Metadata exposure | Stated in privacy notice; not sold as E2E or anonymous | Trust in Telegram and organizer remains |
+| T18 | Owner Telegram account compromise | Stolen owner session or device | Operator capabilities, invitation token exposure | Numeric owner gate re-checked on every update; Telegram account security; invitation tokens exist in owner chat history | Accepted for single-organizer pilot; Telegram account security and owner chat history are trusted |
 
 ## 8. Testing strategy
 

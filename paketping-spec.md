@@ -117,7 +117,7 @@ Retention: keep picked-up or cancelled packages until the holding or recipient h
 - Pickup times and note are readable only by the recipient household in an existing package relationship: holding-household info in the recipient notification; the holder does not see the recipient's pickup info, and unrelated or departed members get none.
 - Invitations are scoped, single use, expiring, revocable and consumed exactly once via a single-statement conditional write or unique constraint. Rate-limit redemption and directory/package operations. Avoid enumeration through error messages.
 - Notifications are sent directly to the selected member for a member-backed alias, otherwise to every active recipient household member, after the package is persisted, with no durable notification-job outbox or retry state. Re-check active membership before creating the package and before sending. Send failures are logged without secrets or personal data and do not roll back a valid package.
-- Administrative capabilities should be minimal, authenticated, auditable, separate from regular bot commands, and run as idempotent CLI tasks via `tgcloud run`. No arbitrary impersonation feature. Document residual access of infrastructure operators.
+- Administrative capabilities should be minimal, authenticated, auditable, and available through the owner-gated `/admin` Telegram path and idempotent CLI tasks via `tgcloud run`. No arbitrary impersonation feature and no resident-visible admin surface. Document residual access of infrastructure operators.
 
 ## 7. Engineering decisions and constraints
 
@@ -175,7 +175,7 @@ Discovery grilling is complete. Decisions are recorded as ADRs under `docs/adr/`
 | Buildings | Single-building pilot with `building_id` scoping. | 0016 |
 | Languages | German default plus English, Russian, Ukrainian, Turkish and Arabic; auto-detect and manual switch; `UI_SPEC.md` English copy is source. | 0017, 0024 |
 | Onboarding UI | Token-validated consent, name, flat confirmation from the apartment address label in the member's language, then main menu; no building invite links. | 0024 |
-| Operator tooling | Idempotent CLI tasks via `tgcloud run`; no admin surface in the resident bot. | 0020 |
+| Operator tooling | Owner-gated `/admin` Telegram path alongside idempotent CLI tasks via `tgcloud run`; no resident-visible admin surface. | 0020, 0035 |
 | Plan images | Database blob as source of truth; `file_id` cache. | 0021 |
 | Backups | Accepted loss risk; no off-platform copy of personal data. | 0022 |
 
