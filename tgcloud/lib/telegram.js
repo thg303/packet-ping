@@ -17,8 +17,13 @@ export async function sendPlanPhoto({
 
   if (typeof fileId === 'string' && fileId.length > 0) {
     try {
-      await api.sendPhoto({ chat_id: chatId, photo: fileId, ...extra });
-      return { ok: true, via: 'file_id', cacheFileId: null };
+      const sent = await api.sendPhoto({ chat_id: chatId, photo: fileId, ...extra });
+      return {
+        ok: true,
+        via: 'file_id',
+        cacheFileId: null,
+        messageId: Number.isSafeInteger(sent?.message_id) ? sent.message_id : null,
+      };
     } catch {}
   }
 
@@ -36,5 +41,6 @@ export async function sendPlanPhoto({
     ok: true,
     via: 'blob',
     cacheFileId: selected?.fileId ?? null,
+    messageId: Number.isSafeInteger(sent?.message_id) ? sent.message_id : null,
   };
 }

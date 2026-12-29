@@ -183,7 +183,11 @@ test('deactivation skips destructive cleanup when the conditional update loses t
 
   const result = await deactivateHouseholdIfEmpty({ householdId: 20, now: NOW });
 
-  assert.deepEqual(result, { householdDeactivated: false, cancellationNotifyMembers: [] });
+  assert.deepEqual(result, {
+    householdDeactivated: false,
+    cancellationNotifyMembers: [],
+    cancelledPackageIds: [],
+  });
   assert.equal(runtimeDbCalls('delete').length, 0);
   assert.equal(runtimeDbCalls('update').length, 0);
   assert.equal(runtimeDbCalls('run').length, 1);

@@ -73,11 +73,14 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'main_menu_text_fallback',
     'menu_received_button',
     'menu_mine_button',
+    'menu_packages_button',
+    'packages_hub_text',
     'menu_household_button',
     'menu_pickup_button',
     'menu_account_button',
     'menu_legal_button',
     'menu_history_button',
+    'menu_held_button',
     'history_text',
     'history_received_button',
     'history_held_button',
@@ -90,6 +93,16 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'history_held_empty',
     'history_prev_button',
     'history_next_button',
+    'held_header',
+    'held_line',
+    'held_empty',
+    'held_edit_button',
+    'held_cancel_button',
+    'held_back_button',
+    'cancel_confirm_text',
+    'cancel_confirm_button',
+    'holder_cancelled_text',
+    'recipient_updated_text',
     'legal_text',
     'legal_privacy_button',
     'legal_terms_button',
@@ -149,6 +162,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'member_joined_notify',
     'member_revoked_notify',
     'package_cancelled_text',
+    'package_no_longer_waiting_text',
     'package_picked_up_notify',
     'search_too_short',
     'search_too_long',
@@ -216,6 +230,9 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.history_received_line.includes('{time}'));
     assert.ok(strings.history_held_line.includes('{recipient_label}'));
     assert.ok(strings.history_held_line.includes('{time}'));
+    assert.ok(strings.held_line.includes('{recipient_label}'));
+    assert.ok(strings.held_line.includes('{time}'));
+    assert.ok(strings.cancel_confirm_text.includes('{recipient_label}'));
     assert.ok(strings.invite_text.includes('{link}'));
     for (const removed of [
       'visibility_published',

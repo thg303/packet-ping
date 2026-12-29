@@ -55,7 +55,7 @@ _Avoid_: member invite, referral
 ### Packages and pickup
 
 **Package**:
-A record that one household is holding a package for another household, with a holding household, recipient household, selected recipient alias, status `waiting` or `picked_up` (or internal `cancelled` on household deactivation), and created time.
+A record that one household is holding a package for another household, with a holding household, recipient household, selected recipient alias, status `waiting`, `picked_up`, or `cancelled` (holder cancel or household deactivation), and created time. Waiting packages can be reassigned or cancelled by the holding household.
 _Avoid_: parcel report, delivery, order
 
 **Holding household**:

@@ -54,6 +54,7 @@ async function removeNonMemberAlias({ alias, household }) {
     memberNotifyMembers: [],
     aliasNotifyMembers,
     cancellationNotifyMembers: [],
+    cancelledPackageIds: [],
   };
 }
 
@@ -112,6 +113,7 @@ async function revokeAliasMember({ alias, member, household, now }) {
     memberNotifyMembers,
     aliasNotifyMembers: [],
     cancellationNotifyMembers: deactivation.cancellationNotifyMembers,
+    cancelledPackageIds: deactivation.cancelledPackageIds,
   };
 }
 

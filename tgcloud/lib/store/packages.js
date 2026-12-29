@@ -4,11 +4,17 @@ import { apartments, deliveryAliases, households, members, packages } from '../.
 import { requireMember, requirePackageAccess } from '../auth.js';
 import { addressLabelSource } from '../domain/address-label.js';
 import { canSelectRecipientAlias, isAliasVisible } from '../domain/auth.js';
-import { pickUpPackageStatement } from '../domain/concurrency.js';
 import {
+  cancelWaitingPackageStatement,
+  pickUpPackageStatement,
+  reassignWaitingPackageStatement,
+} from '../domain/concurrency.js';
+import {
+  authorizeHeldPackageManagement,
   authorizePackageCreation,
   classifyPackagePickup,
 } from '../domain/packages.js';
+import { findActiveUnpausedMembers } from './members.js';
 
 export async function resolveRecipientAlias({ buildingId, aliasId }) {
   const alias = await db.select().from(deliveryAliases)
@@ -222,4 +228,150 @@ export async function createPackage(member, recipientAliasId, { now = new Date()
     createdAt,
   }).returning().run();
   return rows[0];
+}
+
+export async function listHeldWaitingPackages({
+  buildingId,
+  householdId,
+  page = 1,
+  pageSize = 10,
+}) {
+  const rows = await db.select().from(packages).where(and(
+    eq(packages.buildingId, buildingId),
+    eq(packages.holdingHouseholdId, householdId),
+    eq(packages.status, 'waiting'),
+  )).orderBy(desc(packages.createdAt), desc(packages.id))
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize)
+    .all();
+  return {
+    items: rows.slice(0, pageSize),
+    page,
+    hasMore: rows.length > pageSize,
+  };
+}
+
+export async function getHeldWaitingPackage({ buildingId, householdId, packageId }) {
+  return (await db.select().from(packages).where(and(
+    eq(packages.id, packageId),
+    eq(packages.buildingId, buildingId),
+    eq(packages.holdingHouseholdId, householdId),
+    eq(packages.status, 'waiting'),
+  )).get()) ?? null;
+}
+
+async function loadHeldPackageForManagement({ telegramUserId, packageId }) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) return { kind: auth.reason };
+  const packageRow = await db.select().from(packages)
+    .where(eq(packages.id, packageId)).get();
+  if (!packageRow) return { kind: 'not_found' };
+  const decision = authorizeHeldPackageManagement({
+    member: auth.member,
+    buildingId: auth.member.buildingId,
+    packageRow,
+  });
+  if (!decision.ok) {
+    return {
+      kind: decision.reason,
+      package: packageRow,
+      member: auth.member,
+    };
+  }
+  return { ok: true, package: packageRow, member: auth.member };
+}
+
+function floorSeconds(now) {
+  return new Date(Math.floor(now.getTime() / 1000) * 1000);
+}
+
+export async function cancelWaitingPackage({ packageId, telegramUserId, now = new Date() }) {
+  const loaded = await loadHeldPackageForManagement({ telegramUserId, packageId });
+  if (!loaded.ok) {
+    return loaded.package ? { kind: loaded.kind, package: loaded.package } : { kind: loaded.kind };
+  }
+  const statement = cancelWaitingPackageStatement({
+    packageId,
+    buildingId: loaded.member.buildingId,
+    householdId: loaded.member.householdId,
+    now,
+  });
+  const result = await db.run(statement.sql, statement.params);
+  if (result.rowsAffected > 0) {
+    return {
+      kind: 'cancelled',
+      package: {
+        ...loaded.package,
+        status: 'cancelled',
+        cancelledAt: floorSeconds(now),
+      },
+    };
+  }
+  const existing = await db.select().from(packages)
+    .where(eq(packages.id, packageId)).get();
+  return { kind: 'not_waiting', package: existing ?? loaded.package };
+}
+
+export async function reassignWaitingPackage({
+  packageId,
+  telegramUserId,
+  aliasId,
+  now = new Date(),
+}) {
+  const loaded = await loadHeldPackageForManagement({ telegramUserId, packageId });
+  if (!loaded.ok) {
+    return loaded.package ? { kind: loaded.kind, package: loaded.package } : { kind: loaded.kind };
+  }
+  const resolved = await resolveRecipientAlias({
+    buildingId: loaded.member.buildingId,
+    aliasId,
+  });
+  if (!resolved) return { kind: 'unavailable' };
+  const decision = authorizePackageCreation({
+    member: loaded.member,
+    buildingId: loaded.member.buildingId,
+    holdingHouseholdId: loaded.package.holdingHouseholdId,
+    recipientHouseholdId: resolved.household.id,
+  });
+  if (!decision.ok) return { kind: decision.reason };
+  if (loaded.package.recipientAliasId === resolved.alias.id
+    && loaded.package.recipientHouseholdId === resolved.household.id) {
+    return { kind: 'unchanged', package: loaded.package, resolved };
+  }
+  const statement = reassignWaitingPackageStatement({
+    packageId,
+    buildingId: loaded.member.buildingId,
+    householdId: loaded.member.householdId,
+    recipientHouseholdId: resolved.household.id,
+    recipientAliasId: resolved.alias.id,
+    recipientLabel: resolved.alias.displayLabel,
+  });
+  const result = await db.run(statement.sql, statement.params);
+  if (result.rowsAffected > 0) {
+    return {
+      kind: 'reassigned',
+      package: {
+        ...loaded.package,
+        recipientHouseholdId: resolved.household.id,
+        recipientAliasId: resolved.alias.id,
+        recipientLabel: resolved.alias.displayLabel,
+      },
+      previous: loaded.package,
+      resolved,
+    };
+  }
+  const existing = await db.select().from(packages)
+    .where(eq(packages.id, packageId)).get();
+  return { kind: 'not_waiting', package: existing ?? loaded.package };
+}
+
+export async function findPackageRecipientMembers(packageRow) {
+  const alias = await db.select().from(deliveryAliases)
+    .where(eq(deliveryAliases.id, packageRow.recipientAliasId)).get();
+  if (alias && alias.memberId !== null && alias.memberId !== undefined) {
+    const member = await db.select().from(members)
+      .where(eq(members.id, alias.memberId)).get();
+    return member ? [member] : [];
+  }
+  return findActiveUnpausedMembers(packageRow.recipientHouseholdId);
 }

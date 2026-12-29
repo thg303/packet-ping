@@ -62,7 +62,7 @@ import {
 } from '../lib/store/pickup.js';
 import { getHoldingContext } from '../lib/store/packages.js';
 import { redeemPendingInvitation, validateInvitation } from '../lib/store/redemption.js';
-import { saveSearchResults } from '../lib/store/searchContext.js';
+import { saveSearchContext } from '../lib/store/searchContext.js';
 import { getHoldingPlanForHousehold, setPlanFileId } from '../lib/store/plans.js';
 import {
   getOrganizerContact,
@@ -775,21 +775,27 @@ async function handleFreeText(message, chatType, ctx) {
         }, ctx);
       }
 
-      await clearPromptKeyboard(awaiting, ctx);
       const activeAliases = await listActiveBuildingAliases({
         buildingId: member.buildingId,
         excludeHouseholdId: member.householdId,
       });
       const matches = matchAliases(activeAliases, validation.value, { limit: 5 });
-      await saveSearchResults(telegramUserId, matches);
-      await clearAwaiting(telegramUserId);
-      return sendReply({
+      const editPackageId = Number.isSafeInteger(awaiting.editPackageId)
+        ? awaiting.editPackageId
+        : null;
+      const screen = searchResultsScreen(language, validation.value, matches, { editPackageId });
+      await saveSearchContext(telegramUserId, { results: matches, editPackageId });
+      const reply = await sendReply({
         chatId,
-        ...searchResultsScreen(language, validation.value, matches),
+        ...screen,
       }, 'search_results', {
         chat_type: chatType,
         language,
       }, ctx);
+      if (!reply) return null;
+      await clearPromptKeyboard(awaiting, ctx);
+      await clearAwaiting(telegramUserId);
+      return reply;
     }
 
     const auth = await requireMember(telegramUserId);

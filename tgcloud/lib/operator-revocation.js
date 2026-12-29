@@ -1,4 +1,8 @@
-import { notifyMembersWithKey, notifyPackageCancelledMembers } from './notify.js';
+import {
+  notifyMembersWithKey,
+  notifyPackageCancelledMembers,
+  removeWaitingPackageNotifications,
+} from './notify.js';
 import { revokeMember } from './store/revoke.js';
 
 export async function revokeByAlias({
@@ -29,6 +33,9 @@ export async function revokeByAlias({
       params: { label: result.aliasLabel },
       event: 'alias_notify_removed',
     });
+  }
+  for (const packageId of result.cancelledPackageIds ?? []) {
+    await removeWaitingPackageNotifications(packageId);
   }
   if (result.cancellationNotifyMembers.length > 0) {
     await notifyPackageCancelledMembers(result.cancellationNotifyMembers);

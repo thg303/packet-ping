@@ -213,7 +213,7 @@ test('cancel returns admin home and leaves resident awaiting state untouched', a
     id: 1,
     key: 'awaiting:900',
     value: { state: 'search' },
-    expiresAt: new Date(NOW.getTime() + 3600000),
+    expiresAt: new Date(Date.now() + 3600000),
   });
   resetRuntimeSdk();
 
@@ -653,7 +653,7 @@ test('unexpected admin callback failure clears state and returns to admin home',
         step: 'alias_confirm',
         draft: { intent: 'rename', buildingKey: 'pilot-building', apartmentKey: 'apt-01' },
       },
-      expiresAt: new Date(NOW.getTime() + 3600000),
+      expiresAt: new Date(Date.now() + 3600000),
     }],
   }));
   resetRuntimeSdk();

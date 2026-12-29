@@ -9,6 +9,7 @@ import {
   isAliasVisible,
 } from '../tgcloud/lib/domain/auth.js';
 import {
+  authorizeHeldPackageManagement,
   authorizePackageCreation,
   classifyPackagePickup,
 } from '../tgcloud/lib/domain/packages.js';
@@ -231,5 +232,43 @@ test('pickup classification allows only the recipient side and is idempotent', (
   assert.deepEqual(
     classifyPackagePickup({ member: recipient, packageRow: { ...packageRow, status: 'cancelled' } }),
     { kind: 'forbidden' },
+  );
+});
+
+test('holder package management requires an active holding-household member and waiting package', () => {
+  const packageRow = {
+    id: 7,
+    buildingId: 5,
+    holdingHouseholdId: 20,
+    recipientHouseholdId: 30,
+    status: 'waiting',
+  };
+  assert.deepEqual(
+    authorizeHeldPackageManagement({ member: activeMember, buildingId: 5, packageRow }),
+    { ok: true },
+  );
+  assert.deepEqual(
+    authorizeHeldPackageManagement({
+      member: { ...activeMember, householdId: 30 },
+      buildingId: 5,
+      packageRow,
+    }),
+    { ok: false, reason: 'forbidden' },
+  );
+  assert.deepEqual(
+    authorizeHeldPackageManagement({
+      member: { ...activeMember, status: 'revoked' },
+      buildingId: 5,
+      packageRow,
+    }),
+    { ok: false, reason: 'not_member' },
+  );
+  assert.deepEqual(
+    authorizeHeldPackageManagement({
+      member: activeMember,
+      buildingId: 5,
+      packageRow: { ...packageRow, status: 'picked_up' },
+    }),
+    { ok: false, reason: 'not_waiting' },
   );
 });

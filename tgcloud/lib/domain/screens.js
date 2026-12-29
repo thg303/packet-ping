@@ -130,19 +130,30 @@ export function mainMenuScreen(language, name) {
     reply_markup: keyboard([
       [
         button(language, 'menu_received_button', 'pkg:new'),
-        button(language, 'menu_mine_button', 'pkg:mine'),
+        button(language, 'menu_packages_button', 'pkg:home'),
       ],
       [
         button(language, 'menu_household_button', 'hh:open'),
         button(language, 'menu_pickup_button', 'times:open'),
       ],
       [
-        button(language, 'menu_history_button', 'hist:open'),
         button(language, 'menu_account_button', 'acct:open'),
-      ],
-      [
         button(language, 'menu_legal_button', 'legal:open'),
       ],
+    ]),
+  };
+}
+
+export function packagesHubScreen(language) {
+  return {
+    text: bold(translate(language, 'packages_hub_text', translations)),
+    reply_markup: keyboard([
+      [
+        button(language, 'menu_mine_button', 'pkg:mine'),
+        button(language, 'menu_held_button', formatCallbackData('pkg:held', 1)),
+      ],
+      [button(language, 'menu_history_button', 'hist:open')],
+      [button(language, 'history_back_button', 'menu:main')],
     ]),
   };
 }
@@ -274,7 +285,7 @@ export function receivedScreen(language) {
   };
 }
 
-export function searchResultsScreen(language, query, matches) {
+export function searchResultsScreen(language, query, matches, { editPackageId = null } = {}) {
   const text = matches.length > 0
     ? bold(translate(language, 'results_pick_text', translations))
     : translateHtml(language, 'results_no_match_text', translations, { query });
@@ -285,10 +296,20 @@ export function searchResultsScreen(language, query, matches) {
         flat: addressLabelFor(language, match.flat),
       })
       : isolateMixedDirection(language, match.displayLabel),
-    callback_data: formatCallbackData('pkg:for', match.id),
+    callback_data: editPackageId
+      ? formatCallbackData('pkg:reassign', match.id)
+      : formatCallbackData('pkg:for', match.id),
   }]);
-  rows.push([button(language, 'results_search_again_button', 'pkg:new')]);
-  rows.push([button(language, 'results_back_button', 'menu:main')]);
+  rows.push([button(
+    language,
+    'results_search_again_button',
+    editPackageId ? formatCallbackData('pkg:edit', editPackageId) : 'pkg:new',
+  )]);
+  rows.push([button(
+    language,
+    'results_back_button',
+    editPackageId ? formatCallbackData('pkg:held', 1) : 'menu:main',
+  )]);
   return { text, reply_markup: keyboard(rows) };
 }
 
@@ -389,7 +410,7 @@ export function mineScreen(language, packages) {
       callback_data: formatCallbackData('pkg:picked', pkg.id),
     }]);
   }
-  rows.push([button(language, 'mine_back_button', 'menu:main')]);
+  rows.push([button(language, 'mine_back_button', 'pkg:home')]);
   return { text, reply_markup: keyboard(rows) };
 }
 
@@ -411,7 +432,7 @@ export function historyMenuScreen(language) {
         button(language, 'history_received_button', formatCallbackData('hist:received', 1)),
         button(language, 'history_held_button', formatCallbackData('hist:held', 1)),
       ],
-      [button(language, 'history_back_button', 'menu:main')],
+      [button(language, 'history_back_button', 'pkg:home')],
     ]),
   };
 }
@@ -440,6 +461,72 @@ export function historyScreen(language, role, items, { page = 1, hasMore = false
   }
   rows.push([button(language, 'history_back_button', 'hist:open')]);
   return { text, reply_markup: keyboard(rows) };
+}
+
+export function heldPackagesScreen(language, items, { page = 1, hasMore = false } = {}) {
+  const text = items.length > 0
+    ? `${bold(translate(language, 'held_header', translations))}\n\n${items
+      .map((item) => `• ${translateHtml(language, 'held_line', translations, {
+        recipient_label: item.recipientLabel,
+        time: item.receivedTime,
+      })}`).join('\n')}`
+    : translate(language, 'held_empty', translations);
+  const rows = [];
+  for (const item of items) {
+    rows.push([
+      {
+        text: translate(language, 'held_edit_button', translations),
+        callback_data: formatCallbackData('pkg:edit', item.id),
+      },
+      {
+        text: translate(language, 'held_cancel_button', translations),
+        callback_data: formatCallbackData('pkg:cancel', item.id),
+      },
+    ]);
+  }
+  if (page > 1) {
+    rows.push([button(language, 'history_prev_button', formatCallbackData('pkg:held', page - 1))]);
+  }
+  if (hasMore) {
+    rows.push([button(language, 'history_next_button', formatCallbackData('pkg:held', page + 1))]);
+  }
+  rows.push([button(language, 'held_back_button', 'pkg:home')]);
+  return { text, reply_markup: keyboard(rows) };
+}
+
+export function cancelPackageConfirmScreen(language, recipientLabel, packageId) {
+  return {
+    text: boldFirstLine(translateHtml(language, 'cancel_confirm_text', translations, {
+      recipient_label: recipientLabel,
+    })),
+    reply_markup: keyboard([
+      [{
+        text: translate(language, 'cancel_confirm_button', translations),
+        callback_data: formatCallbackData('pkg:cancelok', packageId),
+      }],
+      [button(language, 'held_back_button', formatCallbackData('pkg:held', 1))],
+    ]),
+  };
+}
+
+export function holderPackageCancelledScreen(language) {
+  return {
+    text: translate(language, 'holder_cancelled_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'held_back_button', formatCallbackData('pkg:held', 1))],
+      [button(language, 'fallback_menu_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function recipientUpdatedScreen(language) {
+  return {
+    text: translate(language, 'recipient_updated_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'held_back_button', formatCallbackData('pkg:held', 1))],
+      [button(language, 'fallback_menu_button', 'menu:main')],
+    ]),
+  };
 }
 
 export function packageMarkedScreen(language, details = null) {

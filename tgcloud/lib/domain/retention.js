@@ -139,6 +139,15 @@ export function retentionStatements(cutoffs) {
         )`,
     },
     {
+      name: 'orphanPackageNotifications',
+      sql: `DELETE FROM package_notifications
+        WHERE NOT EXISTS (
+          SELECT 1 FROM packages
+          WHERE packages.id = package_notifications.package_id
+            AND packages.status = 'waiting'
+        )`,
+    },
+    {
       name: 'staleInvitations',
       sql: `DELETE FROM invitations
         WHERE NOT EXISTS (

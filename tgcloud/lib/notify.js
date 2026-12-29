@@ -11,6 +11,11 @@ import { packageNotificationScreen } from './domain/screens.js';
 import { writeLog } from './log.js';
 import { findNotifiableMember, findOtherActiveMembers } from './store/members.js';
 import { addPendingNotice, takePendingNotices } from './store/notices.js';
+import {
+  addPackageNotification,
+  clearPackageNotifications,
+  listPackageNotifications,
+} from './store/packageNotifications.js';
 import { setPlanFileId } from './store/plans.js';
 import { sendPlanPhoto } from './telegram.js';
 
@@ -25,6 +30,74 @@ function visibleLength(html) {
 async function isStillNotifiable(member) {
   const fresh = await findNotifiableMember(member);
   return canNotifyMember({ member: fresh, householdId: member.householdId });
+}
+
+async function trackPackageNotification({ packageId, member, messageId }) {
+  try {
+    await addPackageNotification({
+      packageId,
+      chatId: member.privateChatId,
+      messageId,
+    });
+  } catch (error) {
+    writeLog('package_notification_track', {
+      chat_type: 'private',
+      language: member.language,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+  }
+}
+
+export async function removeWaitingPackageNotifications(packageId, {
+  ctx,
+  exclude = null,
+} = {}) {
+  if (ctx !== undefined && !ctx?.update) {
+    return { attempted: 0, deleted: 0, failed: 0 };
+  }
+  let rows;
+  try {
+    rows = await listPackageNotifications(packageId);
+  } catch (error) {
+    writeLog('package_notification_delete', {
+      chat_type: 'private',
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return { attempted: 0, deleted: 0, failed: 0 };
+  }
+  let deleted = 0;
+  let failed = 0;
+  for (const row of rows) {
+    if (exclude && exclude.chatId === row.chatId && exclude.messageId === row.messageId) {
+      continue;
+    }
+    try {
+      await api.deleteMessage({
+        chat_id: row.chatId,
+        message_id: row.messageId,
+      });
+      deleted += 1;
+    } catch (error) {
+      failed += 1;
+      writeLog('package_notification_delete', {
+        chat_type: 'private',
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+    }
+  }
+  try {
+    await clearPackageNotifications(packageId);
+  } catch (error) {
+    writeLog('package_notification_clear', {
+      chat_type: 'private',
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+  }
+  return { attempted: rows.length, deleted, failed };
 }
 
 function notifyOutcomeLogger(event) {
@@ -91,6 +164,11 @@ export async function notifyPackageWaiting({
               });
             }
           }
+          await trackPackageNotification({
+            packageId,
+            member,
+            messageId: sent.messageId,
+          });
           return;
         } catch (error) {
           writeLog('package_notify_photo', {
@@ -112,11 +190,16 @@ export async function notifyPackageWaiting({
           planPackageId: packageId,
         })
         : screen;
-      await api.sendMessage({
+      const sent = await api.sendMessage({
         chat_id: member.privateChatId,
         text: fallback.text,
         parse_mode: HTML_PARSE_MODE,
         reply_markup: fallback.reply_markup,
+      });
+      await trackPackageNotification({
+        packageId,
+        member,
+        messageId: sent?.message_id,
       });
     },
     onOutcome: notifyOutcomeLogger('package_notify'),
@@ -210,6 +293,21 @@ export async function notifyPackageCancelledMembers(members) {
 export async function notifyPackageCancelled(members, ctx) {
   if (!ctx?.update) return [];
   return notifyPackageCancelledMembers(members);
+}
+
+export async function notifyPackageNoLongerWaiting(members, ctx) {
+  if (!ctx?.update) return [];
+  return deliverNotifications({
+    recipients: members,
+    isEligible: isStillNotifiable,
+    send: async (member) => {
+      await sendStatusNotice(
+        member,
+        translateHtml(member.language, 'package_no_longer_waiting_text', translations),
+      );
+    },
+    onOutcome: notifyOutcomeLogger('package_no_longer_waiting_notify'),
+  });
 }
 
 export async function notifyMembersWithKey({

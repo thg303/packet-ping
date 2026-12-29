@@ -13,6 +13,7 @@ const state = {
   photoError: null,
   photoResult: { photo: [] },
   deleteError: null,
+  sendMessageError: null,
 };
 
 export function resetRuntimeSdk({
@@ -20,6 +21,7 @@ export function resetRuntimeSdk({
   photoError = null,
   photoResult = { photo: [] },
   deleteError = null,
+  sendMessageError = null,
 } = {}) {
   state.sentMessages = [];
   state.editedMessages = [];
@@ -35,6 +37,7 @@ export function resetRuntimeSdk({
   state.photoError = photoError;
   state.photoResult = photoResult;
   state.deleteError = deleteError;
+  state.sendMessageError = sendMessageError;
 }
 
 function unavailable() {
@@ -58,6 +61,7 @@ export class InputFile {
 
 export const api = {
   async sendMessage(payload) {
+    if (state.sendMessageError) throw state.sendMessageError;
     state.sentMessages.push(payload);
     return { message_id: state.nextMessageId++ };
   },
@@ -91,7 +95,7 @@ export const api = {
   async sendPhoto(payload) {
     if (state.photoError) throw state.photoError;
     state.photoMessages.push(payload);
-    return state.photoResult;
+    return { message_id: state.nextMessageId++, ...state.photoResult };
   },
 };
 

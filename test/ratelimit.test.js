@@ -30,7 +30,7 @@ function consume(store, action, subjectId, times) {
 }
 
 test('defines limits for redemption, alias search, and package operations', () => {
-  for (const action of ['redeem', 'search', 'packageCreate', 'packagePickup']) {
+  for (const action of ['redeem', 'search', 'packageCreate', 'packagePickup', 'packageManage']) {
     const policy = RATE_LIMITS[action];
     assert.ok(Number.isSafeInteger(policy.limit) && policy.limit > 0, action);
     assert.ok(Number.isSafeInteger(policy.windowSeconds) && policy.windowSeconds > 0, action);
@@ -62,4 +62,5 @@ test('tracks actions and subjects independently', async () => {
   assert.equal((await checkRateLimit({ store, action: 'search', subjectId: 7 })).allowed, true);
   assert.equal((await checkRateLimit({ store, action: 'packageCreate', subjectId: 7 })).allowed, true);
   assert.equal((await checkRateLimit({ store, action: 'packagePickup', subjectId: 7 })).allowed, true);
+  assert.equal((await checkRateLimit({ store, action: 'packageManage', subjectId: 7 })).allowed, true);
 });

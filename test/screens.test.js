@@ -10,6 +10,10 @@ import {
   flatConfirmScreen,
   historyMenuScreen,
   historyScreen,
+  heldPackagesScreen,
+  cancelPackageConfirmScreen,
+  holderPackageCancelledScreen,
+  recipientUpdatedScreen,
   householdAddScreen,
   householdEditScreen,
   householdRemoveScreen,
@@ -21,6 +25,7 @@ import {
   legalScreen,
   mainMenuScreen,
   mineScreen,
+  packagesHubScreen,
   nameScreen,
   packageMarkedScreen,
   packageMarkedToastText,
@@ -121,23 +126,96 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
       inline_keyboard: [
         [
           { text: '📦 I received a package', callback_data: 'pkg:new' },
-          { text: '📬 Packages for me', callback_data: 'pkg:mine' },
+          { text: '📬 My packages', callback_data: 'pkg:home' },
         ],
         [
           { text: '🏠 My household', callback_data: 'hh:open' },
           { text: '🕒 Pickup times', callback_data: 'times:open' },
         ],
         [
-          { text: '📜 History', callback_data: 'hist:open' },
           { text: '⚙️ Account', callback_data: 'acct:open' },
-        ],
-        [
           { text: '🔒 Privacy and legal', callback_data: 'legal:open' },
         ],
       ],
     },
   });
   assert.equal(mainMenuScreen('en', null).text, 'Hi! What would you like to do?');
+});
+
+test('builds the my packages hub with waiting and history destinations', () => {
+  assert.deepEqual(packagesHubScreen('en'), {
+    text: '<b>My packages</b>',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '📬 Packages for me', callback_data: 'pkg:mine' },
+          { text: '📤 Held by me', callback_data: 'pkg:held:1' },
+        ],
+        [{ text: '📜 History', callback_data: 'hist:open' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('builds the held packages screen with edit and cancel actions', () => {
+  assert.deepEqual(heldPackagesScreen('en', [{
+    id: 7,
+    recipientLabel: 'Ada',
+    receivedTime: 'Mon 12:00',
+  }], { page: 1, hasMore: true }), {
+    text: '<b>Packages you\'re holding:</b>\n\n• For Ada · received Mon 12:00',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '✏️ Change recipient', callback_data: 'pkg:edit:7' },
+          { text: '🗑 Cancel package', callback_data: 'pkg:cancel:7' },
+        ],
+        [{ text: 'Next ➡️', callback_data: 'pkg:held:2' }],
+        [{ text: '⬅️ Back', callback_data: 'pkg:home' }],
+      ],
+    },
+  });
+  assert.deepEqual(heldPackagesScreen('en', [], { page: 2, hasMore: false }), {
+    text: 'No waiting packages.',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '⬅️ Previous', callback_data: 'pkg:held:1' }],
+        [{ text: '⬅️ Back', callback_data: 'pkg:home' }],
+      ],
+    },
+  });
+});
+
+test('builds cancel confirmation and holder package result screens', () => {
+  assert.deepEqual(cancelPackageConfirmScreen('en', 'Ada', 7), {
+    text: '<b>Cancel the waiting package for Ada?</b>',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '🗑 Yes, cancel package', callback_data: 'pkg:cancelok:7' }],
+        [{ text: '⬅️ Back', callback_data: 'pkg:held:1' }],
+      ],
+    },
+  });
+  for (const screen of [holderPackageCancelledScreen('en'), recipientUpdatedScreen('en')]) {
+    assert.deepEqual(screen.reply_markup.inline_keyboard, [
+      [{ text: '⬅️ Back', callback_data: 'pkg:held:1' }],
+      [{ text: '🏠 Menu', callback_data: 'menu:main' }],
+    ]);
+  }
+  assert.equal(holderPackageCancelledScreen('en').text, 'Package cancelled.');
+  assert.equal(recipientUpdatedScreen('en').text, 'Recipient updated.');
+});
+
+test('builds edit-mode search results with reassign callbacks', () => {
+  const screen = searchResultsScreen('en', 'Ada', [
+    { id: 4, displayLabel: 'Ada', showFlat: false, flat: 'Flat 4' },
+  ], { editPackageId: 7 });
+  assert.deepEqual(screen.reply_markup.inline_keyboard, [
+    [{ text: 'Ada', callback_data: 'pkg:reassign:4' }],
+    [{ text: '🔍 Search again', callback_data: 'pkg:edit:7' }],
+    [{ text: '⬅️ Back', callback_data: 'pkg:held:1' }],
+  ]);
 });
 
 test('builds the household screen with Telegram member markers and actions', () => {
@@ -464,7 +542,7 @@ test('builds the mine screen with package cards and plan buttons only when plans
         [{ text: '🏠 Floor plan · Ada', callback_data: 'pkg:plan:42' }],
         [{ text: '✅ Picked up from Ada', callback_data: 'pkg:picked:42' }],
         [{ text: '✅ Picked up from Ben', callback_data: 'pkg:picked:43' }],
-        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+        [{ text: '⬅️ Back', callback_data: 'pkg:home' }],
       ],
     },
   });
@@ -473,7 +551,7 @@ test('builds the mine screen with package cards and plan buttons only when plans
   assert.deepEqual(mineScreen('en', []), {
     text: 'No packages are waiting for you.',
     reply_markup: {
-      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'menu:main' }]],
+      inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'pkg:home' }]],
     },
   });
   assert.equal(isMineScreenText('No packages are waiting for you.'), true);
@@ -691,6 +769,7 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
       consentScreen(language, 'https://example.test/privacy'),
       flatConfirmScreen(language, 'Flat 3'),
       mainMenuScreen(language, 'Ada'),
+      packagesHubScreen(language),
       inviteScreen(language, 'https://t.me/example_bot?start=abc'),
       fallbackScreen(language),
       householdScreen(language, aliases, 7),
@@ -731,6 +810,15 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
         recipientLabel: 'Müller',
         pickedUpTime: '01.06.2026 12:00',
       }], { page: 2, hasMore: false }),
+      heldPackagesScreen(language, [{
+        id: 7,
+        recipientLabel: 'Müller',
+        receivedTime: 'Mon 12:00',
+      }], { page: 1, hasMore: true }),
+      cancelPackageConfirmScreen(language, 'Müller', 7),
+      holderPackageCancelledScreen(language),
+      recipientUpdatedScreen(language),
+      searchResultsScreen(language, 'Ada', matches, { editPackageId: 7 }),
       packageMarkedScreen(language, {
         personName: 'Müller',
         holderName: 'Ada',
@@ -790,7 +878,7 @@ test('builds the history chooser', () => {
           { text: '📥 Received', callback_data: 'hist:received:1' },
           { text: '📦 Held for others', callback_data: 'hist:held:1' },
         ],
-        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+        [{ text: '⬅️ Back', callback_data: 'pkg:home' }],
       ],
     },
   });

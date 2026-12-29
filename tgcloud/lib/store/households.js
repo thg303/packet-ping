@@ -16,7 +16,7 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
     eq(members.status, 'active'),
   )).all();
   if (remainingMembers.length > 0) {
-    return { householdDeactivated: false, cancellationNotifyMembers: [] };
+    return { householdDeactivated: false, cancellationNotifyMembers: [], cancelledPackageIds: [] };
   }
 
   const deactivated = await db.run(
@@ -28,7 +28,7 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
     { ':householdId': householdId, ':inactiveAt': nowSeconds },
   );
   if (!(deactivated?.rowsAffected > 0)) {
-    return { householdDeactivated: false, cancellationNotifyMembers: [] };
+    return { householdDeactivated: false, cancellationNotifyMembers: [], cancelledPackageIds: [] };
   }
   await db.delete(deliveryAliases).where(
     eq(deliveryAliases.householdId, householdId),
@@ -48,6 +48,7 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
     ),
   )).all();
   const counterpartHouseholdIds = new Set();
+  const cancelledPackageIds = [];
   for (const pkg of waiting) {
     const cancelled = await db.update(packages).set({
       status: 'cancelled',
@@ -57,6 +58,7 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
       eq(packages.status, 'waiting'),
     )).returning().run();
     if (cancelled.length === 0) continue;
+    cancelledPackageIds.push(pkg.id);
     if (pkg.recipientHouseholdId === householdId
       && pkg.holdingHouseholdId !== householdId) {
       counterpartHouseholdIds.add(pkg.holdingHouseholdId);
@@ -76,5 +78,5 @@ export async function deactivateHouseholdIfEmpty({ householdId, now = new Date()
       cancellationNotifyMembers.push(recipient);
     }
   }
-  return { householdDeactivated: true, cancellationNotifyMembers };
+  return { householdDeactivated: true, cancellationNotifyMembers, cancelledPackageIds };
 }

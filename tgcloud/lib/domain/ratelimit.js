@@ -3,6 +3,7 @@ export const RATE_LIMITS = Object.freeze({
   search: Object.freeze({ limit: 20, windowSeconds: 60 }),
   packageCreate: Object.freeze({ limit: 10, windowSeconds: 600 }),
   packagePickup: Object.freeze({ limit: 30, windowSeconds: 60 }),
+  packageManage: Object.freeze({ limit: 20, windowSeconds: 60 }),
 });
 
 export function rateLimitKey(action, subjectId) {

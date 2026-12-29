@@ -137,17 +137,32 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 **Text:**
 > Hi {name}! What would you like to do?
 
-**Keyboard** (two columns, four rows):
+**Keyboard** (two columns, three rows):
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
 | 1 | 📦 I received a package | `pkg:new` | `received` |
-| 1 | 📬 Packages for me | `pkg:mine` | `mine` |
+| 1 | 📬 My packages | `pkg:home` | `packages_hub` |
 | 2 | 🏠 My household | `hh:open` | `household` |
 | 2 | 🕒 Pickup times | `times:open` | `pickup` |
-| 3 | 📜 History | `hist:open` | `history` |
 | 3 | ⚙️ Account | `acct:open` | `account` |
-| 4 | 🔒 Privacy and legal | `legal:open` | `legal` |
+| 3 | 🔒 Privacy and legal | `legal:open` | `legal` |
+
+### packages_hub
+
+**Trigger:** `pkg:home`.
+
+**Text:**
+> <b>My packages</b>
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | 📬 Packages for me | `pkg:mine` | `mine` |
+| 1 | 📤 Held by me | `pkg:held:1` | `held` |
+| 2 | 📜 History | `hist:open` | `history` |
+| 3 | ⬅️ Back | `menu:main` | `main_menu` |
 
 ### received
 
@@ -183,6 +198,8 @@ Sets state `search`.
 | next | 🔍 Search again | `pkg:new` | `received` |
 | last | ⬅️ Back | `menu:main` | `main_menu` |
 
+In edit-recipient mode the match buttons use `pkg:reassign:<alias_id>`, Search again uses `pkg:edit:<package_id>`, and Back uses `pkg:held:1`.
+
 **Search rules:**
 - Search all active delivery aliases of active households in the caller's building. Aliases are published automatically; there is no publish opt-in. Matches include Telegram members' own aliases and non-Telegram occupant or organization aliases.
 - Case-insensitive substring match anywhere in the alias label. Also ignore diacritics, so "Muller" finds "Müller" and "pani" finds "Al John Panic".
@@ -207,6 +224,52 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 
 **Behaviour:** create a package record (holding household, recipient household, selected recipient alias, status `waiting`, created time) and send the notification in section 6: to the selected member if the alias belongs to a Telegram account, otherwise to every active member of the recipient household. The package record is persisted before sending. There is no notification-job outbox; send failures are logged without secrets. Never create a package for the caller's own household or an inactive recipient household. The floor plan is the holding apartment's plan: when that apartment has a plan, the notification is sent as a photo message with the plan image and the notification text as its caption. No separate plan message is sent and the notification does not include a plan button unless photo delivery falls back to text. The plan never appears in search results or logs. The holder cannot view the recipient apartment's plan.
 
+
+### held
+
+**Trigger:** `pkg:held:<page>`.
+
+**Text (packages):**
+> <b>Packages you're holding:</b>
+>
+> {for each package, newest first: "• For {recipient_label} · received {weekday} {HH:MM}"}
+
+**Text (none):**
+> No waiting packages.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| per package | ✏️ Change recipient | `pkg:edit:<package_id>` | `received` (edit mode) |
+| per package | 🗑 Cancel package | `pkg:cancel:<package_id>` | `cancel_confirm` |
+| next | ⬅️ Previous (page 2+) / Next ➡️ | `pkg:held:<page±1>` | `held` |
+| last | ⬅️ Back | `pkg:home` | `packages_hub` |
+
+**Behaviour:** show `waiting` packages where the caller's household is the holding household, newest `created_at` first, 10 per page. Any active member may manage them; callback data is revalidated server-side.
+
+### edit_recipient
+
+**Trigger:** `pkg:edit:<package_id>`.
+
+Reuses the `received` search prompt and `results` screen in edit-recipient mode (match callbacks `pkg:reassign:<alias_id>`). On selection, revalidate that the package is still `waiting` and held by the caller's household, then update recipient household, alias, and label snapshot atomically. Send the new recipient the normal package waiting notification, and send the original recipients a tracked "A package listed for you is no longer waiting." notice (never revealing the new recipient). Selecting the same alias changes nothing and sends no notices. A race with pickup shows the refreshed held list.
+
+### cancel_confirm
+
+**Trigger:** `pkg:cancel:<package_id>`.
+
+**Text:**
+> <b>Cancel the waiting package for {recipient_label}?</b>
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 | 🗑 Yes, cancel package | `pkg:cancelok:<package_id>` | `held` (on completion) |
+| 2 | ⬅️ Back | `pkg:held:1` | `held` |
+
+**Behaviour:** on confirm, atomically set `status='cancelled'` and `cancelled_at` only while still `waiting`, notify the original recipients with the tracked "A package listed for you is no longer waiting." notice, and show "Package cancelled." with Back to the held list and Menu. Stale callbacks refresh the held list without notifying.
+
 ### mine
 
 **Trigger:** `pkg:mine`.
@@ -229,7 +292,7 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 |---|---|---|---|
 | one row per package whose holding apartment has a plan | 🏠 Floor plan · {holder_name} | `pkg:plan:<package_id>` | `plan` |
 | one row per package | ✅ Picked up from {holder_name} | `pkg:picked:<package_id>` | `mine` (refreshed) |
-| last | ⬅️ Back | `menu:main` | `main_menu` |
+| last | ⬅️ Back | `pkg:home` | `packages_hub` |
 
 **Behaviour:** any active member of the recipient household can mark a waiting package as `picked_up`; stale or repeated callbacks are harmless. The holder household cannot mark it picked up. On the first successful pickup, every active unpaused member of the holding household is notified per section 6. A package's notification message is deleted and the callback shows a detailed pickup confirmation toast (section 6). The floor plan row is shown only when the holding apartment has a plan; tapping it opens `plan` using the same authorized `pkg:plan:<package_id>` flow as the notification fallback.
 
@@ -260,9 +323,9 @@ Use `{name} (flat {flat})` in the first line when the name was a duplicate in th
 |---|---|---|---|
 | 1 | 📥 Received | `hist:received:1` | `history_received` |
 | 1 | 📦 Held for others | `hist:held:1` | `history_held` |
-| 2 | ⬅️ Back | `menu:main` | `main_menu` |
+| 2 | ⬅️ Back | `pkg:home` | `packages_hub` |
 
-History is household-level: any active member of the household sees the same lists. It shows completed (`picked_up`) packages only; waiting packages stay in `Packages for me`, and `cancelled` stays internal.
+History is household-level: any active member of the household sees the same lists. It shows completed (`picked_up`) packages only; waiting packages stay in `Packages for me` and `Held by me`, and cancelled packages are not shown.
 
 ### history_received
 
@@ -521,8 +584,9 @@ HTML parse-mode messages with no keyboard, sent to affected active, unpaused mem
 - When the organizer revokes a member from a household that stays active: "A member was removed from your household."
 - When a waiting package is marked picked up: "✅ {person_name} marked the package as picked up." Sent to every active, unpaused member of the holding household; `{person_name}` is the package's selected recipient alias.
 - When a waiting package is cancelled because a household was deactivated: "📦 A waiting package was cancelled because a household was deactivated."
+- When a holder cancels or reassigns a waiting package: "A package listed for you is no longer waiting." Sent to the original recipients only; never reveals the new recipient.
 
-Each status message is tracked and best-effort deleted on the recipient's next private message or button tap, so it does not stay as a leftover message pushing the bot UI upward. Deletion failures are ignored, and tracking expires after 48 hours. The package waiting notification is not a status message and keeps its own pickup-deletion lifecycle.
+Each status message is tracked and best-effort deleted on the recipient's next private message or button tap, so it does not stay as a leftover message pushing the bot UI upward. Deletion failures are ignored, and tracking expires after 48 hours. Package waiting notifications are tracked separately and best-effort deleted on pickup, holder cancel or reassign, and household-deactivation cancellation; when holder cancel/reassign cannot delete an old notification, the neutral "A package listed for you is no longer waiting." notice is sent.
 
 Never include the sender, the carrier, tracking numbers, or the contents of a package in any message.
 
@@ -543,13 +607,21 @@ flowchart TD
   received -->|text| results
   results -->|pkg:for:alias_id| sent
   results -->|pkg:new| received
+  results -->|pkg:reassign:alias_id| held
+  results -->|pkg:edit:package_id| received
 
-  main_menu -->|pkg:mine| mine
+  held -->|pkg:edit:package_id| received
+  held -->|pkg:cancel:package_id| cancel_confirm
+  cancel_confirm -->|pkg:cancelok:package_id| held
+
+  main_menu -->|pkg:home| packages_hub
+  packages_hub -->|pkg:mine| mine
+  packages_hub -->|pkg:held:page| held
+  packages_hub -->|hist:open| history
   mine -->|pkg:picked:package_id| mine
   mine -->|pkg:plan:package_id| plan
   plan -->|pkg:planback| mine
 
-  main_menu -->|hist:open| history
   history -->|hist:received:page| history_received
   history -->|hist:held:page| history_held
   history_received -->|hist:received:page| history_received
@@ -580,7 +652,13 @@ flowchart TD
 | `onboarding:name:back` | Return from flat confirmation to the name prompt to change the member's name |
 | `menu:main` | Show the main menu |
 | `pkg:new` | Start a new "I received a package" search |
+| `pkg:home` | Show the My packages hub |
 | `pkg:for:<alias_id>` | Notify the household owning this alias |
+| `pkg:held:<page>` | Show waiting packages my household is holding |
+| `pkg:edit:<package_id>` | Change a waiting package's recipient |
+| `pkg:reassign:<alias_id>` | Reassign the waiting package in edit mode to this alias |
+| `pkg:cancel:<package_id>` | Ask to cancel a waiting package |
+| `pkg:cancelok:<package_id>` | Confirm cancelling a waiting package |
 | `pkg:mine` | Show packages waiting for my household |
 | `hist:open` | Show the history chooser |
 | `hist:received:<page>` | Show received package history page |
@@ -632,5 +710,5 @@ Resolved during alignment: flat is confirmed from the invitation's apartment add
 - Keep the callback_data scheme in section 8, and parse it in one place.
 - Multiple Telegram members may share a household; there is no owner role. Each member's own alias can be renamed but never removed; other members are removed only by leaving/deleting their own account.
 - All household aliases are searchable; do not add publish/unpublish or visibility opt-in.
-- Package statuses are `waiting` and `picked_up`; `cancelled` is internal only for household deactivation/last-member deletion. History lists only `picked_up` packages and is retained until the household is deleted. There is no parcel count, reject/cancel user action, report message thread, or notification-job outbox.
+- Package statuses are `waiting`, `picked_up`, and `cancelled` (household deactivation or holder cancel). Any active holding-household member may cancel or reassign a waiting package; completed history is immutable. History lists only `picked_up` packages and is retained until the household is deleted. There is no parcel count, report message thread, or notification-job outbox.
 - Do not add Mini Apps, web views, or HTML widgets.

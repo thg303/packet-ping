@@ -233,3 +233,34 @@ test('operator recovery rejects ambiguous aliases unless a Telegram id resolves 
     (error) => error.code === 'APARTMENT_NOT_FOUND',
   );
 });
+
+test('operator deactivation deletes tracked waiting-package notifications', async () => {
+  const fixture = tables(defaultAliases());
+  fixture.packages = [{
+    id: 5,
+    buildingId: 1,
+    holdingHouseholdId: 10,
+    recipientHouseholdId: 30,
+    recipientAliasId: 4,
+    recipientLabel: 'Oma',
+    status: 'waiting',
+    createdAt: new Date('2026-06-01T10:00:00.000Z'),
+    pickedUpAt: null,
+    cancelledAt: null,
+  }];
+  fixture.package_notifications = [{ id: 1, packageId: 5, chatId: 300, messageId: 500 }];
+  resetRuntimeDb(fixture);
+  resetRuntimeSdk();
+
+  const result = await operatorRevoke({
+    buildingKey: 'pilot-building',
+    apartmentKey: 'apt-02',
+    alias: 'Oma',
+  });
+
+  assert.deepEqual(result, { outcome: 'revoked_deactivated', householdDeactivated: true });
+  assert.ok(runtimeSdkState().deletedMessages.some(
+    (message) => message.chat_id === 300 && message.message_id === 500,
+  ));
+  assert.deepEqual(runtimeTable('package_notifications'), []);
+});

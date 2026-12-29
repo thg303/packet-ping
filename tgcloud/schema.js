@@ -164,6 +164,16 @@ export const packages = table('packages', {
   recipientHouseholdIdx: index('idx_packages_recipient_household').on(t.recipientHouseholdId),
 }));
 
+export const packageNotifications = table('package_notifications', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  packageId: integer('package_id').notNull(),
+  chatId: integer('chat_id').notNull(),
+  messageId: integer('message_id').notNull(),
+  createdAt: createdAt(),
+}, (t) => ({
+  packageIdx: index('idx_package_notifications_package').on(t.packageId),
+}));
+
 export const parcelReports = table('parcel_reports', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   buildingId: integer('building_id').notNull(),

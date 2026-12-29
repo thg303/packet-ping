@@ -9,6 +9,7 @@ test('parses simple UI_SPEC callbacks', () => {
     'menu:main',
     'hist:open',
     'pkg:new',
+    'pkg:home',
     'pkg:mine',
     'pkg:planback',
     'hh:open',
@@ -99,6 +100,17 @@ test('parses callbacks carrying a numeric id', () => {
     action: 'held',
     id: 1,
   });
+  for (const [data, key, action] of [
+    ['pkg:held:1', 'pkg:held', 'held'],
+    ['pkg:edit:7', 'pkg:edit', 'edit'],
+    ['pkg:cancel:7', 'pkg:cancel', 'cancel'],
+    ['pkg:cancelok:7', 'pkg:cancelok', 'cancelok'],
+    ['pkg:reassign:42', 'pkg:reassign', 'reassign'],
+  ]) {
+    assert.deepEqual(parseCallbackData(data), {
+      key, area: 'pkg', action, id: Number(data.split(':')[2]),
+    });
+  }
   for (const key of ['adm:sfield', 'adm:bld', 'adm:apt', 'adm:al']) {
     assert.deepEqual(parseCallbackData(`${key}:12`), {
       key,
@@ -145,6 +157,11 @@ test('rejects unknown, malformed, overlong, and non-string callback data', () =>
     'pkg:for:abc',
     'pkg:for:-1',
     'pkg:for:999999999999999999999',
+    'pkg:held:0',
+    'pkg:edit:abc',
+    'pkg:cancel:-1',
+    'pkg:cancelok:',
+    'pkg:reassign:',
     'pkg:for:1:2',
     'hh:rm',
     'times:note:',

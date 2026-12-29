@@ -883,6 +883,11 @@ test('package notification includes the holding household pickup times and note'
     runtimeTable('state_entries').some((entry) => entry.key.startsWith('notice:')),
     false,
   );
+  assert.deepEqual(runtimeTable('package_notifications').map((row) => ({
+    packageId: row.packageId,
+    chatId: row.chatId,
+    messageId: row.messageId,
+  })), [{ packageId: 1, chatId: 20, messageId: 1 }]);
 });
 
 test('package notifications use HTML parse mode and escape user values', async () => {
@@ -1022,6 +1027,11 @@ test('package notification sends the holding apartment plan inline to the select
   const sentScreen = runtimeSdkState().editedMessages.at(-1);
   assert.equal(sentScreen.text, 'Ada was notified that a package is waiting.');
   assert.equal(JSON.stringify(sentScreen.reply_markup).includes('pkg:plan'), false);
+  assert.deepEqual(runtimeTable('package_notifications').map((row) => ({
+    packageId: row.packageId,
+    chatId: row.chatId,
+    messageId: row.messageId,
+  })), [{ packageId: 1, chatId: 20, messageId: 1 }]);
 
   resetRuntimeSdk();
   const delivered = await handleCallbackQuery({
@@ -1113,6 +1123,10 @@ test('non-Telegram recipient alias notifies every active unpaused member and cac
   assert.equal(photos[1].photo, 'cached-holder-plan');
   assert.ok(photos.every((photo) => photo.caption.startsWith('<b>📦 A package for Ada')));
   assert.equal(runtimeTable('apartments')[0].planFileId, 'cached-holder-plan');
+  assert.deepEqual(runtimeTable('package_notifications').map((row) => ({
+    chatId: row.chatId,
+    messageId: row.messageId,
+  })), [{ chatId: 20, messageId: 1 }, { chatId: 40, messageId: 2 }]);
 });
 
 test('package notifications localize the holding flat per recipient and in the sent screen', async () => {
@@ -1464,7 +1478,7 @@ test('packages-for-me shows a floor plan button only for waiting packages whose 
     [{ text: '🏠 Floor plan · Owner', callback_data: 'pkg:plan:7' }],
     [{ text: '✅ Picked up from Owner', callback_data: 'pkg:picked:7' }],
     [{ text: '✅ Picked up from Ben', callback_data: 'pkg:picked:8' }],
-    [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+    [{ text: '⬅️ Back', callback_data: 'pkg:home' }],
   ]);
 
   resetRuntimeSdk();

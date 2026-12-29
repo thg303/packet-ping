@@ -22,6 +22,10 @@ import {
   accountScreen,
   historyMenuScreen,
   historyScreen,
+  heldPackagesScreen,
+  cancelPackageConfirmScreen,
+  holderPackageCancelledScreen,
+  recipientUpdatedScreen,
   householdAddScreen,
   householdEditScreen,
   householdRemoveScreen,
@@ -33,6 +37,7 @@ import {
   legalScreen,
   mainMenuScreen,
   mineScreen,
+  packagesHubScreen,
   nameScreen,
   packageMarkedScreen,
   packageMarkedToastText,
@@ -47,8 +52,10 @@ import {
   clearPendingNotices,
   notifyAliasChange,
   notifyPackageCancelled,
+  notifyPackageNoLongerWaiting,
   notifyPackagePickedUp,
   notifyPackageWaiting,
+  removeWaitingPackageNotifications,
 } from '../lib/notify.js';
 import { checkActionRateLimit } from '../lib/ratelimit.js';
 import { deleteMemberAccount } from '../lib/store/account.js';
@@ -65,11 +72,16 @@ import {
   setMemberNotificationsPaused,
 } from '../lib/store/members.js';
 import {
+  cancelWaitingPackage,
   createPackage,
+  findPackageRecipientMembers,
+  getHeldWaitingPackage,
   getHoldingContext,
+  listHeldWaitingPackages,
   listPackageHistory,
   listWaitingPackagesForHousehold,
   markPackagePickedUp,
+  reassignWaitingPackage,
   resolveRecipientAlias,
 } from '../lib/store/packages.js';
 import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
@@ -79,7 +91,11 @@ import {
   getPlanForPackage,
   setPlanFileId,
 } from '../lib/store/plans.js';
-import { clearSearchResults, getSearchResults } from '../lib/store/searchContext.js';
+import {
+  clearSearchContext,
+  clearSearchResults,
+  getSearchContext,
+} from '../lib/store/searchContext.js';
 import { sendPlanPhoto } from '../lib/telegram.js';
 import {
   clearAwaiting,
@@ -430,11 +446,12 @@ async function editMineScreen(query, ctx, member, fields) {
   });
 }
 
-async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields) {
+async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields, editPackageId = null) {
   await setAwaiting(telegramUserId, {
     state: 'search',
     promptChatId: query.message.chat.id,
     promptMessageId: query.message.message_id,
+    ...(editPackageId === null ? {} : { editPackageId }),
   });
   return editScreen(query, ctx, receivedScreen(member.language), 'received', {
     ...fields,
@@ -442,6 +459,33 @@ async function resetToReceivedSearch(query, ctx, telegramUserId, member, fields)
   });
 }
 
+
+async function heldPackagesScreenFor(member, page = 1) {
+  const result = await listHeldWaitingPackages({
+    buildingId: member.buildingId,
+    householdId: member.householdId,
+    page,
+  });
+  const items = result.items.map((row) => ({
+    id: row.id,
+    recipientLabel: row.recipientLabel,
+    receivedTime: formatReceivedTime(member.language, row.createdAt),
+  }));
+  return heldPackagesScreen(member.language, items, {
+    page: result.page,
+    hasMore: result.hasMore,
+  });
+}
+
+async function renderHeldList(query, ctx, member, fields, page = 1) {
+  return editScreen(
+    query,
+    ctx,
+    await heldPackagesScreenFor(member, page),
+    'package_held',
+    { ...fields, language: member.language },
+  );
+}
 async function deliverPackagePlan(query, ctx, member, packageId, fields) {
   try {
     const plan = await getPlanForPackage({
@@ -510,6 +554,212 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
     return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
   }
 
+  if (parsed.key === 'pkg:home') {
+    return editScreen(
+      query,
+      ctx,
+      packagesHubScreen(member.language),
+      'package_home',
+      { ...fields, language: member.language },
+    );
+  }
+
+  if (parsed.key === 'pkg:held') {
+    return renderHeldList(query, ctx, member, fields, parsed.id ?? 1);
+  }
+
+  if (parsed.key === 'pkg:edit') {
+    const limit = await checkActionRateLimit('packageManage', member.id);
+    if (!limit.allowed) {
+      writeLog('package_edit_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'rate_limited',
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    const held = await getHeldWaitingPackage({
+      buildingId: member.buildingId,
+      householdId: member.householdId,
+      packageId: parsed.id,
+    });
+    if (!held) {
+      writeLog('package_edit_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'not_waiting',
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    await clearSearchResults(telegramUserId);
+    return resetToReceivedSearch(query, ctx, telegramUserId, member, fields, held.id);
+  }
+
+  if (parsed.key === 'pkg:cancel') {
+    const limit = await checkActionRateLimit('packageManage', member.id);
+    if (!limit.allowed) {
+      writeLog('package_cancel_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'rate_limited',
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    const held = await getHeldWaitingPackage({
+      buildingId: member.buildingId,
+      householdId: member.householdId,
+      packageId: parsed.id,
+    });
+    if (!held) {
+      writeLog('package_cancel_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'not_waiting',
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    return editScreen(
+      query,
+      ctx,
+      cancelPackageConfirmScreen(member.language, held.recipientLabel, held.id),
+      'package_cancel_confirm',
+      { ...fields, language: member.language },
+    );
+  }
+
+  if (parsed.key === 'pkg:cancelok') {
+    const limit = await checkActionRateLimit('packageManage', member.id);
+    if (!limit.allowed) {
+      writeLog('package_cancel_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'rate_limited',
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    const result = await cancelWaitingPackage({
+      packageId: parsed.id,
+      telegramUserId: member.telegramUserId,
+      now: new Date(),
+    });
+    if (result.kind !== 'cancelled') {
+      writeLog('package_cancel_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: result.kind,
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    const removal = await removeWaitingPackageNotifications(result.package.id, { ctx });
+    if (removal.attempted === 0 || removal.failed > 0) {
+      const oldRecipients = await findPackageRecipientMembers(result.package);
+      await notifyPackageNoLongerWaiting(oldRecipients, ctx);
+    }
+    writeLog('package_cancelled', {
+      chat_type: 'private',
+      language: member.language,
+      outcome: 'cancelled',
+    });
+    return editScreen(
+      query,
+      ctx,
+      holderPackageCancelledScreen(member.language),
+      'package_cancelled',
+      { ...fields, language: member.language },
+    );
+  }
+
+  if (parsed.key === 'pkg:reassign') {
+    const limit = await checkActionRateLimit('packageManage', member.id);
+    if (!limit.allowed) {
+      writeLog('package_reassign_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'rate_limited',
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    const context = await getSearchContext(telegramUserId);
+    const editPackageId = context?.editPackageId;
+    await clearSearchContext(telegramUserId);
+    if (!Number.isSafeInteger(editPackageId)) {
+      writeLog('package_reassign_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: 'no_target',
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    const result = await reassignWaitingPackage({
+      packageId: editPackageId,
+      telegramUserId: member.telegramUserId,
+      aliasId: parsed.id,
+      now: new Date(),
+    });
+    if (result.kind !== 'reassigned' && result.kind !== 'unchanged') {
+      writeLog('package_reassign_rejected', {
+        chat_type: 'private',
+        language: member.language,
+        outcome: result.kind,
+      });
+      return renderHeldList(query, ctx, member, fields);
+    }
+    if (result.kind === 'reassigned') {
+      const removal = await removeWaitingPackageNotifications(result.package.id, { ctx });
+      if (removal.attempted === 0 || removal.failed > 0) {
+        const oldRecipients = await findPackageRecipientMembers(result.previous);
+        await notifyPackageNoLongerWaiting(oldRecipients, ctx);
+      }
+      const holding = await getHoldingContext({
+        buildingId: member.buildingId,
+        householdId: member.householdId,
+      });
+      if (holding) {
+        const holdingPickup = await getPickupInfo(holding.household.id);
+        let holdingPlan = null;
+        try {
+          holdingPlan = await getHoldingPlanForHousehold({
+            buildingId: member.buildingId,
+            householdId: holding.household.id,
+          });
+        } catch (error) {
+          writeLog('package_plan', {
+            ...fields,
+            language: member.language,
+            outcome: 'failed',
+            error_name: errorName(error),
+          });
+        }
+        const recipients = result.resolved.member
+          ? [result.resolved.member]
+          : await findActiveUnpausedMembers(result.resolved.household.id);
+        await notifyPackageWaiting({
+          members: recipients,
+          personName: result.package.recipientLabel,
+          holderName: holding.holderName,
+          holderFlat: holding.holderFlat,
+          holderTimes: holdingPickup.times,
+          holderNote: holdingPickup.note,
+          packageId: result.package.id,
+          plan: holdingPlan,
+          ctx,
+        });
+      }
+    }
+    writeLog('package_reassigned', {
+      chat_type: 'private',
+      language: member.language,
+      outcome: result.kind,
+    });
+    return editScreen(
+      query,
+      ctx,
+      recipientUpdatedScreen(member.language),
+      'package_reassigned',
+      { ...fields, language: member.language },
+    );
+  }
+
   if (parsed.key === 'pkg:mine') {
     if (photoMessage) {
       return sendScreenMessage(query, ctx, await mineScreenFor(member), 'mine', {
@@ -565,6 +815,15 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       });
       if (fromMine) return editMineScreen(query, ctx, member, fields);
       return ctx?.update ? null : { ignored: true };
+    }
+    if (result.package) {
+      await removeWaitingPackageNotifications(result.package.id, {
+        ctx,
+        exclude: fromMine ? null : {
+          chatId: query.message?.chat?.id,
+          messageId: query.message?.message_id,
+        },
+      });
     }
     if (result.changed) {
       const holders = await findActiveUnpausedMembers(result.package.holdingHouseholdId);
@@ -627,8 +886,9 @@ async function handlePackageCallback(parsed, query, ctx, telegramUserId, fallbac
       });
       return resetToReceivedSearch(query, ctx, telegramUserId, member, fields);
     }
-    const searchResults = await getSearchResults(telegramUserId);
-    await clearSearchResults(telegramUserId);
+    const searchContext = await getSearchContext(telegramUserId);
+    const searchResults = searchContext?.results ?? [];
+    await clearSearchContext(telegramUserId);
     const resolved = await resolveRecipientAlias({
       buildingId: member.buildingId,
       aliasId: parsed.id,
@@ -770,6 +1030,9 @@ async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbac
     await clearPendingInvitation(telegramUserId);
     await clearSearchResults(telegramUserId);
     if (result.householdDeactivated) {
+      for (const packageId of result.cancelledPackageIds ?? []) {
+        await removeWaitingPackageNotifications(packageId, { ctx });
+      }
       await notifyPackageCancelled(result.cancellationNotifyMembers, ctx);
     } else {
       await notifyAliasChange(member, ctx, 'member_left_notify', {});

@@ -287,3 +287,27 @@ test('deletes inactive households and emptied apartments after 3 years and keeps
   assert.deepEqual(ids(db, 'members'), []);
   db.close();
 });
+
+test('deletes notification references for terminal and missing packages but keeps waiting ones', async () => {
+  const db = await createDb();
+  seedHouseholds(db);
+  db.exec(`
+    INSERT INTO packages
+      (id, building_id, holding_household_id, recipient_household_id,
+       recipient_alias_id, recipient_label, status, created_at, picked_up_at, cancelled_at)
+    VALUES
+      (1, 1, 1, 2, 1, 'Ada', 'waiting', ${ago(5)}, NULL, NULL),
+      (2, 1, 1, 2, 1, 'Ada', 'picked_up', ${ago(5)}, ${ago(1)}, NULL),
+      (3, 1, 1, 2, 1, 'Ada', 'cancelled', ${ago(5)}, NULL, ${ago(1)});
+    INSERT INTO package_notifications (id, package_id, chat_id, message_id, created_at) VALUES
+      (1, 1, 20, 100, ${ago(5)}),
+      (2, 2, 20, 101, ${ago(5)}),
+      (3, 3, 20, 102, ${ago(5)}),
+      (4, 999, 20, 103, ${ago(5)});
+  `);
+
+  applyRetention(db);
+
+  assert.deepEqual(ids(db, 'package_notifications'), [1]);
+  db.close();
+});
