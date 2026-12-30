@@ -64,6 +64,7 @@ function adminTables(overrides = {}) {
     deliveryAliases: [],
     invitations: [],
     state_entries: [],
+    provisioning_drafts: [],
     operator_settings: [{
       id: 1,
       organizerContact: 'Organizer, organizer@example.test',
@@ -186,6 +187,7 @@ test('organizer provisions a building and apartment through the wizard', async (
 
   await handleCallbackQuery(adminCallback('adm:provreview'), updateContext());
   assert.match(lastEditedText(), /Provision pilot-building with 1 apartment/);
+  assert.equal(runtimeTable('provisioning_drafts').length, 1);
   await handleCallbackQuery(adminCallback('adm:provconfirm'), updateContext());
 
   assert.equal(runtimeTable('buildings').length, 1);
@@ -194,7 +196,149 @@ test('organizer provisions a building and apartment through the wizard', async (
     de: 'Wohnung 1',
     en: 'Flat 1',
   });
+  assert.equal(runtimeTable('provisioning_drafts').length, 0);
   assert.match(lastEditedText(), /created 1 building\(s\), 1 flat\(s\)/);
+});
+
+test('provisioning draft survives an expired admin session and resumes from the saved list', async () => {
+  resetRuntimeDb({
+    ...adminTables(),
+    buildings: [],
+    apartments: [],
+    households: [],
+  });
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provision'), updateContext());
+  await handleMessage(adminMessage('pilot-building'), updateContext());
+  await handleMessage(adminMessage('apt-01'), updateContext());
+  await handleMessage(adminMessage('1'), updateContext());
+  await handleMessage(adminMessage('Example flat'), updateContext());
+  await handleMessage(adminMessage('skip'), updateContext());
+  assert.equal(runtimeTable('provisioning_drafts').length, 1);
+
+  const stateRow = runtimeTable('state_entries').find((row) => row.key === 'admin:900');
+  stateRow.expiresAt = new Date(0);
+  resetRuntimeSdk();
+
+  await handleCallbackQuery(adminCallback('adm:provision'), updateContext());
+  assert.match(lastEditedText(), /Provisioning draft/);
+  assert.match(lastEditedText(), /apt-01 \/ floor 1 \/ Example flat/);
+  const state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.step, 'provision_draft');
+  assert.equal(state.draft.apartments.length, 1);
+});
+
+test('Back from adding another apartment returns to the saved draft screen', async () => {
+  resetRuntimeDb({
+    ...adminTables(),
+    buildings: [],
+    apartments: [],
+    households: [],
+  });
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provision'), updateContext());
+  await handleMessage(adminMessage('pilot-building'), updateContext());
+  await handleMessage(adminMessage('apt-01'), updateContext());
+  await handleMessage(adminMessage('1'), updateContext());
+  await handleMessage(adminMessage('Example flat'), updateContext());
+  await handleMessage(adminMessage('skip'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provadd'), updateContext());
+  assert.match(lastEditedText(), /Send the apartment key/);
+  await handleCallbackQuery(adminCallback('adm:back'), updateContext());
+
+  assert.match(lastEditedText(), /Provisioning draft/);
+  assert.match(lastEditedText(), /apt-01 \/ floor 1 \/ Example flat/);
+  const state = runtimeTable('state_entries').find((row) => row.key === 'admin:900')?.value;
+  assert.equal(state.step, 'provision_draft');
+});
+
+test('failed provisioning keeps the durable draft for correction or discard', async () => {
+  resetRuntimeDb({
+    ...adminTables(),
+    buildings: [{ id: 1, provisioningKey: 'pilot-building', status: 'active' }],
+    apartments: [{
+      id: 1,
+      buildingId: 1,
+      provisioningKey: 'apt-01',
+      floor: '1',
+      addressLabel: 'Existing flat',
+      addressLabels: null,
+      status: 'active',
+    }],
+    households: [],
+  });
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provision'), updateContext());
+  await handleMessage(adminMessage('pilot-building'), updateContext());
+  await handleMessage(adminMessage('apt-01'), updateContext());
+  await handleMessage(adminMessage('1'), updateContext());
+  await handleMessage(adminMessage('Changed flat'), updateContext());
+  await handleMessage(adminMessage('skip'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provreview'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provconfirm'), updateContext());
+
+  assert.match(lastEditedText(), /Provisioning conflicts with existing immutable data/);
+  assert.equal(runtimeTable('provisioning_drafts').length, 1);
+  assert.equal(runtimeTable('provisioning_drafts')[0].apartments.length, 1);
+});
+
+test('cancelling a non-empty provisioning draft requires confirmation and discarding removes it', async () => {
+  resetRuntimeDb({
+    ...adminTables(),
+    buildings: [],
+    apartments: [],
+    households: [],
+  });
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provision'), updateContext());
+  await handleMessage(adminMessage('pilot-building'), updateContext());
+  await handleMessage(adminMessage('apt-01'), updateContext());
+  await handleMessage(adminMessage('1'), updateContext());
+  await handleMessage(adminMessage('Example flat'), updateContext());
+  await handleMessage(adminMessage('skip'), updateContext());
+
+  await handleCallbackQuery(adminCallback('adm:cancel'), updateContext());
+  assert.match(lastEditedText(), /Discard provisioning draft/);
+  assert.equal(runtimeTable('provisioning_drafts').length, 1);
+
+  await handleCallbackQuery(adminCallback('adm:provkeep'), updateContext());
+  assert.match(lastEditedText(), /Provisioning draft/);
+  assert.equal(runtimeTable('provisioning_drafts').length, 1);
+
+  await handleCallbackQuery(adminCallback('adm:cancel'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provdiscard'), updateContext());
+  assert.equal(lastEditedText(), 'Admin');
+  assert.equal(runtimeTable('provisioning_drafts').length, 0);
+});
+
+test('/cancel asks before discarding a non-empty provisioning draft', async () => {
+  resetRuntimeDb({
+    ...adminTables(),
+    buildings: [],
+    apartments: [],
+    households: [],
+  });
+  resetRuntimeSdk();
+
+  await handleMessage(adminMessage('/admin'), updateContext());
+  await handleCallbackQuery(adminCallback('adm:provision'), updateContext());
+  await handleMessage(adminMessage('pilot-building'), updateContext());
+  await handleMessage(adminMessage('apt-01'), updateContext());
+  await handleMessage(adminMessage('1'), updateContext());
+  await handleMessage(adminMessage('Example flat'), updateContext());
+  await handleMessage(adminMessage('skip'), updateContext());
+
+  const reply = await handleMessage(adminMessage('/cancel'), updateContext());
+  assert.match(reply.text, /Discard provisioning draft/);
+  assert.equal(runtimeTable('provisioning_drafts').length, 1);
 });
 
 test('organizer provisioning wizard stores admin state after the building key', async () => {

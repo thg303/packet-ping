@@ -138,13 +138,14 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `households` | `id`, `building_id`, `apartment_id`, `status`, `disambiguator` (nullable), `inactive_at` (nullable, set on deactivation), `created_at` | index `(building_id, status)`, `(apartment_id)` |
 | `pickup_preferences` | `id`, `household_id`, `times_text`, `note_text`, `updated_at` | unique `(household_id)` |
 | `operator_settings` | `id`, `organizer_contact`, `organizer_telegram_username` nullable, `organizer_telegram_user_id` nullable, `updated_at` | single row `id=1`; `owner_telegram_user_id` is deprecated |
+| `provisioning_drafts` | `id`, `telegram_user_id`, `building_key`, `apartments` (json), `updated_at` | unique `(telegram_user_id)`; durable admin provisioning draft until confirmed or discarded |
 | `delivery_aliases` | `id`, `household_id`, `apartment_id`, `member_id` (nullable), `display_label`, `normalized_search_label`, `created_at` | index `(household_id)`, `(normalized_search_label)`; unique `(apartment_id, normalized_search_label)`; unique `(member_id) WHERE member_id IS NOT NULL` |
 | `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `notifications_paused_at` (nullable), `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
 | `consent_records` | `id`, `telegram_user_id` (nullable, unlinked on account deletion), `policy_version`, `consented_at` | index `(telegram_user_id)` |
 | `invitations` | `id`, `household_id`, `apartment_id`, `request_id`, `token_digest`, `purpose`, `issuer_member_id`, `expires_at`, `consumed_at`, `revoked_at`, `created_at` | unique `(token_digest)`; unique `(household_id, request_id)`; unique `(apartment_id, request_id)`; unique `(household_id) WHERE purpose='bootstrap' AND consumed_at IS NULL AND revoked_at IS NULL`; index `(household_id, consumed_at)` |
 | `packages` | `id`, `building_id`, `holding_household_id`, `recipient_household_id`, `recipient_alias_id`, `recipient_label`, `status`, `created_at`, `picked_up_at` (nullable), `cancelled_at` (nullable) | index `(building_id, status)`, `(holding_household_id)`, `(recipient_household_id)` |
 | `package_notifications` | `id`, `package_id`, `chat_id`, `message_id`, `created_at` | index `(package_id)`; tracks waiting-notification messages for deletion |
-| `state_entries` | `id`, `state_key` (unique), `value` (json), `expires_at` | index `(expires_at)`; short-lived onboarding, awaiting, search, notice-tracking and update-dedupe state |
+| `state_entries` | `id`, `state_key` (unique), `value` (json), `expires_at` | index `(expires_at)`; short-lived onboarding, awaiting, search, notice-tracking, admin wizard step, and update-dedupe state |
 | `security_log` | `id`, `event`, `subject_hash`, `created_at` | index `(created_at)`; no raw tokens, aliases or payloads |
 
 Notes:

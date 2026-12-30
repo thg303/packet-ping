@@ -9,6 +9,7 @@ import {
   adminErrorText,
   adminHomeScreen,
   adminInvitationOutcomeText,
+  adminProvisionDiscardConfirmScreen,
   adminProvisionOutcomeText,
   adminSettingsInput,
   adminSettingsScreen,
@@ -103,6 +104,17 @@ test('formats outcomes and maps operator errors to plain English', () => {
     adminErrorText(new OperatorError('UNKNOWN', 'missing')),
     'The operation failed. Try again.',
   );
+});
+
+test('discard confirmation names the draft and offers discard and keep buttons', () => {
+  const screen = adminProvisionDiscardConfirmScreen({
+    buildingKey: 'pilot-building',
+    apartments: [{ key: 'apt-01' }, { key: 'apt-02' }],
+  });
+  assert.match(screen.text, /Discard provisioning draft for pilot-building with 2 apartment\(s\)\?/);
+  const buttons = screen.reply_markup.inline_keyboard.flat();
+  assert.deepEqual(buttons.map((button) => button.callback_data), ['adm:provdiscard', 'adm:provkeep']);
+  assert.deepEqual(buttons.map((button) => button.text), ['Discard draft', 'Keep draft']);
 });
 
 test('text prompts include Back and Cancel buttons', () => {

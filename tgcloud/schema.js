@@ -80,6 +80,16 @@ export const operatorSettings = table('operator_settings', {
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 });
 
+export const provisioningDrafts = table('provisioning_drafts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  telegramUserId: integer('telegram_user_id').notNull(),
+  buildingKey: text('building_key').notNull(),
+  apartments: text('apartments', { mode: 'json' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+}, (t) => ({
+  telegramUserIdx: uniqueIndex('uidx_provisioning_drafts_telegram_user').on(t.telegramUserId),
+}));
+
 export const deliveryAliases = table('delivery_aliases', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   householdId: integer('household_id').notNull(),

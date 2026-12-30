@@ -50,6 +50,8 @@ npx tgcloud run tasks/operatorSettings '{}'
 
 The organizer can also open `/admin` in a private chat with the bot to edit settings, provision buildings and flats, issue and replace invitations, attach floor-plan photos, revoke members or aliases, and manage aliases. Invitation tokens appear in the organizer chat. `operatorWipe` remains CLI-only.
 
+The provisioning wizard keeps the building key and completed apartments in `provisioning_drafts` until provisioning is confirmed or the draft is explicitly discarded. If the 15-minute admin session expires mid-entry, Back, `/admin`, or re-entering Buildings and flats resumes the saved draft list; only an unfinished current apartment is lost. Confirming removes the draft only after provisioning succeeds, and cancelling a non-empty draft asks for confirmation before discarding it.
+
 The policy task validates HTTPS and its own logs and return value omit the URL. `tgcloud run` may echo task input locally, so keep its output and shell history private. The URL is not stored in public source, but anyone who receives the link can forward it. Configure the host with `X-Robots-Tag: noindex, nofollow` or an equivalent robots meta tag; this discourages indexing but does not restrict access. Make sure residents can open the notice before agreeing, and bump the consent policy version when it changes.
 
 Keep `docs/privacy-policy-draft.md` as the placeholder-only template. Copy it locally to `docs/privacy-policy-final.md`, replace the placeholders, and remove the review notes before publishing. The final file is git-ignored; do not force-add it to the public repository.

@@ -15,6 +15,7 @@ import {
   adminInviteConfirmScreen,
   adminPlanOutcomeText,
   adminProvisionConfirmScreen,
+  adminProvisionDiscardConfirmScreen,
   adminProvisionDraftScreen,
   adminProvisionOutcomeText,
   adminRevokeConfirmScreen,
@@ -34,6 +35,7 @@ import {
 import { OperatorError } from './domain/operator-error.js';
 import { writeLog } from './log.js';
 import { clearAdminState, getAdminState, setAdminState } from './store/adminState.js';
+import { deleteProvisioningDraft, getProvisioningDraft, saveProvisioningDraft } from './store/provisioningDrafts.js';
 import { getOrganizerTelegramUserId } from './store/operatorSettings.js';
 import { configureContact, configureOrganizer, configurePolicyUrl, readOperatorSettings } from './operator/settings.js';
 import { provisionFromInput } from './operator/provisioning.js';
@@ -228,9 +230,36 @@ export async function handleAdminCancel(command, chatType, ctx) {
   }
   const state = await getAdminState(command.telegramUserId);
   if (!state) return { handled: false, reply: null };
-  await clearAdminState(command.telegramUserId);
-  const reply = await sendAdminScreen(command.chatId, adminHomeScreen(), 'admin_home', ctx);
+  const screen = await cancelAdminFlow(command.telegramUserId);
+  const reply = await sendAdminScreen(command.chatId, screen, 'admin_home', ctx);
   return { handled: true, reply };
+}
+
+async function loadProvisionDraft(telegramUserId) {
+  const state = await getAdminState(telegramUserId);
+  if (state?.flow === 'provision' && state.draft?.buildingKey) return state.draft;
+  return getProvisioningDraft(telegramUserId);
+}
+
+function resumableProvisionDraft(draft) {
+  return {
+    buildingKey: draft.buildingKey,
+    apartments: draft.apartments,
+    current: null,
+  };
+}
+
+async function cancelAdminFlow(telegramUserId) {
+  const state = await getAdminState(telegramUserId);
+  if (state?.flow === 'provision') {
+    if (state.draft?.apartments?.length) {
+      await setAdminState(telegramUserId, { ...state, step: 'provision_discard_confirm' });
+      return adminProvisionDiscardConfirmScreen(state.draft);
+    }
+    await deleteProvisioningDraft(telegramUserId);
+  }
+  await clearAdminState(telegramUserId);
+  return adminHomeScreen();
 }
 
 async function advanceSettingsText(telegramUserId, chatId, text, state, ctx) {
@@ -259,6 +288,10 @@ async function advanceProvisionText(telegramUserId, chatId, text, state, ctx) {
 
   if (state.step === 'building') {
     draft.buildingKey = parseBuildingKey(text);
+    await saveProvisioningDraft(telegramUserId, {
+      buildingKey: draft.buildingKey,
+      apartments: draft.apartments,
+    });
     nextState = { ...state, step: 'apt_key' };
     screen = adminTextPrompt('Send the apartment key.');
   } else if (state.step === 'apt_key') {
@@ -280,6 +313,10 @@ async function advanceProvisionText(telegramUserId, chatId, text, state, ctx) {
     if (labels !== undefined) draft.current.addressLabels = labels;
     draft.apartments.push(draft.current);
     draft.current = null;
+    await saveProvisioningDraft(telegramUserId, {
+      buildingKey: draft.buildingKey,
+      apartments: draft.apartments,
+    });
     nextState = { ...state, step: 'provision_draft' };
     screen = adminProvisionDraftScreen(draft);
   } else {
@@ -444,6 +481,10 @@ async function handleAdminBack(query, senderId, state, ctx) {
       },
     };
     const target = steps[state.step];
+    if (state.step === 'apt_key' && draft.apartments.length) {
+      await setAdminState(senderId, { ...state, step: 'provision_draft', draft: { ...draft, current: null } });
+      return editAdminScreen(query, adminProvisionDraftScreen(draft), 'admin_provision', ctx);
+    }
     if (!target?.screen && state.step === 'apt_key' && !draft.apartments.length) {
       const next = { ...state, step: 'building' };
       await setAdminState(senderId, next);
@@ -529,9 +570,13 @@ export async function handleAdminCallback(query, parsed, ctx) {
       await clearAdminState(senderId);
       return editAdminScreen(query, { text: 'Admin closed.', reply_markup: { inline_keyboard: [] } }, 'admin_close', ctx);
     }
-    if (parsed.key === 'adm:home' || parsed.key === 'adm:cancel') {
+    if (parsed.key === 'adm:home') {
       await clearAdminState(senderId);
       return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
+    }
+    if (parsed.key === 'adm:cancel') {
+      const screen = await cancelAdminFlow(senderId);
+      return editAdminScreen(query, screen, 'admin_home', ctx);
     }
     if (parsed.key === 'adm:back') {
       const state = await getAdminState(senderId);
@@ -551,6 +596,12 @@ export async function handleAdminCallback(query, parsed, ctx) {
       return editAdminScreen(query, adminSettingsPrompt(parsed.id), 'admin_settings', ctx);
     }
     if (parsed.key === 'adm:provision') {
+      const saved = await getProvisioningDraft(senderId);
+      if (saved) {
+        const draft = resumableProvisionDraft(saved);
+        await setAdminState(senderId, { flow: 'provision', step: 'provision_draft', draft });
+        return editAdminScreen(query, adminProvisionDraftScreen(draft), 'admin_provision', ctx);
+      }
       await setAdminState(senderId, {
         flow: 'provision',
         step: 'building',
@@ -559,33 +610,55 @@ export async function handleAdminCallback(query, parsed, ctx) {
       return editAdminScreen(query, adminTextPrompt('Send the building key.'), 'admin_provision', ctx);
     }
     if (parsed.key === 'adm:provadd') {
-      const state = await getAdminState(senderId);
-      if (!state?.draft?.buildingKey) {
+      const found = await loadProvisionDraft(senderId);
+      if (!found?.buildingKey) {
         return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
-      await setAdminState(senderId, { ...state, step: 'apt_key', draft: { ...state.draft, current: null } });
+      const draft = resumableProvisionDraft(found);
+      await setAdminState(senderId, { flow: 'provision', step: 'apt_key', draft });
       return editAdminScreen(query, adminTextPrompt('Send the apartment key.'), 'admin_provision', ctx);
     }
     if (parsed.key === 'adm:provreview') {
-      const state = await getAdminState(senderId);
-      if (!state?.draft?.apartments?.length) {
+      const found = await loadProvisionDraft(senderId);
+      if (!found?.apartments?.length) {
         return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
-      await setAdminState(senderId, { ...state, step: 'provision_confirm' });
-      return editAdminScreen(query, adminProvisionConfirmScreen(state.draft), 'admin_provision', ctx);
+      const draft = resumableProvisionDraft(found);
+      await setAdminState(senderId, { flow: 'provision', step: 'provision_confirm', draft });
+      return editAdminScreen(query, adminProvisionConfirmScreen(draft), 'admin_provision', ctx);
     }
     if (parsed.key === 'adm:provconfirm') {
-      const state = await getAdminState(senderId);
-      if (!state?.draft?.apartments?.length) {
+      const found = await loadProvisionDraft(senderId);
+      if (!found?.apartments?.length) {
         return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
       }
       const result = await provisionFromInput({
-        buildingKey: state.draft.buildingKey,
-        apartments: state.draft.apartments,
+        buildingKey: found.buildingKey,
+        apartments: found.apartments,
       });
+      await deleteProvisioningDraft(senderId);
       await clearAdminState(senderId);
       const screen = noticeScreen(adminHomeScreen(), `Provisioned: ${adminProvisionOutcomeText(result)}.`);
       return editAdminScreen(query, screen, 'admin_provision', ctx);
+    }
+    if (parsed.key === 'adm:provdiscard') {
+      const state = await getAdminState(senderId);
+      if (state?.flow !== 'provision' || state?.step !== 'provision_discard_confirm') {
+        return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
+      }
+      await deleteProvisioningDraft(senderId);
+      await clearAdminState(senderId);
+      return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
+    }
+    if (parsed.key === 'adm:provkeep') {
+      const found = await loadProvisionDraft(senderId);
+      if (!found?.buildingKey) {
+        await clearAdminState(senderId);
+        return editAdminScreen(query, adminHomeScreen(), 'admin_home', ctx);
+      }
+      const draft = resumableProvisionDraft(found);
+      await setAdminState(senderId, { flow: 'provision', step: 'provision_draft', draft });
+      return editAdminScreen(query, adminProvisionDraftScreen(draft), 'admin_provision', ctx);
     }
     if (parsed.key === 'adm:invite') {
       const buildings = await listAdminBuildings();

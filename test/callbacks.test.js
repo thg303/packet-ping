@@ -43,6 +43,8 @@ test('parses simple UI_SPEC callbacks', () => {
     'adm:provadd',
     'adm:provreview',
     'adm:provconfirm',
+    'adm:provdiscard',
+    'adm:provkeep',
     'adm:invdone',
     'adm:invissue',
     'adm:invreplace',

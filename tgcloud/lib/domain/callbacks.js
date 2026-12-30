@@ -33,6 +33,8 @@ const SIMPLE_CALLBACKS = new Set([
   'adm:provadd',
   'adm:provreview',
   'adm:provconfirm',
+  'adm:provdiscard',
+  'adm:provkeep',
   'adm:invdone',
   'adm:invissue',
   'adm:invreplace',

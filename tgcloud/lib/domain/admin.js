@@ -241,6 +241,16 @@ export function adminProvisionDraftScreen(draft) {
   };
 }
 
+export function adminProvisionDiscardConfirmScreen(draft) {
+  return {
+    text: `Discard provisioning draft for ${draft.buildingKey} with ${draft.apartments.length} apartment(s)?`,
+    reply_markup: keyboard([
+      [button('Discard draft', 'adm:provdiscard')],
+      [button('Keep draft', 'adm:provkeep')],
+    ]),
+  };
+}
+
 export function adminProvisionConfirmScreen(draft) {
   return {
     text: `Provision ${draft.buildingKey} with ${draft.apartments.length} apartment(s)?`,
