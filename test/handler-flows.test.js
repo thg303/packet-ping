@@ -1827,7 +1827,7 @@ test('onboarding duplicate name in the apartment keeps the invitation pending fo
   assert.equal(runtimeTable('delivery_aliases').length, 2);
 });
 
-test('household invite button issues a 48-hour delegated invitation link', async () => {
+test('household invite button issues a 48-hour delegated invitation link and a forwardable invite', async () => {
   const member = { ...holder, language: 'en' };
   resetRuntimeDb({
     members: [member],
@@ -1842,18 +1842,30 @@ test('household invite button issues a 48-hour delegated invitation link', async
   });
   resetRuntimeSdk();
 
-  const reply = await handleCallbackQuery({
+  await handleCallbackQuery({
     id: 'cb-invite',
     from: { id: 10, language_code: 'en' },
     data: 'hh:invite',
     message: { message_id: 40, chat: { id: 10, type: 'private' }, text: 'add' },
-  }, {});
+  }, { update: { update_id: 704 } });
 
-  assert.match(reply.text, /Invite someone to your household/);
-  assert.match(reply.text, /https:\/\/t\.me\/paketping_test_bot\?start=[A-Za-z0-9_-]{22}/);
-  assert.deepEqual(reply.reply_markup, {
+  const { editedMessages, sentMessages } = runtimeSdkState();
+  assert.equal(editedMessages.length, 1);
+  assert.equal(sentMessages.length, 1);
+  assert.equal(
+    editedMessages[0].text,
+    'Forward the next message to the person you want to add to your household.',
+  );
+  assert.deepEqual(editedMessages[0].reply_markup, {
     inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'hh:open' }]],
   });
+  assert.match(
+    sentMessages[0].text,
+    /^Hi! I'm using PaketPing\. When a neighbour takes in a package for you, the bot lets you know — and when you take one in for them, it lets them know too\. Join here:\n\n/,
+  );
+  assert.match(sentMessages[0].text, /https:\/\/t\.me\/paketping_test_bot\?start=[A-Za-z0-9_-]{22}/);
+  assert.match(sentMessages[0].text, /\n\nWorks once · expires in 48 hours$/);
+  assert.equal(sentMessages[0].reply_markup, undefined);
   assert.equal(runtimeTable('invitations')[0].purpose, 'delegated');
 });
 

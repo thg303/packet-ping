@@ -123,6 +123,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'household_remove_text',
     'household_remove_empty_text',
     'invite_text',
+    'invite_forward_text',
     'invite_failed',
     'received_text',
     'received_back_button',
@@ -233,7 +234,7 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     assert.ok(strings.held_line.includes('{recipient_label}'));
     assert.ok(strings.held_line.includes('{time}'));
     assert.ok(strings.cancel_confirm_text.includes('{recipient_label}'));
-    assert.ok(strings.invite_text.includes('{link}'));
+    assert.ok(strings.invite_forward_text.includes('{link}'));
     for (const removed of [
       'visibility_published',
       'visibility_unpublished',

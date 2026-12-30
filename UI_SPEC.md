@@ -566,13 +566,17 @@ After "Picked up", delete that message (text or photo) and answer the callback w
 
 ### Delegated invitation
 
-Shown after `hh:invite` from an active member, with a back-to-household button:
+Shown after `hh:invite` from an active member as two messages. First, edit the prompt to the owner-facing instruction, with a back-to-household button:
 
-> <b>Invite someone to your household</b>
->
-> Send them this link. It works once and expires in 48 hours.
+> Forward the next message to the person you want to add to your household.
+
+Then send a separate forwardable message with no inline keyboard:
+
+> Hi! I'm using PaketPing. When a neighbour takes in a package for you, the bot lets you know — and when you take one in for them, it lets them know too. Join here:
 >
 > {link}
+>
+> Works once · expires in 48 hours
 
 If the invitation cannot be created, edit the message to: "Couldn't create an invitation. Please try again."
 

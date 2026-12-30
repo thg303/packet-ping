@@ -20,6 +20,7 @@ import {
   householdRenameScreen,
   householdScreen,
   invitationInvalidScreen,
+  inviteForwardScreen,
   inviteScreen,
   isMineScreenText,
   legalScreen,
@@ -744,12 +745,18 @@ test('builds the delete confirmation and deleted confirmation screens', () => {
   });
 });
 
-test('builds the delegated invitation reply with a deep link and back button', () => {
-  assert.deepEqual(inviteScreen('en', 'https://t.me/example_bot?start=abc'), {
-    text: '<b>Invite someone to your household</b>\n\nSend them this link. It works once and expires in 48 hours.\n\nhttps://t.me/example_bot?start=abc',
+test('builds the invite instruction screen with a back button', () => {
+  assert.deepEqual(inviteScreen('en'), {
+    text: 'Forward the next message to the person you want to add to your household.',
     reply_markup: {
       inline_keyboard: [[{ text: '⬅️ Back', callback_data: 'hh:open' }]],
     },
+  });
+});
+
+test('builds the forwardable invitation message with a deep link and no buttons', () => {
+  assert.deepEqual(inviteForwardScreen('en', 'https://t.me/example_bot?start=abc'), {
+    text: "Hi! I'm using PaketPing. When a neighbour takes in a package for you, the bot lets you know — and when you take one in for them, it lets them know too. Join here:\n\nhttps://t.me/example_bot?start=abc\n\nWorks once · expires in 48 hours",
   });
 });
 
@@ -770,7 +777,8 @@ test('preserves screen callbacks, URLs, and short button labels across all six l
       flatConfirmScreen(language, 'Flat 3'),
       mainMenuScreen(language, 'Ada'),
       packagesHubScreen(language),
-      inviteScreen(language, 'https://t.me/example_bot?start=abc'),
+      inviteScreen(language),
+      inviteForwardScreen(language, 'https://t.me/example_bot?start=abc'),
       fallbackScreen(language),
       householdScreen(language, aliases, 7),
       householdAddScreen(language),

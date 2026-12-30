@@ -158,12 +158,18 @@ export function packagesHubScreen(language) {
   };
 }
 
-export function inviteScreen(language, link) {
+export function inviteScreen(language) {
   return {
-    text: boldFirstLine(translateHtml(language, 'invite_text', translations, { link })),
+    text: translate(language, 'invite_text', translations),
     reply_markup: keyboard([
       [button(language, 'household_back_button', 'hh:open')],
     ]),
+  };
+}
+
+export function inviteForwardScreen(language, link) {
+  return {
+    text: translateHtml(language, 'invite_forward_text', translations, { link }),
   };
 }
 

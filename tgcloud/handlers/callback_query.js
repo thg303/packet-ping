@@ -32,6 +32,7 @@ import {
   householdRenameScreen,
   householdScreen,
   invitationInvalidScreen,
+  inviteForwardScreen,
   inviteScreen,
   isMineScreenText,
   legalScreen,
@@ -216,8 +217,8 @@ async function sendScreenMessage(query, ctx, screen, event, fields) {
     chat_id: query.message?.chat?.id,
     text: screen.text,
     parse_mode: HTML_PARSE_MODE,
-    reply_markup: screen.reply_markup ?? { inline_keyboard: [] },
   };
+  if (screen.reply_markup) payload.reply_markup = screen.reply_markup;
 
   if (!ctx?.update) {
     writeLog(`${event}_previewed`, { ...fields, outcome: 'preview' });
@@ -325,7 +326,15 @@ async function handleHouseholdCallback(parsed, query, ctx, telegramUserId, fallb
         return editScreen(query, ctx, { text: translate(language, 'invite_failed', translations) }, 'invite_failed', memberFields);
       }
       const link = buildDeepLink(me.username, issued.token);
-      return editScreen(query, ctx, inviteScreen(language, link), 'invite', memberFields);
+      const instruction = await editScreen(query, ctx, inviteScreen(language), 'invite', memberFields);
+      const invite = await sendScreenMessage(
+        query,
+        ctx,
+        inviteForwardScreen(language, link),
+        'invite_forward',
+        memberFields,
+      );
+      return [instruction, invite];
     } catch (error) {
       writeLog('invite_failed', {
         ...memberFields,
