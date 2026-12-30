@@ -75,6 +75,11 @@ test('settings service reads all four stored operator values', async () => {
       privacyPolicyUrl: 'https://example.test/privacy',
       updatedAt: new Date('2026-12-28T12:00:00.000Z'),
     }],
+    support_settings: [{
+      id: 1,
+      groupChatId: -1001,
+      updatedAt: new Date('2026-12-28T12:00:00.000Z'),
+    }],
   });
 
   assert.deepEqual(await readOperatorSettings(), {
@@ -82,5 +87,6 @@ test('settings service reads all four stored operator values', async () => {
     organizerContact: 'Organizer',
     organizerTelegramUsername: 'Organizer_1',
     organizerTelegramUserId: 900,
+    supportGroupChatId: -1001,
   });
 });

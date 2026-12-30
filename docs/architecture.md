@@ -2,7 +2,7 @@
 
 Status: engineering design for the pilot described in `paketping-spec.md`, aligned with `UI_SPEC.md` and `docs/adr/0024-ui-spec-alignment.md`. Decisions in `docs/adr/` and terms in `CONTEXT.md` are authoritative; this document turns them into a runtime design. It does not re-open agreed product decisions.
 
-Scope: one building, private Telegram chats, Telegram Serverless (tgcloud) runtime, SQLite database, background tasks, no Mini App, no public webhook. The resident UI is plain Telegram messages, inline keyboards, and typed replies as specified in `UI_SPEC.md`.
+Scope: one building, private Telegram chats plus an organizer-only support group, Telegram Serverless (tgcloud) runtime, SQLite database, background tasks, no Mini App, no public webhook. The resident UI is plain Telegram messages, inline keyboards, and typed replies as specified in `UI_SPEC.md`.
 
 ## 1. System context
 
@@ -138,6 +138,9 @@ Each module hides its queries and invariants behind a small surface. Callers pas
 | `households` | `id`, `building_id`, `apartment_id`, `status`, `disambiguator` (nullable), `inactive_at` (nullable, set on deactivation), `created_at` | index `(building_id, status)`, `(apartment_id)` |
 | `pickup_preferences` | `id`, `household_id`, `times_text`, `note_text`, `updated_at` | unique `(household_id)` |
 | `operator_settings` | `id`, `organizer_contact`, `organizer_telegram_username` nullable, `organizer_telegram_user_id` nullable, `updated_at` | single row `id=1`; `owner_telegram_user_id` is deprecated |
+| `support_settings` | `id`, `group_chat_id` nullable, `updated_at` | single row `id=1`; organizer-only group chat ID, no invite link |
+| `support_threads` | `id`, `member_id`, `household_id`, `building_id`, `telegram_user_id`, `private_chat_id`, `language`, `status`, `group_chat_id`, `group_message_id` nullable, `created_at`, `updated_at`, `closed_at`, `closed_reason` | index `(status)`, `(member_id)`; no message body or photo bytes |
+| `support_group_messages` | `id`, `thread_id`, `group_chat_id`, `group_message_id`, `created_at` | index `(thread_id)`; unique `(group_chat_id, group_message_id)`; routes organizer replies to the ticket |
 | `provisioning_drafts` | `id`, `telegram_user_id`, `building_key`, `apartments` (json), `updated_at` | unique `(telegram_user_id)`; durable admin provisioning draft until confirmed or discarded |
 | `delivery_aliases` | `id`, `household_id`, `apartment_id`, `member_id` (nullable), `display_label`, `normalized_search_label`, `created_at` | index `(household_id)`, `(normalized_search_label)`; unique `(apartment_id, normalized_search_label)`; unique `(member_id) WHERE member_id IS NOT NULL` |
 | `members` | `id`, `telegram_user_id`, `private_chat_id`, `household_id`, `building_id`, `status`, `language`, `notifications_paused_at` (nullable), `joined_at`, `revoked_at`, `consumed_invitation_id` | partial unique `(telegram_user_id, building_id) WHERE status='active'`; unique `(consumed_invitation_id)` |
@@ -206,7 +209,15 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 
 `pkg:held:<page>` lists waiting packages held by the caller's household, newest first, 10 per page. Any active holding-household member can reassign or cancel them; stale callbacks revalidate package status and only waiting packages change. Reassignment reuses the alias search with the target package stored in the search state. Both reassign and cancel attempt to delete original recipient notification messages tracked in `package_notifications` and fall back to the neutral no-longer-waiting notice when deletion fails or no reference exists. `hist:open` shows a chooser with received and held-for-others lists. `hist:received:<page>` lists `picked_up` packages where the caller's household is the recipient household, newest `picked_up_at` first; `hist:held:<page>` lists `picked_up` packages where the caller's household is the holding household. Lists are household-scoped, show 10 per page, and revalidate active membership on every callback. Received entries resolve the holding household's primary alias with the apartment flat as fallback when the household is inactive; held entries use the package's `recipient_label` snapshot. `cancelled` packages and waiting packages are not shown in history.
 
-### 5.6 Pause, departure, deletion, and recovery
+### 5.6 Help and support tickets
+
+Active members use `/help` or the main-menu `🆘 Help` button. Support fails closed when `support_settings.group_chat_id` is unset. The organizer creates a private group containing only themselves and the bot and sends `/support_group` there; the bot verifies the sender's numeric organizer ID, an active organizer membership, and `getChatMemberCount === 2` (organizer + bot, with the bot as group admin so Telegram counts it), then stores the chat ID. No resident joins or links to the group.
+
+A resident sends text or one photo with optional caption from the `support_new` awaiting state. The bot verifies the support group still has only the organizer and the bot, creates a `support_threads` row, posts the named request (name, flat, text, optional Telegram `file_id`) into the group with a Close button, and maps the bot's group message id in `support_group_messages`. Resident follow-ups post as replies under the same ticket and add another mapping. Only the organizer's replies (Telegram reply to a mapped bot message, text or one photo with optional caption) are relayed to the resident's private chat with Reply and Close buttons. A member count other than 2, or an inactive organizer, pauses delivery and notifies the organizer privately. Message text and image bytes are not persisted by the bot and are never logged; only thread/message ID mappings and timestamps are stored.
+
+Either the resident or organizer can close a ticket. Inactivity auto-closes tickets after 7 days, account deletion or revocation closes them, and cleanup deletes closed ticket metadata 90 days after closure.
+
+### 5.7 Pause, departure, deletion, and recovery
 
 - Pause sets `members.notifications_paused_at`; notifications to that member stop and that member's own alias is hidden from search. Other household members, aliases, and packages are unaffected. Resume clears the value and restores both.
 - Delete/leave removes the member and their alias, notifies remaining active household members, and unlinks the consent record's Telegram ID. If it was the last member, deactivate the household, revoke unused delegated invitations, remove all household aliases, and cancel waiting packages (`status='cancelled'`) with holders notified. Picked-up packages remain under retention.
@@ -214,13 +225,13 @@ An active member issues a 48-hour single-use invitation for another Telegram occ
 - Organizer revocation/alias removal runs as an idempotent CLI task keyed by building, apartment, alias, and an optional Telegram user ID. A member-backed alias revokes that member (invalidating access, removing the alias, revoking unused delegated invitations they issued, notifying remaining active household members, and deactivating the household if last). A non-Telegram alias is deleted directly and remaining active household members are notified.
 - Administrative changes remain idempotent CLI tasks guarded by the organizer token.
 
-### 5.7 Retention
+### 5.8 Retention
 
 A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and cancelled packages as household history until their household is deleted, deletes invitations after 90 days, redacted security logs after 90 days, expired `state_entries`, abandoned pending households with no open invitation, and sweeps orphans including `package_notifications` for terminal or missing packages. Waiting packages are kept while open. Consent records are retained with policy version and timestamp; account deletion removes their Telegram ID link. There are no notification jobs to retain. Cleanup computes Europe/Berlin time only for display, not for retention arithmetic.
 
 ## 6. Authorization model
 
-- Default deny. Only private-chat updates are processed; group/supergroup updates are ignored.
+- Default deny. Only private-chat updates are processed, except the organizer-only support group. Group/supergroup updates are ignored unless the chat ID matches `support_settings.group_chat_id`; support group binding and replies additionally require the organizer's numeric Telegram user ID, and every ticket post re-checks that the group has exactly 2 members and that the organizer is still an active member.
 - Trust the Telegram user identity because the platform authenticated the update, never because of a display name or user-supplied field.
 - On every command and callback: load active membership server-side and verify building, household and resource scope. Callback payloads are untrusted identifiers, not permissions; parse and format `area:action:id` in one module.
 - Directory search returns active aliases of active households in the caller's building, excludes the caller's own household, requires at least 2 characters, caps at 5 results, and shows flat only for duplicate displayed names. Each Telegram member's own alias is non-deletable; non-member aliases are removable.
@@ -254,6 +265,7 @@ A UTC schedule runs `tasks/cleanup.js` (e.g. hourly). It keeps picked-up and can
 | T16 | Data loss | No backups | Loss of pilot data | Accepted and documented; re-provision path | Unrecoverable loss remains possible |
 | T17 | Platform trust | Telegram / runtime access | Metadata exposure | Stated in privacy notice; not sold as E2E or anonymous | Trust in Telegram and organizer remains |
 | T18 | Organizer Telegram account compromise | Stolen organizer session or device | Operator capabilities, invitation token exposure | Numeric organizer gate re-checked on every update; Telegram account security; invitation tokens exist in organizer chat history | Accepted for single-organizer pilot; Telegram account security and organizer chat history are trusted |
+| T19 | Support content exposure to non-organizers | Extra member added to support group | Resident support text/photo seen by an unintended person | Bot verifies the group has exactly 2 members and the organizer is active before binding and before every ticket/relay; no invite link is created or shared; keeps no content in DB; replies from non-organizers ignored | A person already in the group at the moment before a ticket post can see it until the next check; organizer must keep the group limited to themselves and the bot |
 
 ## 8. Testing strategy
 

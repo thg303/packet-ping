@@ -46,10 +46,12 @@ test('renders settings values and the alias menu without HTML', () => {
     organizerContact: 'Organizer',
     organizerTelegramUsername: 'Organizer_1',
     organizerTelegramUserId: 900,
+    supportGroupChatId: -100123,
   });
   assert.match(settings.text, /Privacy URL: https:\/\/example\.test\/privacy/);
   assert.match(settings.text, /Organizer username: @Organizer_1/);
   assert.match(settings.text, /Organizer user ID: 900/);
+  assert.match(settings.text, /Support group chat ID: -100123/);
 
   const menu = adminAliasMenuScreen();
   const callbacks = menu.reply_markup.inline_keyboard.flat().map((button) => button.callback_data);
@@ -69,9 +71,17 @@ test('parses settings fields with existing operator input rules', () => {
   assert.deepEqual(adminSettingsInput(4, '123456'), {
     organizerTelegramUserId: 123456,
   });
+  assert.deepEqual(adminSettingsInput(5, ' -100123 '), {
+    supportGroupChatId: -100123,
+  });
+  assert.deepEqual(adminSettingsInput(5, '0'), { supportGroupChatId: null });
   assert.throws(
     () => adminSettingsInput(4, '12.5'),
     (error) => error.code === 'INVALID_INPUT' && error.field === 'organizerTelegramUserId',
+  );
+  assert.throws(
+    () => adminSettingsInput(5, '100'),
+    (error) => error.code === 'INVALID_INPUT' && error.field === 'supportGroupChatId',
   );
 });
 

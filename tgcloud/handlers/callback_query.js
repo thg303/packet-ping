@@ -20,6 +20,7 @@ import {
   accountDeleteConfirmScreen,
   accountDeletedScreen,
   accountScreen,
+  helpScreen,
   historyMenuScreen,
   historyScreen,
   heldPackagesScreen,
@@ -47,6 +48,9 @@ import {
   pickupTimesEditScreen,
   receivedScreen,
   sentScreen,
+  supportClosedScreen,
+  supportPromptScreen,
+  supportUnavailableScreen,
 } from '../lib/domain/screens.js';
 import { writeLog } from '../lib/log.js';
 import {
@@ -88,6 +92,16 @@ import {
 } from '../lib/store/packages.js';
 import { getPickupInfo, removePickupNote } from '../lib/store/pickup.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
+import {
+  closeSupportThread,
+  closeSupportThreadsForMember,
+  getSupportThread,
+} from '../lib/store/support.js';
+import { getSupportGroupChatId } from '../lib/store/supportSettings.js';
+import {
+  clearSupportGroupTicketKeyboard,
+  handleSupportGroupCloseCallback,
+} from '../lib/supportFlow.js';
 import {
   getHoldingPlanForHousehold,
   getPlanForPackage,
@@ -1024,6 +1038,60 @@ async function handleHistoryCallback(parsed, query, ctx, telegramUserId, fallbac
   );
 }
 
+async function handleSupportCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
+    return editScreen(query, ctx, invitationInvalidScreen(fallbackLanguage), 'invitation_invalid', {
+      ...fields,
+      language: fallbackLanguage,
+    });
+  }
+  const member = auth.member;
+  const language = member.language;
+  const memberFields = { ...fields, language };
+  const configured = (await getSupportGroupChatId()) !== null;
+
+  if (parsed.key === 'support:open') {
+    return editScreen(query, ctx, helpScreen(language, { configured }), 'help', memberFields);
+  }
+  if (parsed.key === 'support:new') {
+    if (!configured) {
+      return editScreen(query, ctx, supportUnavailableScreen(language), 'support_unavailable', memberFields);
+    }
+    await setAwaiting(telegramUserId, { state: 'support_new' });
+    return editScreen(query, ctx, supportPromptScreen(language), 'support_prompt', memberFields);
+  }
+
+  const thread = await getSupportThread(parsed.id);
+  if (!thread || thread.memberId !== member.id || thread.buildingId !== member.buildingId) {
+    return editScreen(query, ctx, supportUnavailableScreen(language), 'support_unavailable', memberFields);
+  }
+  if (parsed.key === 'support:reply') {
+    if (thread.status !== 'open') {
+      return editScreen(query, ctx, supportClosedScreen(language), 'support_closed', memberFields);
+    }
+    await setAwaiting(telegramUserId, {
+      state: `support_reply:${thread.id}`,
+      threadId: thread.id,
+    });
+    return editScreen(
+      query,
+      ctx,
+      supportPromptScreen(language, { reply: true }),
+      'support_reply_prompt',
+      memberFields,
+    );
+  }
+  if (parsed.key === 'support:close') {
+    const closed = await closeSupportThread(thread.id, 'resident', new Date());
+    if (closed && ctx?.update) await clearSupportGroupTicketKeyboard(thread);
+    return editScreen(query, ctx, supportClosedScreen(language), 'support_closed', memberFields);
+  }
+
+  writeLog('callback_unhandled', { ...memberFields, outcome: 'ignored' });
+  return ctx?.update ? null : { ignored: true };
+}
+
 async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields) {
   const auth = await requireMember(telegramUserId);
   const member = auth.ok ? auth.member : null;
@@ -1037,6 +1105,7 @@ async function handleAccountCallback(parsed, query, ctx, telegramUserId, fallbac
     }
     const language = member.language;
     const result = await deleteMemberAccount({ member, now: new Date() });
+    await closeSupportThreadsForMember(member.id, 'account_deleted', new Date());
     await clearAwaiting(telegramUserId);
     await clearPendingInvitation(telegramUserId);
     await clearSearchResults(telegramUserId);
@@ -1156,6 +1225,11 @@ export default async function handleCallbackQuery(query, ctx = {}) {
   }
 
   if (chatType !== 'private') {
+    if (parsed?.key === 'support:close') {
+      await handleSupportGroupCloseCallback(query, parsed, ctx);
+      await answer();
+      return null;
+    }
     await answer();
     writeLog('callback_ignored', { chat_type: chatType, outcome: 'ignored' });
     return null;
@@ -1221,6 +1295,9 @@ export default async function handleCallbackQuery(query, ctx = {}) {
     }
     if (parsed.area === 'acct') {
       return await handleAccountCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
+    }
+    if (parsed.area === 'support') {
+      return await handleSupportCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);
     }
     if (parsed.area === 'legal') {
       return await handleLegalCallback(parsed, query, ctx, telegramUserId, fallbackLanguage, fields);

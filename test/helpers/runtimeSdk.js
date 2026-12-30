@@ -14,6 +14,10 @@ const state = {
   photoResult: { photo: [] },
   deleteError: null,
   sendMessageError: null,
+  supportGroupMemberCount: 2,
+  supportGroupAdministrators: [],
+  supportGroupOrganizerStatus: 'administrator',
+  supportGroupBotStatus: 'member',
 };
 
 export function resetRuntimeSdk({
@@ -22,6 +26,10 @@ export function resetRuntimeSdk({
   photoResult = { photo: [] },
   deleteError = null,
   sendMessageError = null,
+  supportGroupMemberCount = 2,
+  supportGroupAdministrators = [],
+  supportGroupOrganizerStatus = 'administrator',
+  supportGroupBotStatus = 'member',
 } = {}) {
   state.sentMessages = [];
   state.editedMessages = [];
@@ -38,6 +46,10 @@ export function resetRuntimeSdk({
   state.photoResult = photoResult;
   state.deleteError = deleteError;
   state.sendMessageError = sendMessageError;
+  state.supportGroupMemberCount = supportGroupMemberCount;
+  state.supportGroupAdministrators = supportGroupAdministrators;
+  state.supportGroupOrganizerStatus = supportGroupOrganizerStatus;
+  state.supportGroupBotStatus = supportGroupBotStatus;
 }
 
 function unavailable() {
@@ -87,7 +99,19 @@ export const api = {
     return true;
   },
   async getMe() {
-    return { username: 'paketping_test_bot' };
+    return { id: 999, username: 'paketping_test_bot' };
+  },
+  async getChatMemberCount() {
+    return state.supportGroupMemberCount;
+  },
+  async getChatAdministrators() {
+    return state.supportGroupAdministrators;
+  },
+  async getChatMember({ user_id: userId }) {
+    if (userId === 999) {
+      return { status: state.supportGroupBotStatus, user: { id: 999, is_bot: true } };
+    }
+    return { status: state.supportGroupOrganizerStatus, user: { id: userId, is_bot: false } };
   },
   async getFileContent() {
     return new Uint8Array([1, 2, 3]);

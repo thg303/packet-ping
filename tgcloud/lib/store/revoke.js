@@ -12,6 +12,7 @@ import { OperatorError } from '../domain/operator-error.js';
 import { classifyRevocation } from '../domain/revoke.js';
 import { deactivateHouseholdIfEmpty } from './households.js';
 import { findActiveUnpausedMembers } from './members.js';
+import { closeSupportThreadsForMember } from './support.js';
 
 async function findMemberById(householdId, memberId) {
   return db.select().from(members).where(and(
@@ -97,6 +98,7 @@ async function revokeAliasMember({ alias, member, household, now }) {
     isNull(invitations.consumedAt),
     isNull(invitations.revokedAt),
   )).run();
+  await closeSupportThreadsForMember(member.id, 'revoked', now);
 
   const deactivation = await deactivateHouseholdIfEmpty({
     householdId: household.id,

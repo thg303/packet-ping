@@ -6,6 +6,7 @@ import {
   getOrganizerTelegramUserId,
 } from '../lib/store/operatorSettings.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
+import { getSupportGroupChatId } from '../lib/store/supportSettings.js';
 
 export default async function operatorSettings() {
   try {
@@ -14,6 +15,7 @@ export default async function operatorSettings() {
       organizerContact: await getOrganizerContact(),
       organizerTelegramUsername: await getOrganizerTelegramUsername(),
       organizerTelegramUserId: await getOrganizerTelegramUserId(),
+      supportGroupChatId: await getSupportGroupChatId(),
     };
     writeLog('operator.settings', { operation: 'read', outcome: 'completed' });
     return settings;

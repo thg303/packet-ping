@@ -4,6 +4,7 @@ import { invalidInput } from './operator-error.js';
 import { key, text } from './operator-input.js';
 import { validateOrganizerInput } from './organizer.js';
 import { validatePolicyUrlInput } from './policy-url.js';
+import { parseSupportGroupChatIdText } from './support.js';
 
 export function isAdminSender({
   chatType,
@@ -35,6 +36,7 @@ export const SETTING_FIELDS = Object.freeze({
   2: 'privacyPolicyUrl',
   3: 'organizerTelegramUsername',
   4: 'organizerTelegramUserId',
+  5: 'supportGroupChatId',
 });
 
 const FIELD_PROMPTS = {
@@ -42,6 +44,7 @@ const FIELD_PROMPTS = {
   2: 'Send the HTTPS privacy policy URL (up to 500 characters). Use /cancel to stop.',
   3: 'Send the organizer Telegram username (5 to 32 letters, digits, or underscores).',
   4: 'Send the organizer Telegram user ID as a positive integer.',
+  5: 'Send the support group chat ID (negative integer), or 0 to clear.',
 };
 
 const ERROR_MESSAGES = {
@@ -116,12 +119,14 @@ export function adminSettingsScreen(settings) {
       `Organizer contact: ${settings.organizerContact ?? '(not set)'}`,
       `Organizer username: ${username}`,
       `Organizer user ID: ${settings.organizerTelegramUserId ?? '(not set)'}`,
+      `Support group chat ID: ${settings.supportGroupChatId ?? '(not set)'}`,
     ].join('\n'),
     reply_markup: keyboard([
       [button('Organizer contact', 'adm:sfield:1')],
       [button('Privacy URL', 'adm:sfield:2')],
       [button('Organizer username', 'adm:sfield:3')],
       [button('Organizer user ID', 'adm:sfield:4')],
+      [button('Support group', 'adm:sfield:5')],
       [button('Back', 'adm:home'), button('Close', 'adm:close')],
     ]),
   };
@@ -172,6 +177,7 @@ export function adminSettingsInput(fieldId, rawText) {
   if (id === 1) return validateOperatorContactInput({ organizerContact: rawText });
   if (id === 2) return validatePolicyUrlInput({ privacyPolicyUrl: rawText });
   if (id === 3) return validateOrganizerInput({ organizerTelegramUsername: rawText });
+  if (id === 5) return parseSupportGroupChatIdText(rawText);
   const trimmed = typeof rawText === 'string' ? rawText.trim() : '';
   if (!/^[1-9][0-9]*$/.test(trimmed)) throw invalidInput('organizerTelegramUserId');
   return validateOrganizerInput({ organizerTelegramUserId: Number(trimmed) });

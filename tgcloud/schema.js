@@ -80,6 +80,44 @@ export const operatorSettings = table('operator_settings', {
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
 });
 
+export const supportSettings = table('support_settings', {
+  id: integer('id').primaryKey(),
+  groupChatId: integer('group_chat_id'),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+});
+
+export const supportThreads = table('support_threads', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  memberId: integer('member_id').notNull(),
+  householdId: integer('household_id').notNull(),
+  buildingId: integer('building_id').notNull(),
+  telegramUserId: integer('telegram_user_id').notNull(),
+  privateChatId: integer('private_chat_id').notNull(),
+  language: text('language').notNull(),
+  status: text('status').notNull(),
+  groupChatId: integer('group_chat_id').notNull(),
+  groupMessageId: integer('group_message_id'),
+  createdAt: createdAt(),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
+  closedAt: integer('closed_at', { mode: 'timestamp' }),
+  closedReason: text('closed_reason'),
+}, (t) => ({
+  statusIdx: index('idx_support_threads_status').on(t.status),
+  memberIdx: index('idx_support_threads_member').on(t.memberId),
+}));
+
+export const supportGroupMessages = table('support_group_messages', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  threadId: integer('thread_id').notNull(),
+  groupChatId: integer('group_chat_id').notNull(),
+  groupMessageId: integer('group_message_id').notNull(),
+  createdAt: createdAt(),
+}, (t) => ({
+  threadIdx: index('idx_support_group_messages_thread').on(t.threadId),
+  messageIdx: uniqueIndex('uidx_support_group_messages_message')
+    .on(t.groupChatId, t.groupMessageId),
+}));
+
 export const provisioningDrafts = table('provisioning_drafts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   telegramUserId: integer('telegram_user_id').notNull(),

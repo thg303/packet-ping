@@ -1,1 +1,1 @@
-export const CONSENT_POLICY_VERSION = '2026-12-19';
+export const CONSENT_POLICY_VERSION = '2026-12-30';

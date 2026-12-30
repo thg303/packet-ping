@@ -37,7 +37,13 @@ import { writeLog } from './log.js';
 import { clearAdminState, getAdminState, setAdminState } from './store/adminState.js';
 import { deleteProvisioningDraft, getProvisioningDraft, saveProvisioningDraft } from './store/provisioningDrafts.js';
 import { getOrganizerTelegramUserId } from './store/operatorSettings.js';
-import { configureContact, configureOrganizer, configurePolicyUrl, readOperatorSettings } from './operator/settings.js';
+import {
+  configureContact,
+  configureOrganizer,
+  configurePolicyUrl,
+  configureSupportGroup,
+  readOperatorSettings,
+} from './operator/settings.js';
 import { provisionFromInput } from './operator/provisioning.js';
 import { listAliases, runAliasAction } from './operator/aliases.js';
 import { issueInvitations } from './operator/invitations.js';
@@ -269,6 +275,8 @@ async function advanceSettingsText(telegramUserId, chatId, text, state, ctx) {
     await configureContact(input);
   } else if (fieldId === 2) {
     await configurePolicyUrl(input);
+  } else if (fieldId === 5) {
+    await configureSupportGroup(input);
   } else {
     await configureOrganizer(input);
   }

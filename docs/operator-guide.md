@@ -44,7 +44,20 @@ Check the stored values at any time with:
 npx tgcloud run tasks/operatorSettings '{}'
 ```
 
-`operatorSettings` prints `privacyPolicyUrl`, `organizerContact`, `organizerTelegramUsername`, and `organizerTelegramUserId` (`null` when unset). `operatorWipe '{ "keepSettings": true }'` keeps these settings, including the organizer username and organizer user ID; the default wipe removes them.
+`operatorSettings` prints `privacyPolicyUrl`, `organizerContact`, `organizerTelegramUsername`, `organizerTelegramUserId`, and `supportGroupChatId` (`null` when unset). `operatorWipe '{ "keepSettings": true }'` keeps these settings, including the organizer username, organizer user ID, and support group ID; the default wipe removes them.
+
+### Support group
+
+Support requests from residents are relayed to a private Telegram group that must contain only the organizer and the bot. Add the bot to that group and, from your account, send `/support_group` in the group. The bot checks that the organizer is still an active member and that Telegram reports exactly 2 members (organizer + bot). Keep the bot as a group administrator so Telegram counts it. It then stores the chat ID; no invite link is created or shared.
+
+You can also set or clear the chat ID with the CLI or `/admin` Settings:
+
+```sh
+npx tgcloud run tasks/operatorSupportGroup '{ "supportGroupChatId": -1001234567890 }'
+npx tgcloud run tasks/operatorSupportGroup '{ "supportGroupChatId": null }'
+```
+
+Reply in the support group by using Telegram's reply function on the bot's ticket message. Only replies from the configured organizer are relayed to the resident. Remove any extra group member immediately: before every ticket post or relay the bot re-checks that the group has exactly 2 members and an active organizer; otherwise it pauses delivery. To inspect a mismatch, send `/support_group_info` in the group; the bot sends the organizer a private diagnostic with the member count, bot identity, and administrator names. Telegram's Bot API cannot list regular non-admin members by name, so check the group member list in Telegram if the count is higher than the listed administrators plus the bot.
 
 ### Organizer Telegram admin
 

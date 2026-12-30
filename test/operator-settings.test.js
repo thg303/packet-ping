@@ -39,6 +39,7 @@ test('returns the stored privacy URL, organizer contact, organizer username, and
     organizerContact: 'Organizer, organizer@example.test',
     organizerTelegramUsername: 'Organizer_1',
     organizerTelegramUserId: 7001,
+    supportGroupChatId: null,
   });
 });
 
@@ -50,5 +51,6 @@ test('returns nulls when nothing is configured', async () => {
     organizerContact: null,
     organizerTelegramUsername: null,
     organizerTelegramUserId: null,
+    supportGroupChatId: null,
   });
 });

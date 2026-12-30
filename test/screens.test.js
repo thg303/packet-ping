@@ -137,6 +137,9 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
           { text: '⚙️ Account', callback_data: 'acct:open' },
           { text: '🔒 Privacy and legal', callback_data: 'legal:open' },
         ],
+        [
+          { text: '🆘 Help', callback_data: 'support:open' },
+        ],
       ],
     },
   });

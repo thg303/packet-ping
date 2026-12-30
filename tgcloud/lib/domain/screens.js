@@ -151,6 +151,78 @@ export function mainMenuScreen(language, name, flat) {
         button(language, 'menu_account_button', 'acct:open'),
         button(language, 'menu_legal_button', 'legal:open'),
       ],
+      [button(language, 'menu_help_button', 'support:open')],
+    ]),
+  };
+}
+
+export function helpScreen(language, { configured = false } = {}) {
+  return {
+    text: translate(language, configured ? 'help_text' : 'help_unavailable_text', translations),
+    reply_markup: keyboard([
+      ...(configured ? [[button(language, 'support_ask_button', 'support:new')]] : []),
+      [button(language, 'history_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function supportUnavailableScreen(language) {
+  return {
+    text: translate(language, 'support_unavailable_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'history_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function supportPromptScreen(language, { reply = false } = {}) {
+  return {
+    text: translate(
+      language,
+      reply ? 'support_reply_prompt_text' : 'support_prompt_text',
+      translations,
+    ),
+  };
+}
+
+export function supportSentScreen(language, threadId) {
+  return {
+    text: translate(language, 'support_sent_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'support_close_button', formatCallbackData('support:close', threadId))],
+      [button(language, 'history_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function supportReplySentScreen(language, threadId) {
+  return {
+    text: translate(language, 'support_reply_sent_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'support_close_button', formatCallbackData('support:close', threadId))],
+      [button(language, 'history_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function supportClosedScreen(language) {
+  return {
+    text: translate(language, 'support_closed_text', translations),
+    reply_markup: keyboard([
+      [button(language, 'history_back_button', 'menu:main')],
+    ]),
+  };
+}
+
+export function supportReplyScreen(language, message, threadId) {
+  const heading = bold(translate(language, 'support_reply_heading', translations));
+  return {
+    text: message ? `${heading}\n\n${htmlText(language, message)}` : heading,
+    reply_markup: keyboard([
+      [
+        button(language, 'support_reply_button', formatCallbackData('support:reply', threadId)),
+        button(language, 'support_close_button', formatCallbackData('support:close', threadId)),
+      ],
     ]),
   };
 }

@@ -4,6 +4,8 @@ export const INVITATION_RETENTION_SECONDS = 90 * DAY_SECONDS;
 export const SECURITY_LOG_RETENTION_SECONDS = 90 * DAY_SECONDS;
 export const CONSENT_RETENTION_SECONDS = 3 * 365 * DAY_SECONDS;
 export const INACTIVE_RETENTION_SECONDS = CONSENT_RETENTION_SECONDS;
+export const SUPPORT_INACTIVE_SECONDS = 7 * DAY_SECONDS;
+export const SUPPORT_RETENTION_SECONDS = 90 * DAY_SECONDS;
 
 export function retentionCutoffs(now = new Date()) {
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
@@ -16,6 +18,8 @@ export function retentionCutoffs(now = new Date()) {
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
     consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
     inactiveBefore: nowSeconds - INACTIVE_RETENTION_SECONDS,
+    supportInactiveBefore: nowSeconds - SUPPORT_INACTIVE_SECONDS,
+    supportBefore: nowSeconds - SUPPORT_RETENTION_SECONDS,
   };
 }
 
@@ -186,6 +190,53 @@ export function retentionStatements(cutoffs) {
       sql: `DELETE FROM consent_records
         WHERE telegram_user_id IS NULL AND consented_at <= :consentBefore`,
       params: { ':consentBefore': cutoffs.consentBefore },
+    },
+    {
+      name: 'closedInactiveSupportThreads',
+      sql: `UPDATE support_threads
+        SET status = 'closed', closed_at = :nowSeconds, updated_at = :nowSeconds,
+            closed_reason = 'inactive'
+        WHERE status = 'open' AND updated_at <= :supportInactiveBefore`,
+      params: {
+        ':nowSeconds': cutoffs.nowSeconds,
+        ':supportInactiveBefore': cutoffs.supportInactiveBefore,
+      },
+    },
+    {
+      name: 'closedMemberlessSupportThreads',
+      sql: `UPDATE support_threads
+        SET status = 'closed', closed_at = :nowSeconds, updated_at = :nowSeconds,
+            closed_reason = 'member_inactive'
+        WHERE status = 'open'
+          AND NOT EXISTS (
+            SELECT 1 FROM members
+            WHERE members.id = support_threads.member_id
+              AND members.status = 'active'
+          )`,
+      params: { ':nowSeconds': cutoffs.nowSeconds },
+    },
+    {
+      name: 'expiredSupportGroupMessages',
+      sql: `DELETE FROM support_group_messages
+        WHERE NOT EXISTS (
+          SELECT 1 FROM support_threads
+          WHERE support_threads.id = support_group_messages.thread_id
+        ) OR EXISTS (
+          SELECT 1 FROM support_threads
+          WHERE support_threads.id = support_group_messages.thread_id
+            AND support_threads.status = 'closed'
+            AND support_threads.closed_at IS NOT NULL
+            AND support_threads.closed_at <= :supportBefore
+        )`,
+      params: { ':supportBefore': cutoffs.supportBefore },
+    },
+    {
+      name: 'expiredSupportThreads',
+      sql: `DELETE FROM support_threads
+        WHERE status = 'closed'
+          AND closed_at IS NOT NULL
+          AND closed_at <= :supportBefore`,
+      params: { ':supportBefore': cutoffs.supportBefore },
     },
     {
       name: 'expiredState',

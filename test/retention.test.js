@@ -9,6 +9,8 @@ import {
   SECURITY_LOG_RETENTION_SECONDS,
   CONSENT_RETENTION_SECONDS,
   INACTIVE_RETENTION_SECONDS,
+  SUPPORT_INACTIVE_SECONDS,
+  SUPPORT_RETENTION_SECONDS,
   retentionCutoffs,
   retentionStatements,
 } from '../tgcloud/lib/domain/retention.js';
@@ -56,11 +58,15 @@ test('computes UTC retention cutoffs from the Unix epoch', () => {
     securityLogsBefore: nowSeconds - SECURITY_LOG_RETENTION_SECONDS,
     consentBefore: nowSeconds - CONSENT_RETENTION_SECONDS,
     inactiveBefore: nowSeconds - INACTIVE_RETENTION_SECONDS,
+    supportInactiveBefore: nowSeconds - SUPPORT_INACTIVE_SECONDS,
+    supportBefore: nowSeconds - SUPPORT_RETENTION_SECONDS,
   });
   assert.equal(INVITATION_RETENTION_SECONDS, 90 * 24 * 60 * 60);
   assert.equal(SECURITY_LOG_RETENTION_SECONDS, 90 * 24 * 60 * 60);
   assert.equal(CONSENT_RETENTION_SECONDS, 3 * 365 * 24 * 60 * 60);
   assert.equal(INACTIVE_RETENTION_SECONDS, 3 * 365 * 24 * 60 * 60);
+  assert.equal(SUPPORT_INACTIVE_SECONDS, 7 * 24 * 60 * 60);
+  assert.equal(SUPPORT_RETENTION_SECONDS, 90 * 24 * 60 * 60);
 });
 
 test('uses UTC arithmetic across a Europe/Berlin DST change', () => {
@@ -309,5 +315,46 @@ test('deletes notification references for terminal and missing packages but keep
   applyRetention(db);
 
   assert.deepEqual(ids(db, 'package_notifications'), [1]);
+  db.close();
+});
+
+test('closes inactive support threads and deletes closed ticket metadata after 90 days', async () => {
+  const db = await createDb();
+  seedHouseholds(db);
+  db.exec(`
+    INSERT INTO members
+      (id, telegram_user_id, private_chat_id, household_id, building_id, status,
+       language, joined_at)
+    VALUES (1, 101, 101, 1, 1, 'active', 'de', ${ago(100)});
+    INSERT INTO support_threads
+      (id, member_id, household_id, building_id, telegram_user_id, private_chat_id,
+       language, status, group_chat_id, group_message_id, created_at, updated_at,
+       closed_at, closed_reason)
+    VALUES
+      (1, 1, 1, 1, 101, 101, 'de', 'open', -1001, 10, ${ago(10)}, ${ago(8)}, NULL, NULL),
+      (2, 1, 1, 1, 101, 101, 'de', 'open', -1001, 11, ${ago(10)}, ${ago(1)}, NULL, NULL),
+      (3, 1, 1, 1, 101, 101, 'de', 'closed', -1001, 12, ${ago(200)}, ${ago(100)}, ${ago(91)}, 'resident'),
+      (4, 1, 1, 1, 101, 101, 'de', 'closed', -1001, 13, ${ago(200)}, ${ago(100)}, ${ago(89)}, 'resident'),
+      (5, 999, 1, 1, 102, 102, 'de', 'open', -1001, 14, ${ago(2)}, ${ago(1)}, NULL, NULL);
+    INSERT INTO support_group_messages
+      (id, thread_id, group_chat_id, group_message_id, created_at)
+    VALUES
+      (1, 3, -1001, 12, ${ago(200)}),
+      (2, 4, -1001, 13, ${ago(200)}),
+      (3, 999, -1001, 15, ${ago(200)});
+  `);
+
+  applyRetention(db);
+
+  const threads = db.prepare(`
+    SELECT id, status, closed_reason FROM support_threads ORDER BY id
+  `).all();
+  assert.deepEqual(threads.map((row) => row.id), [1, 2, 4, 5]);
+  assert.equal(threads.find((row) => row.id === 1).status, 'closed');
+  assert.equal(threads.find((row) => row.id === 1).closed_reason, 'inactive');
+  assert.equal(threads.find((row) => row.id === 2).status, 'open');
+  assert.equal(threads.find((row) => row.id === 5).status, 'closed');
+  assert.equal(threads.find((row) => row.id === 5).closed_reason, 'member_inactive');
+  assert.deepEqual(ids(db, 'support_group_messages'), [2]);
   db.close();
 });

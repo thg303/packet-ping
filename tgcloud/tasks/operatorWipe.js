@@ -4,7 +4,11 @@ import { asOperatorError } from '../lib/domain/operator-error.js';
 import { writeLog } from '../lib/log.js';
 
 const INTERNAL_TABLE_PREFIX = 'sqlite_';
-const SETTINGS_TABLES = new Set(['privacy_policy_settings', 'operator_settings']);
+const SETTINGS_TABLES = new Set([
+  'privacy_policy_settings',
+  'operator_settings',
+  'support_settings',
+]);
 
 async function tableNames() {
   const rows = await db.all(

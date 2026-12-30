@@ -7,6 +7,7 @@ import {
   handleAdminPhoto,
   handleAdminText,
 } from '../lib/adminFlow.js';
+import { addressLabelFor } from '../lib/domain/address-label.js';
 import { requireMember } from '../lib/auth.js';
 import {
   HTML_PARSE_MODE,
@@ -28,14 +29,26 @@ import {
   consentScreen,
   fallbackScreen,
   flatConfirmScreen,
+  helpScreen,
   householdScreen,
   invitationInvalidScreen,
   mainMenuScreen,
   pickupScreen,
   privacyPolicyUnavailableScreen,
   searchResultsScreen,
+  supportClosedScreen,
+  supportPromptScreen,
+  supportReplySentScreen,
+  supportSentScreen,
+  supportUnavailableScreen,
 } from '../lib/domain/screens.js';
 import { parseStartMessage } from '../lib/domain/start.js';
+import {
+  parseHelpCommand,
+  parseSupportGroupCommand,
+  parseSupportGroupInfoCommand,
+  validateSupportMessage,
+} from '../lib/domain/support.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { clearAdminState } from '../lib/store/adminState.js';
 import { getHouseholdFlat } from '../lib/store/households.js';
@@ -71,6 +84,21 @@ import {
   getOrganizerTelegramUserId,
 } from '../lib/store/operatorSettings.js';
 import { getPrivacyPolicyUrl } from '../lib/store/policySettings.js';
+import {
+  closeSupportThread,
+  createSupportThread,
+  getSupportThread,
+  setSupportThreadGroupMessage,
+} from '../lib/store/support.js';
+import { getSupportGroupChatId } from '../lib/store/supportSettings.js';
+import {
+  configuredAdminOnlyGroup,
+  handleSupportGroupCommand,
+  handleSupportGroupInfoCommand,
+  handleSupportGroupMessage,
+  postSupportFollowupToGroup,
+  postSupportRequestToGroup,
+} from '../lib/supportFlow.js';
 import { sendPlanPhoto } from '../lib/telegram.js';
 
 function errorName(error) {
@@ -268,6 +296,254 @@ async function showMainMenu(chatId, telegramUserId, fallbackLanguage, chatType, 
   }, event, { chat_type: chatType, language: member.language }, ctx);
 }
 
+async function handleHelpCommand(command, chatType, ctx) {
+  try {
+    const auth = await requireMember(command.telegramUserId);
+    if (!auth.ok) {
+      return sendInvitationInvalid(command.chatId, command.language, {
+        chat_type: chatType,
+        language: command.language,
+      }, ctx);
+    }
+    const language = auth.member.language;
+    const configured = (await getSupportGroupChatId()) !== null;
+    return sendReply({
+      chatId: command.chatId,
+      ...helpScreen(language, { configured }),
+    }, 'help', { chat_type: chatType, language }, ctx);
+  } catch (error) {
+    writeLog('message_ignored', {
+      chat_type: chatType,
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return null;
+  }
+}
+
+function parseSupportReplyThreadId(awaiting) {
+  if (Number.isSafeInteger(awaiting?.threadId) && awaiting.threadId > 0) return awaiting.threadId;
+  if (typeof awaiting?.state !== 'string') return null;
+  const match = /^support_reply:([1-9][0-9]*)$/.exec(awaiting.state);
+  if (!match) return null;
+  const id = Number(match[1]);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+async function supportContentFromMessage(message) {
+  const hasPhoto = Array.isArray(message?.photo) && message.photo.length > 0;
+  let fileId = null;
+  if (hasPhoto) {
+    try {
+      fileId = selectPlanPhotoSize(message.photo)?.fileId ?? null;
+    } catch {
+      return { invalid: true, hasPhoto, fileId: null, text: null };
+    }
+  }
+  const text = hasPhoto ? (message.caption ?? null) : message.text;
+  return { invalid: false, hasPhoto, fileId, text };
+}
+
+async function handleSupportAwaiting(message, chatType, ctx) {
+  if (chatType !== 'private') return { handled: false, reply: null };
+  const chatId = message?.chat?.id;
+  const telegramUserId = message?.from?.id;
+  if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(telegramUserId)) {
+    return { handled: false, reply: null };
+  }
+  const awaiting = await getAwaiting(telegramUserId);
+  const isNew = awaiting?.state === 'support_new';
+  const threadId = isNew ? null : parseSupportReplyThreadId(awaiting);
+  if (!isNew && threadId === null) return { handled: false, reply: null };
+
+  const fallbackLanguage = resolveLanguage(message.from?.language_code);
+  const auth = await requireMember(telegramUserId);
+  if (!auth.ok) {
+    await clearAwaiting(telegramUserId);
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        ...fallbackScreen(fallbackLanguage),
+      }, 'fallback', { chat_type: chatType, language: fallbackLanguage }, ctx),
+    };
+  }
+  const member = auth.member;
+  const language = member.language;
+  const fields = { chat_type: chatType, language };
+
+  const content = await supportContentFromMessage(message);
+  if (content.invalid) {
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        text: translate(language, 'support_invalid_text', translations),
+      }, 'support_invalid', fields, ctx),
+    };
+  }
+  if (!content.hasPhoto && typeof content.text !== 'string') {
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        text: translate(language, 'support_invalid_text', translations),
+      }, 'support_invalid', fields, ctx),
+    };
+  }
+  const validation = validateSupportMessage({
+    text: content.text,
+    hasPhoto: content.hasPhoto,
+  });
+  if (!validation.ok) {
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        text: translate(language, validation.errorKey, translations),
+      }, 'support_invalid', fields, ctx),
+    };
+  }
+
+  if (!ctx?.update) {
+    const text = translate(
+      language,
+      isNew ? 'support_sent_text' : 'support_reply_sent_text',
+      translations,
+    );
+    return {
+      handled: true,
+      reply: await sendReply({ chatId, text }, isNew ? 'support_sent' : 'support_reply_sent', fields, ctx),
+    };
+  }
+
+  const limit = await checkActionRateLimit('support', member.id);
+  if (!limit.allowed) {
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        text: translate(language, 'support_rate_limited', translations),
+      }, 'support_rate_limited', fields, ctx),
+    };
+  }
+
+  const name = await getMemberAliasLabel(member.id, member.householdId);
+  const flatSource = await getHouseholdFlat(member.householdId);
+  const flat = addressLabelFor('en', flatSource);
+
+  if (isNew) {
+    const groupChatId = await configuredAdminOnlyGroup();
+    if (groupChatId === null || !name || !flat) {
+      await clearAwaiting(telegramUserId);
+      return {
+        handled: true,
+        reply: await sendReply({
+          chatId,
+          ...supportUnavailableScreen(language),
+        }, 'support_unavailable', fields, ctx),
+      };
+    }
+    const thread = await createSupportThread({ member, language, groupChatId });
+    if (!thread) {
+      await clearAwaiting(telegramUserId);
+      return {
+        handled: true,
+        reply: await sendReply({
+          chatId,
+          ...supportUnavailableScreen(language),
+        }, 'support_unavailable', fields, ctx),
+      };
+    }
+    const posted = await postSupportRequestToGroup({
+      threadId: thread.id,
+      groupChatId,
+      name,
+      flat,
+      text: validation.value,
+      fileId: content.fileId,
+    });
+    if (!posted.ok) {
+      await closeSupportThread(thread.id, 'delivery_failed', new Date());
+      await clearAwaiting(telegramUserId);
+      return {
+        handled: true,
+        reply: await sendReply({
+          chatId,
+          ...supportUnavailableScreen(language),
+        }, 'support_unavailable', fields, ctx),
+      };
+    }
+    if (posted.messageId !== null) {
+      await setSupportThreadGroupMessage({ threadId: thread.id, groupMessageId: posted.messageId });
+    }
+    await clearAwaiting(telegramUserId);
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        ...supportSentScreen(language, thread.id),
+      }, 'support_sent', fields, ctx),
+    };
+  }
+
+  const thread = await getSupportThread(threadId);
+  if (!thread || thread.memberId !== member.id || thread.buildingId !== member.buildingId) {
+    await clearAwaiting(telegramUserId);
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        ...supportUnavailableScreen(language),
+      }, 'support_unavailable', fields, ctx),
+    };
+  }
+  if (thread.status !== 'open') {
+    await clearAwaiting(telegramUserId);
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        ...supportClosedScreen(language),
+      }, 'support_closed', fields, ctx),
+    };
+  }
+  if (!name || !flat) {
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        ...supportUnavailableScreen(language),
+      }, 'support_unavailable', fields, ctx),
+    };
+  }
+  const posted = await postSupportFollowupToGroup({
+    thread,
+    groupChatId: thread.groupChatId,
+    name,
+    flat,
+    text: validation.value,
+    fileId: content.fileId,
+  });
+  if (!posted.ok) {
+    return {
+      handled: true,
+      reply: await sendReply({
+        chatId,
+        ...supportUnavailableScreen(language),
+      }, 'support_unavailable', fields, ctx),
+    };
+  }
+  await clearAwaiting(telegramUserId);
+  return {
+    handled: true,
+    reply: await sendReply({
+      chatId,
+      ...supportReplySentScreen(language, thread.id),
+    }, 'support_reply_sent', fields, ctx),
+  };
+}
+
 async function handleStart(start, chatType, ctx) {
   const fields = { chat_type: chatType, language: start.language };
   try {
@@ -380,6 +656,8 @@ async function handleFreeText(message, chatType, ctx) {
   try {
     const adminReply = await handleAdminText(message, chatType, ctx);
     if (adminReply.handled) return adminReply.reply;
+    const supportReply = await handleSupportAwaiting(message, chatType, ctx);
+    if (supportReply.handled) return supportReply.reply;
     const awaiting = await getAwaiting(telegramUserId);
     if (awaiting?.state === 'name') {
       const language = awaiting.language ?? fallbackLanguage;
@@ -861,7 +1139,21 @@ export default async function handleMessage(message, ctx = {}) {
   if (Array.isArray(message?.photo)) {
     const adminPhoto = await handleAdminPhoto(message, chatType, ctx);
     if (adminPhoto.handled) return adminPhoto.reply;
+    const supportPhoto = await handleSupportAwaiting(message, chatType, ctx);
+    if (supportPhoto.handled) return supportPhoto.reply;
+    if (chatType === 'group' || chatType === 'supergroup') {
+      await handleSupportGroupMessage(message, ctx);
+      return null;
+    }
     return handleOrganizerPhoto(message, chatType, ctx);
+  }
+  const supportGroupCommand = parseSupportGroupCommand(message);
+  if (supportGroupCommand) return handleSupportGroupCommand(supportGroupCommand, ctx);
+  const supportGroupInfo = parseSupportGroupInfoCommand(message);
+  if (supportGroupInfo) return handleSupportGroupInfoCommand(supportGroupInfo, message, ctx);
+  if (chatType === 'group' || chatType === 'supergroup') {
+    await handleSupportGroupMessage(message, ctx);
+    return null;
   }
   const start = parseStartMessage(message);
   if (start) {
@@ -892,6 +1184,12 @@ export default async function handleMessage(message, ctx = {}) {
   if (languageCommand) {
     await clearAdminState(languageCommand.telegramUserId);
     return handleLanguage(languageCommand, chatType, ctx);
+  }
+
+  const helpCommand = parseHelpCommand(message);
+  if (helpCommand) {
+    await clearAdminState(helpCommand.telegramUserId);
+    return handleHelpCommand(helpCommand, chatType, ctx);
   }
 
   return handleFreeText(message, chatType, ctx);

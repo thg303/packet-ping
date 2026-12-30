@@ -46,8 +46,13 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 | `/menu` | Show the main menu | Show `main_menu` as a new message. Also clears any pending text input. |
 | `/cancel` | Cancel text input | Clears any pending text input and shows `main_menu`. |
 | `/language` | Change language | `/language` or `/language <code>` shows the language options; a valid supported code changes the member's language. |
+| `/help` | Help and support | Active members see the `help` screen. If support is configured, it offers the `support_prompt` flow; otherwise it shows the unavailable notice. |
 
 The former `/aliases`, `/alias`, `/pickup`, and `/invite` text commands are retired; use the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
+
+### Organizer-only support group binding
+
+In a private group or supergroup containing only the organizer and the bot, the organizer sends `/support_group`. The bot checks that the sender is `organizer_telegram_user_id`, that the organizer is still an active member, and that `getChatMemberCount` is exactly 2 (organizer + bot, with the bot as group admin so Telegram counts it). It then stores the group chat ID and replies `Support group linked.` Otherwise it refuses and stores nothing. No invite link is created, stored, or shared. Before posting a ticket or relayed reply, the bot re-checks that the group has exactly 2 members and the organizer is still active; if not, it pauses delivery and notifies the organizer privately with the current member count. The organizer can send `/support_group_info` in the group to receive a private diagnostic with the count, bot identity, and administrator names; Telegram's Bot API cannot list regular non-admin members by name. Only the organizer's replies in that group are relayed; replies from anyone else are ignored.
 
 ### Organizer-only photo upload
 
@@ -66,6 +71,8 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 | `hh_edit:<alias_id>` | `household_edit` | name | `household` |
 | `times_edit` | `pickup_times_edit` | times text | `pickup` |
 | `note_edit` | `pickup_note_edit` | note text | `pickup` |
+| `support_new` | `support_prompt` | text or one photo, optional caption, up to 600 characters | `support_sent` |
+| `support_reply:<thread_id>` | private reply prompt | text or one photo, optional caption, up to 600 characters | `support_reply_sent` |
 
 - Any button tap, `/menu`, or `/cancel` clears the state.
 - Text that arrives with no pending state gets this reply: "I didn't get that. Use the menu." with one button, `🏠 Menu` (`menu:main`).
@@ -142,7 +149,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 
 `{flat}` is the apartment's address label in the member's language: its `address_labels` entry for that language when present, otherwise the `address_label` fallback. When no address label is available, omit the italic line and show the unformatted greeting.
 
-**Keyboard** (two columns, three rows):
+**Keyboard** (two columns, three rows, then a full-width help row):
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
@@ -152,6 +159,7 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 | 2 | 🕒 Pickup times | `times:open` | `pickup` |
 | 3 | ⚙️ Account | `acct:open` | `account` |
 | 3 | 🔒 Privacy and legal | `legal:open` | `legal` |
+| 4 | 🆘 Help | `support:open` | `help` |
 
 ### packages_hub
 
@@ -541,6 +549,61 @@ If notifications are paused, append:
 
 The policy and terms are hosted pages, so these are URL buttons, not callbacks.
 
+### help
+
+**Trigger:** `support:open` or `/help`.
+
+**Text (support configured):**
+> Need help? Send your question in this private chat. Only the organizer sees your request.
+
+**Text (not configured):**
+> Help is temporarily unavailable. Please try again later.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| 1 (configured only) | 💬 Ask for help | `support:new` | `support_prompt` |
+| last | ⬅️ Back | `menu:main` | `main_menu` |
+
+### support_prompt
+
+**Trigger:** `support:new` or the Reply button on a support reply.
+
+**Text:**
+> Write your question. You can also send a photo with or without text.
+
+For a reply, the text is `Write your reply. You can also send a photo with or without text.` Sets the awaiting state. The resident sends text or one photo with optional caption, up to 600 characters. The bot creates an open support ticket, posts the resident's name, flat, text, and optional photo into the organizer-only support group, and shows the sent screen. Only the organizer can see the ticket. If support is unavailable or the group is not organizer-and-bot only, the bot shows the unavailable notice and sends nothing to the group.
+
+### support_sent
+
+**Trigger:** after a ticket or follow-up is posted.
+
+**Text:**
+> Your request was sent. Replies will appear here.
+
+For a follow-up: `Your reply was sent.` Keyboard: `✅ Close request` (`support:close:<thread_id>`) and `⬅️ Back` (`menu:main`).
+
+### support_reply
+
+**Trigger:** organizer reply in the support group.
+
+**Text:**
+> <b>💬 Support replied:</b>
+>
+> {message}
+
+For a photo reply the text is used as the caption. Keyboard: `↩️ Reply` (`support:reply:<thread_id>`) and `✅ Close request` (`support:close:<thread_id>`).
+
+### support_closed
+
+**Trigger:** `support:close:<thread_id>` by the resident or organizer, account deletion, or 7-day inactivity.
+
+**Text:**
+> Your support request was closed.
+
+Keyboard: `⬅️ Back` (`menu:main`). Closed tickets ignore further group replies and auto-close after 7 days without activity. Closed ticket metadata is deleted after 90 days.
+
 ## 6. Messages sent to other users
 
 ### Package notification
@@ -599,6 +662,10 @@ Each status message is tracked and best-effort deleted on the recipient's next p
 
 Never include the sender, the carrier, tracking numbers, or the contents of a package in any message.
 
+### Support group messages
+
+The configured support group contains only the organizer and the bot. A new ticket is posted as `Support request from <b>{name}</b> (flat {flat}):` followed by the resident's text, or as a photo with that text as its caption, with a `Close request` button (`support:close:<thread_id>`). A resident follow-up is posted as a reply to the ticket with `Reply from <b>{name}</b> (flat {flat}):` and the text, or as a photo reply. Only the organizer's replies (Telegram reply to a tracked bot message, text or one photo with optional caption) are relayed privately. Message content and image bytes are not stored in the database; logs never contain text or file IDs.
+
 ## 7. Navigation
 
 Every sub-screen has a way back to `main_menu` (`menu:main`, or a Cancel button to its parent screen).
@@ -650,6 +717,11 @@ flowchart TD
   main_menu -->|acct:open| account
   account -->|acct:delete| account_delete_confirm
   main_menu -->|legal:open| legal
+  main_menu -->|support:open| help
+  help -->|support:new| support_prompt
+  support_prompt -->|text/photo| support_sent
+  support_reply -->|support:reply:thread_id| support_prompt
+  support_reply -->|support:close:thread_id| support_closed
 ```
 
 ## 8. callback_data reference
@@ -691,6 +763,10 @@ flowchart TD
 | `acct:delete` | Ask to delete the account |
 | `acct:delete:confirm` | Confirm deleting the account and leaving the household |
 | `legal:open` | Show privacy and legal |
+| `support:open` | Show the help screen |
+| `support:new` | Start a support request |
+| `support:reply:<thread_id>` | Answer a support reply |
+| `support:close:<thread_id>` | Close a support request |
 
 ## 9. Validation and error messages
 
@@ -700,6 +776,7 @@ flowchart TD
 | Search text | Trim whitespace. 2 to 50 characters. | Too short: "Type at least 2 letters". Too long: "Type at most 50 letters" |
 | Pickup times | Trim whitespace. 1 to 200 characters. | Empty: "Enter your pickup times". Too long: "Keep it under 200 characters" |
 | Note | Trim whitespace. 1 to 200 characters. Remove it with the "Remove note" button, not by sending empty text. | Empty: "Enter a note". Too long: "Keep it under 200 characters" |
+| Support message | Text or one photo with optional caption. Trimmed text 0 to 600 characters; photo-only is allowed, empty text-only is not. | "Send a message or photo, up to 600 characters." |
 
 Errors are sent as a new message. The input state stays active so the user can retype. A transient invitation-lock conflict keeps the state and replies "Please try again." A rate-limited search keeps the state and replies "Too many searches. Please try again later."
 

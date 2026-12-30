@@ -23,8 +23,13 @@ The menu has these actions:
 - `🏠 My household` — manage the names neighbours can search for.
 - `🕒 Pickup times` — set when you can receive packages and an optional note.
 - `⚙️ Account` — pause notifications or delete your account.
+- `🆘 Help` — ask the organizer for help or send the support command `/help`.
 
 Send `/menu` to show the menu again. Send `/cancel` to cancel a text prompt. Any button tap also cancels a pending text prompt.
+
+## Help and support
+
+Tap `🆘 Help` or send `/help`, then `💬 Ask for help`. Write a question or send one photo with an optional caption (up to 600 characters). The bot sends your name, flat, message, and optional photo to the organizer's private support group. Only the organizer can see and reply to it; other residents cannot access it. Replies arrive in this chat with `↩️ Reply` and `✅ Close request` buttons. You can reply with text or one photo, and either side can close the request. Requests close automatically after 7 days without activity. Do not send unnecessary sensitive details in support photos.
 
 ## Reporting a package you received
 

@@ -2,6 +2,7 @@ import { validateOperatorContactInput } from '../domain/operator-contact.js';
 import { asOperatorError } from '../domain/operator-error.js';
 import { validateOrganizerInput } from '../domain/organizer.js';
 import { validatePolicyUrlInput } from '../domain/policy-url.js';
+import { validateSupportGroupInput } from '../domain/support.js';
 import { writeLog } from '../log.js';
 import {
   getOrganizerContact,
@@ -11,6 +12,7 @@ import {
   setOrganizerSettings,
 } from '../store/operatorSettings.js';
 import { getPrivacyPolicyUrl, setPrivacyPolicyUrl } from '../store/policySettings.js';
+import { getSupportGroupChatId, setSupportGroupChatId } from '../store/supportSettings.js';
 
 export async function readOperatorSettings() {
   return {
@@ -18,6 +20,7 @@ export async function readOperatorSettings() {
     organizerContact: await getOrganizerContact(),
     organizerTelegramUsername: await getOrganizerTelegramUsername(),
     organizerTelegramUserId: await getOrganizerTelegramUserId(),
+    supportGroupChatId: await getSupportGroupChatId(),
   };
 }
 
@@ -52,6 +55,14 @@ export async function configureOrganizer(rawInput) {
   await runSettings('operator.organizer', 'set', async () => {
     const input = validateOrganizerInput(rawInput);
     await setOrganizerSettings(input);
+  });
+  return { configured: true };
+}
+
+export async function configureSupportGroup(rawInput) {
+  await runSettings('operator.support_group', 'set', async () => {
+    const input = validateSupportGroupInput(rawInput);
+    await setSupportGroupChatId(input.supportGroupChatId);
   });
   return { configured: true };
 }

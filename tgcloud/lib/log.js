@@ -1,4 +1,14 @@
-const ALLOWED_FIELDS = ['chat_type', 'language', 'outcome', 'error_name', 'operation'];
+const ALLOWED_FIELDS = [
+  'chat_type',
+  'language',
+  'outcome',
+  'error_name',
+  'operation',
+  'member_count',
+  'expected_members',
+  'organizer_status',
+  'bot_status',
+];
 
 export function serializeLog(event, fields = {}) {
   if (typeof event !== 'string') throw new TypeError('Log event must be a string');

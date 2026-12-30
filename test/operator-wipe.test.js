@@ -22,11 +22,12 @@ test('wipes every application table by default', () => {
     'members',
     'privacy_policy_settings',
     'operator_settings',
+    'support_settings',
     'sqlite_sequence',
   ];
   assert.deepEqual(
     filterWipeTables(names),
-    ['buildings', 'members', 'privacy_policy_settings', 'operator_settings'],
+    ['buildings', 'members', 'privacy_policy_settings', 'operator_settings', 'support_settings'],
   );
 });
 
@@ -36,6 +37,7 @@ test('keeps settings tables when keepSettings is set', () => {
     'members',
     'privacy_policy_settings',
     'operator_settings',
+    'support_settings',
     'sqlite_sequence',
   ];
   assert.deepEqual(
