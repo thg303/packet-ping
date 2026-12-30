@@ -1,12 +1,24 @@
 import db, { and, eq, isNull, or } from 'sdk/db';
 
 import {
+  apartments,
   deliveryAliases,
+  households,
   invitations,
   members,
   packages,
 } from '../../schema.js';
+import { addressLabelSource } from '../domain/address-label.js';
 import { findActiveUnpausedMembers } from './members.js';
+
+export async function getHouseholdFlat(householdId) {
+  const household = await db.select().from(households)
+    .where(eq(households.id, householdId)).get();
+  if (!household) return null;
+  const apartment = await db.select().from(apartments)
+    .where(eq(apartments.id, household.apartmentId)).get();
+  return apartment ? addressLabelSource(apartment) : null;
+}
 
 export async function deactivateHouseholdIfEmpty({ householdId, now = new Date() }) {
   const nowDate = new Date(Math.floor(now.getTime() / 1000) * 1000);

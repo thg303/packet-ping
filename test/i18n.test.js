@@ -71,6 +71,8 @@ test('ships aligned alias and pickup strings in all six languages', () => {
     'flat_confirm_back_button',
     'main_menu_text',
     'main_menu_text_fallback',
+    'main_menu_text_with_flat',
+    'main_menu_text_fallback_with_flat',
     'menu_received_button',
     'menu_mine_button',
     'menu_packages_button',
@@ -201,6 +203,9 @@ test('ships aligned alias and pickup strings in all six languages', () => {
   }
   for (const strings of Object.values(translations)) {
     assert.ok(strings.main_menu_text.includes('{name}'));
+    assert.ok(strings.main_menu_text_with_flat.includes('<b>{name}</b>'));
+    assert.ok(strings.main_menu_text_with_flat.includes('<i>{flat}</i>'));
+    assert.ok(strings.main_menu_text_fallback_with_flat.includes('<i>{flat}</i>'));
     assert.ok(strings.flat_confirm_wrong_contact.includes('{organizer_contact}'));
     assert.ok(strings.household_text.includes('{aliases}'));
     assert.ok(strings.household_alias_you.includes('{name}'));

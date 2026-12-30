@@ -67,6 +67,7 @@ import {
   listHouseholdAliases,
 } from '../lib/store/aliases.js';
 import { recordConsent } from '../lib/store/consents.js';
+import { getHouseholdFlat } from '../lib/store/households.js';
 import { issueDelegatedInvitation } from '../lib/store/invitations.js';
 import {
   findActiveUnpausedMembers,
@@ -268,7 +269,8 @@ async function showMemberMenu(query, ctx, member, fallbackLanguage, fields) {
     });
   }
   const aliasLabel = await getMemberAliasLabel(member.id, member.householdId);
-  const screen = mainMenuScreen(member.language, aliasLabel);
+  const flat = await getHouseholdFlat(member.householdId);
+  const screen = mainMenuScreen(member.language, aliasLabel, flat);
   const memberFields = {
     ...fields,
     language: member.language,

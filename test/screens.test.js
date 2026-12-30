@@ -141,6 +141,18 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
     },
   });
   assert.equal(mainMenuScreen('en', null).text, 'Hi! What would you like to do?');
+  assert.equal(
+    mainMenuScreen('en', 'Ada', '3B').text,
+    'Hi <b>Ada</b>!\n<i>3B</i>\n\nWhat would you like to do?',
+  );
+  assert.equal(
+    mainMenuScreen('en', null, '3B').text,
+    'Hi!\n<i>3B</i>\n\nWhat would you like to do?',
+  );
+  assert.equal(
+    mainMenuScreen('en', 'Ada', '').text,
+    'Hi Ada! What would you like to do?',
+  );
 });
 
 test('builds the my packages hub with waiting and history destinations', () => {

@@ -121,10 +121,21 @@ export function flatConfirmScreen(language, flat, {
   };
 }
 
-export function mainMenuScreen(language, name) {
-  const text = name
-    ? translateHtml(language, 'main_menu_text', translations, { name })
-    : translate(language, 'main_menu_text_fallback', translations);
+export function mainMenuScreen(language, name, flat) {
+  const flatLabel = addressLabelFor(language, flat);
+  let text;
+  if (flatLabel) {
+    text = translateHtml(
+      language,
+      name ? 'main_menu_text_with_flat' : 'main_menu_text_fallback_with_flat',
+      translations,
+      name ? { name, flat: flatLabel } : { flat: flatLabel },
+    );
+  } else {
+    text = name
+      ? translateHtml(language, 'main_menu_text', translations, { name })
+      : translate(language, 'main_menu_text_fallback', translations);
+  }
   return {
     text,
     reply_markup: keyboard([

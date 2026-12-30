@@ -135,7 +135,12 @@ Some screens wait for a typed reply. The bot keeps one `awaiting` state per user
 **Trigger:** `/start` or `/menu` for existing members, `onboarding:flat:confirm`, or `menu:main`.
 
 **Text:**
-> Hi {name}! What would you like to do?
+> Hi <b>{name}</b>!
+> <i>{flat}</i>
+>
+> What would you like to do?
+
+`{flat}` is the apartment's address label in the member's language: its `address_labels` entry for that language when present, otherwise the `address_label` fallback. When no address label is available, omit the italic line and show the unformatted greeting.
 
 **Keyboard** (two columns, three rows):
 

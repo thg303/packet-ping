@@ -194,7 +194,7 @@ test('onboarding still works when the platform kv store is unavailable', async (
     message: { message_id: 11, chat: { id: 456, type: 'private' }, text: 'flat' },
   }, { update: { update_id: 703 } });
   const menu = runtimeSdkState().editedMessages.at(-1).text;
-  assert.match(menu, /Hi Ada!/);
+  assert.equal(menu, 'Hi <b>Ada</b>!\n<i>Example flat</i>\n\nWhat would you like to do?');
 });
 
 test('onboarding shows the apartment flat in the selected language', async () => {
@@ -226,6 +226,17 @@ test('onboarding shows the apartment flat in the selected language', async () =>
   assert.equal(
     flatConfirm.text,
     '<b>Ist das deine Wohnung?</b>\nErdgeschoss, Eingang linke Tür\n\nWenn das nicht stimmt, kontaktiere den Organisator.',
+  );
+
+  await handleCallbackQuery({
+    id: 'cb-flat-de',
+    from: { id: 456, language_code: 'de' },
+    data: 'onboarding:flat:confirm',
+    message: { message_id: 11, chat: { id: 456, type: 'private' }, text: 'flat' },
+  }, { update: { update_id: 714 } });
+  assert.equal(
+    runtimeSdkState().editedMessages.at(-1).text,
+    'Hallo <b>Ada</b>!\n<i>Erdgeschoss, Eingang linke Tür</i>\n\nWas möchtest du tun?',
   );
 });
 
@@ -307,7 +318,10 @@ test('onboarding shows the apartment floor plan, organizer handle, and back butt
   assert.equal(runtimeSdkState().photoMessages.length, 0);
   assert.equal(runtimeSdkState().editedMessages.length, 0);
   assert.equal(runtimeSdkState().sentMessages.length, 1);
-  assert.match(runtimeSdkState().sentMessages[0].text, /^Hi Ada! What would you like to do\?$/);
+  assert.equal(
+    runtimeSdkState().sentMessages[0].text,
+    'Hi <b>Ada</b>!\n<i>Example flat</i>\n\nWhat would you like to do?',
+  );
   assert.equal(
     runtimeSdkState().sentMessages[0].reply_markup.inline_keyboard[0][0].callback_data,
     'pkg:new',

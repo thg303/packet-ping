@@ -38,6 +38,7 @@ import {
 import { parseStartMessage } from '../lib/domain/start.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
 import { clearAdminState } from '../lib/store/adminState.js';
+import { getHouseholdFlat } from '../lib/store/households.js';
 import { writeLog } from '../lib/log.js';
 import { clearPendingNotices, notifyAliasChange, notifyMemberJoined } from '../lib/notify.js';
 import { checkActionRateLimit } from '../lib/ratelimit.js';
@@ -260,9 +261,10 @@ async function showMainMenu(chatId, telegramUserId, fallbackLanguage, chatType, 
   }
 
   const aliasLabel = await getMemberAliasLabel(member.id, member.householdId);
+  const flat = await getHouseholdFlat(member.householdId);
   return sendReply({
     chatId,
-    ...mainMenuScreen(member.language, aliasLabel),
+    ...mainMenuScreen(member.language, aliasLabel, flat),
   }, event, { chat_type: chatType, language: member.language }, ctx);
 }
 
