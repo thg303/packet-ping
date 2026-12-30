@@ -18,6 +18,11 @@ const state = {
   supportGroupAdministrators: [],
   supportGroupOrganizerStatus: 'administrator',
   supportGroupBotStatus: 'member',
+  supportGroupIsForum: false,
+  createdTopics: [],
+  deletedTopics: [],
+  nextThreadId: 100,
+  forumTopicError: null,
 };
 
 export function resetRuntimeSdk({
@@ -30,6 +35,8 @@ export function resetRuntimeSdk({
   supportGroupAdministrators = [],
   supportGroupOrganizerStatus = 'administrator',
   supportGroupBotStatus = 'member',
+  supportGroupIsForum = false,
+  forumTopicError = null,
 } = {}) {
   state.sentMessages = [];
   state.editedMessages = [];
@@ -50,6 +57,11 @@ export function resetRuntimeSdk({
   state.supportGroupAdministrators = supportGroupAdministrators;
   state.supportGroupOrganizerStatus = supportGroupOrganizerStatus;
   state.supportGroupBotStatus = supportGroupBotStatus;
+  state.supportGroupIsForum = supportGroupIsForum;
+  state.createdTopics = [];
+  state.deletedTopics = [];
+  state.nextThreadId = 100;
+  state.forumTopicError = forumTopicError;
 }
 
 function unavailable() {
@@ -100,6 +112,23 @@ export const api = {
   },
   async getMe() {
     return { id: 999, username: 'paketping_test_bot' };
+  },
+  async getChat(payload) {
+    return {
+      id: payload.chat_id,
+      type: state.supportGroupIsForum ? 'supergroup' : 'group',
+      ...(state.supportGroupIsForum ? { is_forum: true } : {}),
+    };
+  },
+  async createForumTopic(payload) {
+    if (state.forumTopicError) throw state.forumTopicError;
+    const messageThreadId = state.nextThreadId++;
+    state.createdTopics.push({ ...payload, message_thread_id: messageThreadId });
+    return { message_thread_id: messageThreadId, name: payload.name };
+  },
+  async deleteForumTopic(payload) {
+    state.deletedTopics.push(payload);
+    return true;
   },
   async getChatMemberCount() {
     return state.supportGroupMemberCount;

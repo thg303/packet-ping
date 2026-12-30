@@ -41,10 +41,12 @@ export async function getSupportThread(threadId) {
 export async function setSupportThreadGroupMessage({
   threadId,
   groupMessageId,
+  groupThreadId = null,
   now = new Date(),
 }) {
   const rows = await db.update(supportThreads).set({
     groupMessageId,
+    groupThreadId,
     updatedAt: nowDate(now),
   }).where(and(
     eq(supportThreads.id, threadId),
@@ -77,6 +79,16 @@ export async function findSupportThreadByGroupMessage({
   )).get();
   if (!mapping) return null;
   return getSupportThread(mapping.threadId);
+}
+
+export async function findSupportThreadByGroupThread({
+  groupChatId,
+  groupThreadId,
+}) {
+  return db.select().from(supportThreads).where(and(
+    eq(supportThreads.groupChatId, groupChatId),
+    eq(supportThreads.groupThreadId, groupThreadId),
+  )).get();
 }
 
 export async function touchSupportThread(threadId, now = new Date()) {

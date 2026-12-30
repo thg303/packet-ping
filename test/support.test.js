@@ -19,7 +19,12 @@ registerHooks({
 
 const { default: handleMessage } = await import('../tgcloud/handlers/message.js');
 const { default: handleCallbackQuery } = await import('../tgcloud/handlers/callback_query.js');
-const { parseHelpCommand, parseSupportGroupCommand, validateSupportMessage } = await import('../tgcloud/lib/domain/support.js');
+const {
+  parseHelpCommand,
+  parseSupportGroupCommand,
+  supportTopicName,
+  validateSupportMessage,
+} = await import('../tgcloud/lib/domain/support.js');
 
 const NOW = new Date('2026-12-30T12:00:00.000Z');
 let nextUpdateId = 5000;
@@ -94,12 +99,13 @@ function privatePhoto(userId = 501, caption = 'Broken door') {
   };
 }
 
-function groupMessage(text, { userId = 900, chatId = -1001, replyTo = null } = {}) {
+function groupMessage(text, { userId = 900, chatId = -1001, replyTo = null, threadId = null } = {}) {
   return {
     chat: { id: chatId, type: 'group' },
     from: { id: userId },
     text,
     ...(replyTo ? { reply_to_message: { message_id: replyTo } } : {}),
+    ...(threadId ? { message_thread_id: threadId, is_topic_message: true } : {}),
   };
 }
 
@@ -131,6 +137,9 @@ function helpCommandChecks() {
   assert.equal(validateSupportMessage({ text: '', hasPhoto: true }).ok, true);
   assert.equal(validateSupportMessage({ text: '', hasPhoto: false }).ok, false);
   assert.equal(validateSupportMessage({ text: 'x'.repeat(601), hasPhoto: false }).ok, false);
+  assert.equal(supportTopicName({ name: 'Ada', flat: 'Flat 1' }), 'Support: Ada (Flat 1)');
+  assert.equal(supportTopicName({ name: 'x'.repeat(300), flat: 'Flat 1' }).length, 128);
+  assert.equal(supportTopicName({ name: 'Ada\nLovelace', flat: 'Flat 1' }), 'Support: Ada Lovelace (Flat 1)');
 }
 
 test('parses help and support group commands and validates messages', () => {
@@ -179,6 +188,8 @@ test('help starts a text ticket that only the organizer sees in the configured g
   assert.match(posted.text, /My parcel is missing/);
   assert.equal(posted.reply_markup.inline_keyboard[0][0].callback_data, `support:close:${thread.id}`);
   assert.equal(runtimeTable('support_group_messages')[0].groupMessageId, thread.groupMessageId);
+  assert.equal(runtimeSdkState().createdTopics.length, 0);
+  assert.equal(posted.message_thread_id, undefined);
 });
 
 test('photo tickets relay the Telegram file id and group replies relay back privately', async () => {
@@ -306,6 +317,7 @@ test('organizer diagnostics report member count and administrator names privatel
   assert.match(diagnostics.text, /Unexpected Admin/);
   assert.match(diagnostics.text, /Organizer @Organizer_1 id=900/);
   assert.match(diagnostics.text, /cannot list regular non-admin members/);
+  assert.match(diagnostics.text, /Is forum: no/);
   assert.ok(runtimeSdkState().sentMessages.some((msg) => msg.chat_id === -1001 && /sent privately/.test(msg.text ?? '')));
 
   resetRuntimeSdk();
@@ -332,3 +344,71 @@ test('requires exactly two members and an active organizer', async () => {
   }
 });
 
+
+
+test('forum support groups create a topic per ticket and relay organizer messages in that topic', async () => {
+  resetRuntimeDb(tables());
+  resetRuntimeSdk({ supportGroupIsForum: true });
+
+  await handleCallbackQuery(privateCallback('support:new'), update());
+  await handleMessage(privateMessage('Topic question'), update());
+
+  const [thread] = runtimeTable('support_threads');
+  const [topic] = runtimeSdkState().createdTopics;
+  assert.equal(topic.chat_id, -1001);
+  assert.equal(topic.name, 'Support: Ada (Flat 1)');
+  assert.equal(thread.groupThreadId, topic.message_thread_id);
+  const posted = runtimeSdkState().sentMessages.find((msg) => msg.chat_id === -1001);
+  assert.equal(posted.message_thread_id, topic.message_thread_id);
+
+  await handleMessage(groupMessage('Answer in topic', { threadId: thread.groupThreadId }), update());
+  const direct = runtimeSdkState().sentMessages.find((msg) => msg.chat_id === 501 && /Answer in topic/.test(msg.text ?? ''));
+  assert.ok(direct);
+
+  await handleMessage(groupMessage('Answer to side message', {
+    threadId: thread.groupThreadId,
+    replyTo: 7777,
+  }), update());
+  const fallback = runtimeSdkState().sentMessages.find((msg) => msg.chat_id === 501 && /Answer to side message/.test(msg.text ?? ''));
+  assert.ok(fallback);
+
+  await handleCallbackQuery(privateCallback('support:reply:1'), update());
+  await handleMessage(privateMessage('Follow-up in topic'), update());
+  const followup = runtimeSdkState().sentMessages.find((msg) => msg.chat_id === -1001 && /Reply from/.test(msg.text ?? ''));
+  assert.equal(followup.message_thread_id, thread.groupThreadId);
+  assert.equal(followup.reply_to_message_id, thread.groupMessageId);
+
+  await handleCallbackQuery(privateCallback('support:close:1'), update());
+  const before = runtimeSdkState().sentMessages.length;
+  await handleMessage(groupMessage('Late topic answer', { threadId: thread.groupThreadId }), update());
+  assert.equal(runtimeSdkState().sentMessages.length, before);
+});
+
+test('forum tickets fail closed when topic creation fails', async () => {
+  resetRuntimeDb(tables());
+  resetRuntimeSdk({ supportGroupIsForum: true, forumTopicError: new Error('forbidden') });
+
+  await handleCallbackQuery(privateCallback('support:new'), update());
+  const reply = await handleMessage(privateMessage('Question'), update());
+
+  assert.match(reply.text, /Support is temporarily unavailable/);
+  assert.equal(runtimeTable('support_threads')[0].status, 'closed');
+  assert.equal(runtimeTable('support_threads')[0].closedReason, 'delivery_failed');
+  assert.equal(runtimeSdkState().sentMessages.filter((msg) => msg.chat_id === -1001).length, 0);
+  assert.ok(runtimeSdkState().sentMessages.some((msg) => msg.chat_id === 900 && /could not create a forum topic/.test(msg.text ?? '')));
+});
+
+test('a failed forum ticket photo deletes the empty topic and closes the ticket', async () => {
+  resetRuntimeDb(tables());
+  resetRuntimeSdk({ supportGroupIsForum: true, photoError: new Error('send failed') });
+
+  await handleCallbackQuery(privateCallback('support:new'), update());
+  const reply = await handleMessage(privatePhoto(501, 'Photo of the label'), update());
+
+  assert.match(reply.text, /Support is temporarily unavailable/);
+  const [topic] = runtimeSdkState().createdTopics;
+  const [deleted] = runtimeSdkState().deletedTopics;
+  assert.equal(deleted.chat_id, -1001);
+  assert.equal(deleted.message_thread_id, topic.message_thread_id);
+  assert.equal(runtimeTable('support_threads')[0].closedReason, 'delivery_failed');
+});

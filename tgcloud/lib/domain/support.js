@@ -3,7 +3,9 @@ import { invalidInput } from './operator-error.js';
 import { object } from './operator-input.js';
 
 export const SUPPORT_MESSAGE_MAX = 600;
+export const SUPPORT_TOPIC_NAME_MAX = 128;
 const SUPPORT_CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+const TOPIC_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
 
 export function isSupportGroupChatId(value) {
   return Number.isSafeInteger(value) && value < 0;
@@ -38,6 +40,14 @@ export function validateSupportMessage({ text = null, hasPhoto = false }) {
     return { ok: false, errorKey: 'support_invalid_text' };
   }
   return { ok: true, value: trimmed.length > 0 ? trimmed : null };
+}
+
+export function supportTopicName({ name = '', flat = '' } = {}) {
+  const cleaned = `Support: ${name} (${flat})`
+    .replace(TOPIC_CONTROL_CHARACTERS, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return Array.from(cleaned).slice(0, SUPPORT_TOPIC_NAME_MAX).join('');
 }
 
 export function parseHelpCommand(message) {

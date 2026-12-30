@@ -97,6 +97,7 @@ export const supportThreads = table('support_threads', {
   status: text('status').notNull(),
   groupChatId: integer('group_chat_id').notNull(),
   groupMessageId: integer('group_message_id'),
+  groupThreadId: integer('group_thread_id'),
   createdAt: createdAt(),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull(),
   closedAt: integer('closed_at', { mode: 'timestamp' }),
@@ -104,6 +105,7 @@ export const supportThreads = table('support_threads', {
 }, (t) => ({
   statusIdx: index('idx_support_threads_status').on(t.status),
   memberIdx: index('idx_support_threads_member').on(t.memberId),
+  topicIdx: index('idx_support_threads_topic').on(t.groupChatId, t.groupThreadId),
 }));
 
 export const supportGroupMessages = table('support_group_messages', {

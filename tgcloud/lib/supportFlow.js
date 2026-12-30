@@ -3,7 +3,7 @@ import { api } from 'sdk';
 import { escapeHtml } from './domain/i18n.js';
 import { selectPlanPhotoSize } from './domain/plans.js';
 import { supportClosedScreen, supportReplyScreen } from './domain/screens.js';
-import { validateSupportMessage } from './domain/support.js';
+import { supportTopicName, validateSupportMessage } from './domain/support.js';
 import { writeLog } from './log.js';
 import { findActiveMember } from './store/members.js';
 import { getOrganizerTelegramUserId } from './store/operatorSettings.js';
@@ -11,6 +11,7 @@ import {
   addSupportGroupMessage,
   closeSupportThread,
   findSupportThreadByGroupMessage,
+  findSupportThreadByGroupThread,
   getSupportThread,
   touchSupportThread,
 } from './store/support.js';
@@ -98,6 +99,24 @@ async function notifyOrganizerGroupNotAdminOnly(count = null) {
   }
 }
 
+async function notifyOrganizerTopicUnavailable() {
+  const organizer = await organizerId();
+  if (organizer === null) return;
+  try {
+    await api.sendMessage({
+      chat_id: organizer,
+      text: 'Support paused: the bot could not create a forum topic in the support group. Make the bot an administrator with the Manage Topics permission, then retry.',
+    });
+    writeLog('support_topic_paused', { chat_type: 'private', outcome: 'sent' });
+  } catch (error) {
+    writeLog('support_topic_paused', {
+      chat_type: 'private',
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+  }
+}
+
 async function configuredAdminOnlyGroup() {
   const chatId = await getSupportGroupChatId();
   if (chatId === null) return null;
@@ -144,12 +163,48 @@ export async function postSupportRequestToGroup({
 }) {
   const group = await configuredAdminOnlyGroup();
   if (group === null || group !== groupChatId) return { ok: false, messageId: null };
+  let chat;
+  try {
+    chat = await api.getChat({ chat_id: group });
+  } catch (error) {
+    writeLog('support_group_check', {
+      chat_type: 'group',
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+    return { ok: false, messageId: null };
+  }
+  let topicId = null;
+  if (chat?.is_forum === true) {
+    try {
+      const topic = await api.createForumTopic({
+        chat_id: group,
+        name: supportTopicName({ name, flat }),
+      });
+      if (!Number.isSafeInteger(topic?.message_thread_id)) {
+        writeLog('support_topic_create', { chat_type: 'group', outcome: 'failed' });
+        await notifyOrganizerTopicUnavailable();
+        return { ok: false, messageId: null };
+      }
+      topicId = topic.message_thread_id;
+    } catch (error) {
+      writeLog('support_topic_create', {
+        chat_type: 'group',
+        outcome: 'failed',
+        error_name: errorName(error),
+      });
+      await notifyOrganizerTopicUnavailable();
+      return { ok: false, messageId: null };
+    }
+  }
   const body = requestGroupText({ name, flat, text });
   const replyMarkup = ticketKeyboard(threadId);
+  const topicPayload = topicId === null ? {} : { message_thread_id: topicId };
   try {
     const sent = fileId
       ? await api.sendPhoto({
         chat_id: group,
+        ...topicPayload,
         photo: fileId,
         caption: body,
         parse_mode: 'HTML',
@@ -157,6 +212,7 @@ export async function postSupportRequestToGroup({
       })
       : await api.sendMessage({
         chat_id: group,
+        ...topicPayload,
         text: body,
         parse_mode: 'HTML',
         reply_markup: replyMarkup,
@@ -164,18 +220,35 @@ export async function postSupportRequestToGroup({
     const messageId = Number.isSafeInteger(sent?.message_id) ? sent.message_id : null;
     if (messageId === null) {
       writeLog('support_ticket_post', { chat_type: 'group', outcome: 'failed' });
+      if (topicId !== null) await deleteForumTopic(group, topicId);
       return { ok: false, messageId: null };
     }
     await addSupportGroupMessage({ threadId, groupChatId: group, groupMessageId: messageId });
     writeLog('support_ticket_post', { chat_type: 'group', outcome: 'sent' });
-    return { ok: true, messageId };
+    return { ok: true, messageId, groupThreadId: topicId };
   } catch (error) {
     writeLog('support_ticket_post', {
       chat_type: 'group',
       outcome: 'failed',
       error_name: errorName(error),
     });
+    if (topicId !== null) await deleteForumTopic(group, topicId);
     return { ok: false, messageId: null };
+  }
+}
+
+async function deleteForumTopic(groupChatId, groupThreadId) {
+  try {
+    await api.deleteForumTopic({
+      chat_id: groupChatId,
+      message_thread_id: groupThreadId,
+    });
+  } catch (error) {
+    writeLog('support_topic_delete', {
+      chat_type: 'group',
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
   }
 }
 
@@ -196,10 +269,14 @@ export async function postSupportFollowupToGroup({
     prefix: 'Reply from',
   });
   const replyTo = Number.isSafeInteger(thread.groupMessageId) ? thread.groupMessageId : undefined;
+  const topicPayload = Number.isSafeInteger(thread.groupThreadId)
+    ? { message_thread_id: thread.groupThreadId }
+    : {};
   try {
     const sent = fileId
       ? await api.sendPhoto({
         chat_id: group,
+        ...topicPayload,
         photo: fileId,
         caption: body,
         parse_mode: 'HTML',
@@ -207,6 +284,7 @@ export async function postSupportFollowupToGroup({
       })
       : await api.sendMessage({
         chat_id: group,
+        ...topicPayload,
         text: body,
         parse_mode: 'HTML',
         ...(replyTo ? { reply_to_message_id: replyTo } : {}),
@@ -302,7 +380,11 @@ export async function handleSupportGroupMessage(message, ctx) {
     return null;
   }
   const replyTo = message.reply_to_message?.message_id;
-  if (!Number.isSafeInteger(replyTo)) {
+  const hasReplyTo = Number.isSafeInteger(replyTo);
+  const topicId = message.is_topic_message === true && Number.isSafeInteger(message.message_thread_id)
+    ? message.message_thread_id
+    : null;
+  if (!hasReplyTo && topicId === null) {
     writeLog('support_group_reply', { chat_type: 'group', outcome: 'ignored_not_reply' });
     return null;
   }
@@ -324,10 +406,19 @@ export async function handleSupportGroupMessage(message, ctx) {
     writeLog('support_group_reply', { chat_type: 'group', outcome: 'ignored_invalid' });
     return null;
   }
-  const thread = await findSupportThreadByGroupMessage({
-    groupChatId: chatId,
-    groupMessageId: replyTo,
-  });
+  let thread = null;
+  if (hasReplyTo) {
+    thread = await findSupportThreadByGroupMessage({
+      groupChatId: chatId,
+      groupMessageId: replyTo,
+    });
+  }
+  if (!thread && topicId !== null) {
+    thread = await findSupportThreadByGroupThread({
+      groupChatId: chatId,
+      groupThreadId: topicId,
+    });
+  }
   if (!thread || thread.status !== 'open') {
     writeLog('support_group_reply', { chat_type: 'group', outcome: 'ignored_closed_or_missing' });
     return null;
@@ -481,6 +572,16 @@ export async function handleSupportGroupInfoCommand(parsed, message, ctx) {
     };
   }
   const state = await supportGroupState(parsed.chatId, organizer);
+  let chat = null;
+  try {
+    chat = await api.getChat({ chat_id: parsed.chatId });
+  } catch (error) {
+    writeLog('support_group_info', {
+      chat_type: 'group',
+      outcome: 'chat_failed',
+      error_name: errorName(error),
+    });
+  }
   let me = null;
   try {
     me = await api.getMe();
@@ -512,6 +613,7 @@ export async function handleSupportGroupInfoCommand(parsed, message, ctx) {
   const lines = [
     'Support group diagnostics',
     `Chat: ${title} (${parsed.chatId}, ${message?.chat?.type ?? 'unknown'})`,
+    `Is forum: ${chat === null ? 'unknown' : (chat.is_forum === true ? 'yes' : 'no')}`,
     `Configured chat ID: ${configured ?? '(not set)'}`,
     `Organizer ID: ${organizer}`,
     `Bot: ${me?.username ? `@${me.username}` : '(unknown)'} id=${me?.id ?? 'unknown'}`,

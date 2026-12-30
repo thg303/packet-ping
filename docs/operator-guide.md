@@ -48,7 +48,7 @@ npx tgcloud run tasks/operatorSettings '{}'
 
 ### Support group
 
-Support requests from residents are relayed to a private Telegram group that must contain only the organizer and the bot. Add the bot to that group and, from your account, send `/support_group` in the group. The bot checks that the organizer is still an active member and that Telegram reports exactly 2 members (organizer + bot). Keep the bot as a group administrator so Telegram counts it. It then stores the chat ID; no invite link is created or shared.
+Support requests from residents are relayed to a private Telegram group that must contain only the organizer and the bot. Add the bot to that group and, from your account, send `/support_group` in the group. The bot checks that the organizer is still an active member and that Telegram reports exactly 2 members (organizer + bot). Keep the bot as a group administrator so Telegram counts it, and enable the `Manage Topics` administrator right if the group is a forum. It then stores the chat ID; no invite link is created or shared. If the group was converted to a forum/supergroup after linking, re-run `/support_group` because the chat ID may have changed.
 
 You can also set or clear the chat ID with the CLI or `/admin` Settings:
 
@@ -57,7 +57,7 @@ npx tgcloud run tasks/operatorSupportGroup '{ "supportGroupChatId": -10012345678
 npx tgcloud run tasks/operatorSupportGroup '{ "supportGroupChatId": null }'
 ```
 
-Reply in the support group by using Telegram's reply function on the bot's ticket message. Only replies from the configured organizer are relayed to the resident. Remove any extra group member immediately: before every ticket post or relay the bot re-checks that the group has exactly 2 members and an active organizer; otherwise it pauses delivery. To inspect a mismatch, send `/support_group_info` in the group; the bot sends the organizer a private diagnostic with the member count, bot identity, and administrator names. Telegram's Bot API cannot list regular non-admin members by name, so check the group member list in Telegram if the count is higher than the listed administrators plus the bot.
+In a forum support group the bot creates a new topic for every ticket and posts the ticket there; reply in that topic (using Telegram's reply function or simply sending in the topic). In a plain group reply using Telegram's reply function on the bot's ticket message. Only replies from the configured organizer are relayed to the resident. Remove any extra group member immediately: before every ticket post or relay the bot re-checks that the group has exactly 2 members and an active organizer; otherwise it pauses delivery. To inspect a mismatch, send `/support_group_info` in the group; the bot sends the organizer a private diagnostic with the member count, forum status, bot identity, and administrator names. Telegram's Bot API cannot list regular non-admin members by name, so check the group member list in Telegram if the count is higher than the listed administrators plus the bot.
 
 ### Organizer Telegram admin
 

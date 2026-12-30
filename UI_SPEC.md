@@ -52,7 +52,7 @@ The former `/aliases`, `/alias`, `/pickup`, and `/invite` text commands are reti
 
 ### Organizer-only support group binding
 
-In a private group or supergroup containing only the organizer and the bot, the organizer sends `/support_group`. The bot checks that the sender is `organizer_telegram_user_id`, that the organizer is still an active member, and that `getChatMemberCount` is exactly 2 (organizer + bot, with the bot as group admin so Telegram counts it). It then stores the group chat ID and replies `Support group linked.` Otherwise it refuses and stores nothing. No invite link is created, stored, or shared. Before posting a ticket or relayed reply, the bot re-checks that the group has exactly 2 members and the organizer is still active; if not, it pauses delivery and notifies the organizer privately with the current member count. The organizer can send `/support_group_info` in the group to receive a private diagnostic with the count, bot identity, and administrator names; Telegram's Bot API cannot list regular non-admin members by name. Only the organizer's replies in that group are relayed; replies from anyone else are ignored.
+In a private group or supergroup containing only the organizer and the bot, the organizer sends `/support_group`. The bot checks that the sender is `organizer_telegram_user_id`, that the organizer is still an active member, and that `getChatMemberCount` is exactly 2 (organizer + bot, with the bot as group admin so Telegram counts it). It then stores the group chat ID and replies `Support group linked.` Otherwise it refuses and stores nothing. No invite link is created, stored, or shared. Before posting a ticket or relayed reply, the bot re-checks that the group has exactly 2 members and the organizer is still active; if not, it pauses delivery and notifies the organizer privately with the current member count. In a forum supergroup each new ticket is created as its own topic and posted there; if topic creation fails, the ticket fails closed and the organizer is notified privately. The organizer can send `/support_group_info` in the group to receive a private diagnostic with the count, forum status, bot identity, and administrator names; Telegram's Bot API cannot list regular non-admin members by name. Only the organizer's replies in that group are relayed; replies from anyone else are ignored.
 
 ### Organizer-only photo upload
 
@@ -573,7 +573,7 @@ The policy and terms are hosted pages, so these are URL buttons, not callbacks.
 **Text:**
 > Write your question. You can also send a photo with or without text.
 
-For a reply, the text is `Write your reply. You can also send a photo with or without text.` Sets the awaiting state. The resident sends text or one photo with optional caption, up to 600 characters. The bot creates an open support ticket, posts the resident's name, flat, text, and optional photo into the organizer-only support group, and shows the sent screen. Only the organizer can see the ticket. If support is unavailable or the group is not organizer-and-bot only, the bot shows the unavailable notice and sends nothing to the group.
+For a reply, the text is `Write your reply. You can also send a photo with or without text.` Sets the awaiting state. The resident sends text or one photo with optional caption, up to 600 characters. The bot creates an open support ticket, posts the resident's name, flat, text, and optional photo into the organizer-only support group (creating a forum topic for the ticket when the group is a forum), and shows the sent screen. Only the organizer can see the ticket. If support is unavailable, the group is not organizer-and-bot only, or a forum topic cannot be created, the bot shows the unavailable notice and sends nothing to the group.
 
 ### support_sent
 
@@ -586,7 +586,7 @@ For a follow-up: `Your reply was sent.` Keyboard: `✅ Close request` (`support:
 
 ### support_reply
 
-**Trigger:** organizer reply in the support group.
+**Trigger:** organizer reply in the support group (in a forum, any organizer message in the ticket topic or a Telegram reply to a tracked bot message).
 
 **Text:**
 > <b>💬 Support replied:</b>
@@ -664,7 +664,7 @@ Never include the sender, the carrier, tracking numbers, or the contents of a pa
 
 ### Support group messages
 
-The configured support group contains only the organizer and the bot. A new ticket is posted as `Support request from <b>{name}</b> (flat {flat}):` followed by the resident's text, or as a photo with that text as its caption, with a `Close request` button (`support:close:<thread_id>`). A resident follow-up is posted as a reply to the ticket with `Reply from <b>{name}</b> (flat {flat}):` and the text, or as a photo reply. Only the organizer's replies (Telegram reply to a tracked bot message, text or one photo with optional caption) are relayed privately. Message content and image bytes are not stored in the database; logs never contain text or file IDs.
+The configured support group contains only the organizer and the bot. In a forum supergroup the bot creates a topic per ticket named `Support: {name} ({flat})` (truncated to 128 characters) and posts there with `message_thread_id`; plain groups post directly. A new ticket is posted as `Support request from <b>{name}</b> (flat {flat}):` followed by the resident's text, or as a photo with that text as its caption, with a `Close request` button (`support:close:<thread_id>`). A resident follow-up is posted as a reply to the ticket (in the same topic when present) with `Reply from <b>{name}</b> (flat {flat}):` and the text, or as a photo reply. Only the organizer's messages in the ticket topic or Telegram replies to a tracked bot message (text or one photo with optional caption) are relayed privately. Message content and image bytes are not stored in the database; logs never contain text or file IDs.
 
 ## 7. Navigation
 

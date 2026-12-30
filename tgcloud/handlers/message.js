@@ -475,7 +475,11 @@ async function handleSupportAwaiting(message, chatType, ctx) {
       };
     }
     if (posted.messageId !== null) {
-      await setSupportThreadGroupMessage({ threadId: thread.id, groupMessageId: posted.messageId });
+      await setSupportThreadGroupMessage({
+        threadId: thread.id,
+        groupMessageId: posted.messageId,
+        groupThreadId: posted.groupThreadId ?? null,
+      });
     }
     await clearAwaiting(telegramUserId);
     return {
