@@ -1,0 +1,7 @@
+# Support conversation history
+
+Residents need to reopen previous support requests from Help and add to an open request. The bot stores each delivered resident or organizer support message in `support_messages` with thread id, author role, kind (`text` or `photo`), text or caption, optional Telegram photo file id, and timestamp. Rows are written only after successful group posting or private relay; failed deliveries store nothing. Photo bytes are never stored and logs never include content or file ids.
+
+Help lists the member's requests with status and date, paginated 5 per page. Opening a request shows a paginated transcript (5 messages per page) with Reply and Close for open requests and read-only history for closed requests. Legacy threads without stored messages show an empty-history notice. Closed requests are not reopened; a member starts a new request instead.
+
+Stored messages are deleted with the thread under the existing support retention rule: 7-day inactivity closes a request and closed thread metadata plus stored conversation content are deleted 90 days after close. Account deletion continues to close open requests; stored content follows the same 90-day rule. This amends the support sections of ADR-0015 and ADR-0024 and requires the privacy notice and consent policy version to be updated. The privacy page is republished by the operator through the publish-privacy workflow after merge.

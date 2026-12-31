@@ -46,7 +46,7 @@ A Telegram bot for neighbours in one building. When a neighbour receives a packa
 | `/menu` | Show the main menu | Show `main_menu` as a new message. Also clears any pending text input. |
 | `/cancel` | Cancel text input | Clears any pending text input and shows `main_menu`. |
 | `/language` | Change language | `/language` or `/language <code>` shows the language options; a valid supported code changes the member's language. |
-| `/help` | Help and support | Active members see the `help` screen. If support is configured, it offers the `support_prompt` flow; otherwise it shows the unavailable notice. |
+| `/help` | Help and support | Active members see the `help` screen with their previous requests listed. If support is configured, it offers the `support_prompt` flow; otherwise it shows the unavailable notice. |
 
 The former `/aliases`, `/alias`, `/pickup`, and `/invite` text commands are retired; use the `household` and `pickup` screens. Publish/unpublish is removed because all aliases are automatically searchable.
 
@@ -559,12 +559,42 @@ The policy and terms are hosted pages, so these are URL buttons, not callbacks.
 **Text (not configured):**
 > Help is temporarily unavailable. Please try again later.
 
+When the member has previous requests, both variants append a `<b>Your support requests:</b>` heading. Previous requests are listed even when support is temporarily unconfigured.
+
 **Keyboard:**
 
 | Row | Label | callback_data | Leads to |
 |---|---|---|---|
-| 1 (configured only) | 💬 Ask for help | `support:new` | `support_prompt` |
+| per request | `{date} · open\|closed` | `support:view:<thread_id>_1` | `support_thread` |
+| paging | previous/next | `support:list:<page>` | `help` |
+| configured only | 💬 Ask for help | `support:new` | `support_prompt` |
 | last | ⬅️ Back | `menu:main` | `main_menu` |
+
+The request list is paginated 5 per page, newest updated first, with previous/next buttons when needed.
+
+### support_thread
+
+**Trigger:** `support:view:<thread_id>_<page>` from `help`.
+
+**Text:**
+
+> <b>Support request</b> · open|closed
+>
+> <b>You|Support</b> · {time}
+> {text or 📷 Photo plus caption}
+
+Message blocks are chronological and the transcript is paginated 5 messages per page. The photo marker `📷 Photo` appears before its caption when a message was a photo. Legacy threads without stored messages show `No messages are saved for this request.` instead of message blocks.
+
+**Keyboard:**
+
+| Row | Label | callback_data | Leads to |
+|---|---|---|---|
+| paging | ⬅️ Older / Newer ➡️ | `support:view:<thread_id>_<page>` | `support_thread` |
+| open, configured | ↩️ Reply | `support:reply:<thread_id>` | `support_prompt` |
+| open | ✅ Close request | `support:close:<thread_id>` | `support_closed` |
+| last | ⬅️ Back | `support:open` | `help` |
+
+Closed requests are read-only and are not reopened; a member starts a new request instead.
 
 ### support_prompt
 
@@ -593,7 +623,7 @@ For a follow-up: `Your reply was sent.` Keyboard: `✅ Close request` (`support:
 >
 > {message}
 
-For a photo reply the text is used as the caption. Keyboard: `↩️ Reply` (`support:reply:<thread_id>`) and `✅ Close request` (`support:close:<thread_id>`).
+For a photo reply the text is used as the caption. Delivered replies are stored in the request transcript. Keyboard: `↩️ Reply` (`support:reply:<thread_id>`) and `✅ Close request` (`support:close:<thread_id>`).
 
 ### support_closed
 
@@ -602,7 +632,7 @@ For a photo reply the text is used as the caption. Keyboard: `↩️ Reply` (`su
 **Text:**
 > Your support request was closed.
 
-Keyboard: `⬅️ Back` (`menu:main`). Closed tickets ignore further group replies and auto-close after 7 days without activity. Closed ticket metadata is deleted after 90 days.
+Keyboard: `⬅️ Back` (`menu:main`). Closed tickets ignore further group replies and auto-close after 7 days without activity. Closed ticket metadata and its stored conversation are deleted after 90 days.
 
 ## 6. Messages sent to other users
 
@@ -664,7 +694,7 @@ Never include the sender, the carrier, tracking numbers, or the contents of a pa
 
 ### Support group messages
 
-The configured support group contains only the organizer and the bot. In a forum supergroup the bot creates a topic per ticket named `Support: {name} ({flat})` (truncated to 128 characters) and posts there with `message_thread_id`; plain groups post directly. A new ticket is posted as `Support request from <b>{name}</b> (flat {flat}):` followed by the resident's text, or as a photo with that text as its caption, with a `Close request` button (`support:close:<thread_id>`). A resident follow-up is posted as a reply to the ticket (in the same topic when present) with `Reply from <b>{name}</b> (flat {flat}):` and the text, or as a photo reply. Only the organizer's messages in the ticket topic or Telegram replies to a tracked bot message (text or one photo with optional caption) are relayed privately. Message content and image bytes are not stored in the database; logs never contain text or file IDs.
+The configured support group contains only the organizer and the bot. In a forum supergroup the bot creates a topic per ticket named `Support: {name} ({flat})` (truncated to 128 characters) and posts there with `message_thread_id`; plain groups post directly. A new ticket is posted as `Support request from <b>{name}</b> (flat {flat}):` followed by the resident's text, or as a photo with that text as its caption, with a `Close request` button (`support:close:<thread_id>`). A resident follow-up is posted as a reply to the ticket (in the same topic when present) with `Reply from <b>{name}</b> (flat {flat}):` and the text, or as a photo reply. Only the organizer's messages in the ticket topic or Telegram replies to a tracked bot message (text or one photo with optional caption) are relayed privately. Delivered resident and organizer messages (text/caption, optional Telegram photo file ID, role, timestamp) are stored in support_messages for the member transcript and deleted with the thread 90 days after close; image bytes are never stored and logs never contain text or file IDs.
 
 ## 7. Navigation
 
@@ -719,7 +749,11 @@ flowchart TD
   main_menu -->|legal:open| legal
   main_menu -->|support:open| help
   help -->|support:new| support_prompt
+  help -->|support:view:thread_id_page| support_thread
+  help -->|support:list:page| help
   support_prompt -->|text/photo| support_sent
+  support_thread -->|support:reply:thread_id| support_prompt
+  support_thread -->|support:close:thread_id| support_closed
   support_reply -->|support:reply:thread_id| support_prompt
   support_reply -->|support:close:thread_id| support_closed
 ```
@@ -765,6 +799,8 @@ flowchart TD
 | `legal:open` | Show privacy and legal |
 | `support:open` | Show the help screen |
 | `support:new` | Start a support request |
+| `support:list:<page>` | Show a page of previous support requests |
+| `support:view:<thread_id>_<page>` | Open a page of a support request transcript |
 | `support:reply:<thread_id>` | Answer a support reply |
 | `support:close:<thread_id>` | Close a support request |
 
