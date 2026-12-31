@@ -4,7 +4,8 @@
   "type": "module",
   "devDependencies": {
     "@tgcloud/cli": "^0.3.0",
-    "marked": "^18.4.4"
+    "marked": "^18.4.4",
+    "qrcode": "^1.5.4"
   },
   "scripts": {
     "deploy": "tgcloud push",
@@ -12,6 +13,7 @@
     "run": "tgcloud run",
     "test": "node --test test/*.test.js",
     "check:bot": "npm test && npx tgcloud push && npx tgcloud migrate --dry-run",
+    "print:invitations": "node scripts/render-invitation.mjs",
     "provision:apartments": "node scripts/provision-apartments.mjs"
   }
 }

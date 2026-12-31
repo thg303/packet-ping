@@ -15,14 +15,17 @@ export function validateInvitationInput(input) {
   object(input, ['buildingKey', 'requestId', 'replace', 'apartmentKeys', 'organizerContact', 'privacyNoticeUrl'], 'input');
   if (input.replace !== undefined && typeof input.replace !== 'boolean') throw invalidInput('replace');
 
-  const apartmentInput = list(input.apartmentKeys, 1, 200, 'apartmentKeys');
-  const seen = new Set();
-  const apartmentKeys = apartmentInput.map((value, index) => {
-    const apartmentKey = key(value, `apartmentKeys[${index}]`);
-    if (seen.has(apartmentKey)) throw invalidInput(`apartmentKeys[${index}]`);
-    seen.add(apartmentKey);
-    return apartmentKey;
-  });
+  let apartmentKeys = null;
+  if (input.apartmentKeys !== undefined) {
+    const apartmentInput = list(input.apartmentKeys, 1, 200, 'apartmentKeys');
+    const seen = new Set();
+    apartmentKeys = apartmentInput.map((value, index) => {
+      const apartmentKey = key(value, `apartmentKeys[${index}]`);
+      if (seen.has(apartmentKey)) throw invalidInput(`apartmentKeys[${index}]`);
+      seen.add(apartmentKey);
+      return apartmentKey;
+    });
+  }
 
   let privacyNoticeUrl = null;
   if (input.privacyNoticeUrl !== undefined) {

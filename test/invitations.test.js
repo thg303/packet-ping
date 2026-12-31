@@ -37,6 +37,14 @@ test('normalizes invitation input and defaults replace to false', () => {
   );
 });
 
+test('allows omitted apartmentKeys to target every active apartment in the building', () => {
+  const result = validateInvitationInput({
+    buildingKey: 'pilot-building',
+    requestId: 'bootstrap-2026-01',
+  });
+  assert.equal(result.apartmentKeys, null);
+});
+
 test('omits organizer contact and privacy URL so the task can fall back to stored settings', () => {
   const result = validateInvitationInput({
     buildingKey: 'pilot-building',

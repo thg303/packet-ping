@@ -117,8 +117,23 @@ async function assertHouseholdCapacity({ buildingId, apartmentId }) {
 
 export async function prepareInvitations(input) {
   try {
+    let apartmentKeys = input.apartmentKeys;
+    if (apartmentKeys === null) {
+      const building = await db.select().from(buildings)
+        .where(eq(buildings.provisioningKey, input.buildingKey)).get();
+      if (!building) throw new OperatorError('BUILDING_NOT_FOUND', 'Building not found');
+      const rows = await db.select().from(apartments).where(and(
+        eq(apartments.buildingId, building.id),
+        eq(apartments.status, 'active'),
+      )).orderBy(asc(apartments.id)).all();
+      if (rows.length === 0) {
+        throw new OperatorError('APARTMENT_NOT_FOUND', 'Building has no active apartments');
+      }
+      apartmentKeys = rows.map((apartment) => apartment.provisioningKey);
+    }
+
     const prepared = [];
-    for (const apartmentKey of input.apartmentKeys) {
+    for (const apartmentKey of apartmentKeys) {
       const context = await contextByApartment(input.buildingKey, apartmentKey);
       const state = await classifiedContext(context, input.requestId, input.replace);
       prepared.push({

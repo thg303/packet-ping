@@ -123,6 +123,47 @@ test('operator invitation issues when the organizer Telegram username is configu
   assert.ok(output.some((line) => line.includes('PAKETPING_INVITATION_V1')));
 });
 
+test('operator invitation without apartmentKeys issues for every active apartment', async () => {
+  resetRuntimeDb({
+    ...apartmentTables(),
+    apartments: [
+      ...apartmentTables().apartments,
+      {
+        id: 3,
+        buildingId: 1,
+        provisioningKey: 'apt-inactive',
+        floor: '3',
+        addressLabel: 'Inactive flat',
+        status: 'inactive',
+      },
+    ],
+    privacy_policy_settings: [{
+      id: 1,
+      privacyPolicyUrl: 'https://example.test/privacy',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+    operator_settings: [{
+      id: 1,
+      organizerContact: 'Organizer, organizer@example.test',
+      organizerTelegramUsername: 'Organizer_1',
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    }],
+  });
+  resetRuntimeSdk();
+
+  const result = await issueInvitations({
+    buildingKey: 'pilot-building',
+    requestId: 'all-1',
+    replace: false,
+  });
+
+  assert.deepEqual(result.outcomes, ['issued', 'issued']);
+  assert.equal(result.printables.length, 2);
+  assert.match(result.printables[0], /Verteilung: pilot-building \/ apt-01/);
+  assert.match(result.printables[1], /Verteilung: pilot-building \/ apt-02/);
+  assert.equal(runtimeTable('invitations').length, 2);
+});
+
 test('shared invitation service returns printables without printing to stdout', async () => {
   resetRuntimeDb({
     ...apartmentTables(),
