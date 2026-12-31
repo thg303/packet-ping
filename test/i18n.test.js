@@ -273,6 +273,30 @@ test('ships aligned alias and pickup strings in all six languages', () => {
   }
 });
 
+test('ships aligned support history strings in all six languages', () => {
+  const keys = [
+    'support_requests_heading',
+    'support_request_button',
+    'support_status_open',
+    'support_status_closed',
+    'support_thread_heading',
+    'support_thread_you',
+    'support_thread_support',
+    'support_thread_photo',
+    'support_thread_empty',
+    'support_older_button',
+    'support_newer_button',
+  ];
+  for (const [language, strings] of Object.entries(translations)) {
+    for (const key of keys) {
+      assert.equal(typeof strings[key], 'string', `${language}.${key}`);
+      assert.ok(strings[key].length > 0, `${language}.${key}`);
+    }
+    assert.ok(strings.support_request_button.includes('{date}'));
+    assert.ok(strings.support_request_button.includes('{status}'));
+  }
+});
+
 test('package notification captions fit within 1024 characters in every language', () => {
   for (const strings of Object.values(translations)) {
     const text = strings.package_notification_text

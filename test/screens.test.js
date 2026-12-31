@@ -11,6 +11,7 @@ import {
   historyMenuScreen,
   historyScreen,
   heldPackagesScreen,
+  helpScreen,
   cancelPackageConfirmScreen,
   holderPackageCancelledScreen,
   recipientUpdatedScreen,
@@ -37,6 +38,7 @@ import {
   receivedScreen,
   searchResultsScreen,
   sentScreen,
+  supportThreadScreen,
 } from '../tgcloud/lib/domain/screens.js';
 
 test('builds the consent screen with the hosted privacy policy URL and agree callback', () => {
@@ -156,6 +158,70 @@ test('builds the main menu with the UI_SPEC actions and callback data', () => {
     mainMenuScreen('en', 'Ada', '').text,
     'Hi Ada! What would you like to do?',
   );
+});
+
+test('builds the help screen with a paged request list', () => {
+  assert.deepEqual(helpScreen('en', {
+    configured: true,
+    requests: [{ id: 12, status: 'open', when: '30.12.2026 12:00' }],
+    page: 2,
+    hasMore: true,
+  }), {
+    text: 'Need help? Send your question in this private chat. Only the organizer sees your request.\n\n<b>Your support requests:</b>',
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: '30.12.2026 12:00 · open', callback_data: 'support:view:12_1' }],
+        [
+          { text: '⬅️ Previous', callback_data: 'support:list:1' },
+          { text: 'Next ➡️', callback_data: 'support:list:3' },
+        ],
+        [{ text: '💬 Ask for help', callback_data: 'support:new' }],
+        [{ text: '⬅️ Back', callback_data: 'menu:main' }],
+      ],
+    },
+  });
+});
+
+test('builds an open support transcript with actions and paging', () => {
+  assert.deepEqual(supportThreadScreen(
+    'en',
+    { id: 12, status: 'open' },
+    [
+      { authorRole: 'resident', kind: 'text', text: 'A <question> & more', when: '30.12.2026 12:00' },
+      { authorRole: 'organizer', kind: 'photo', text: 'See this', when: '30.12.2026 12:05' },
+    ],
+    { page: 2, hasOlder: true, configured: true },
+  ), {
+    text: '<b>Support request</b> · open\n\n<b>You</b> · 30.12.2026 12:00\nA &lt;question&gt; &amp; more\n\n<b>Support</b> · 30.12.2026 12:05\n📷 Photo\nSee this',
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: 'Newer ➡️', callback_data: 'support:view:12_1' },
+          { text: '⬅️ Older', callback_data: 'support:view:12_3' },
+        ],
+        [
+          { text: '↩️ Reply', callback_data: 'support:reply:12' },
+          { text: '✅ Close request', callback_data: 'support:close:12' },
+        ],
+        [{ text: '⬅️ Back', callback_data: 'support:open' }],
+      ],
+    },
+  });
+});
+
+test('builds a read-only closed support transcript and empty notice', () => {
+  const closed = supportThreadScreen('en', { id: 5, status: 'closed' }, [], { configured: true });
+  assert.match(closed.text, /<b>Support request<\/b> · closed/);
+  assert.match(closed.text, /No messages are saved for this request\./);
+  assert.deepEqual(closed.reply_markup.inline_keyboard, [
+    [{ text: '⬅️ Back', callback_data: 'support:open' }],
+  ]);
+
+  const unconfigured = supportThreadScreen('en', { id: 5, status: 'open' }, [], { configured: false });
+  assert.deepEqual(unconfigured.reply_markup.inline_keyboard, [
+    [{ text: '✅ Close request', callback_data: 'support:close:5' }],
+    [{ text: '⬅️ Back', callback_data: 'support:open' }],
+  ]);
 });
 
 test('builds the my packages hub with waiting and history destinations', () => {

@@ -1,5 +1,5 @@
 import { addressLabelFor } from './address-label.js';
-import { formatCallbackData } from './callbacks.js';
+import { formatCallbackData, formatSupportViewCallback } from './callbacks.js';
 import {
   htmlText,
   isolateMixedDirection,
@@ -156,14 +156,83 @@ export function mainMenuScreen(language, name, flat) {
   };
 }
 
-export function helpScreen(language, { configured = false } = {}) {
-  return {
-    text: translate(language, configured ? 'help_text' : 'help_unavailable_text', translations),
-    reply_markup: keyboard([
-      ...(configured ? [[button(language, 'support_ask_button', 'support:new')]] : []),
-      [button(language, 'history_back_button', 'menu:main')],
-    ]),
-  };
+export function helpScreen(language, {
+  configured = false,
+  requests = [],
+  page = 1,
+  hasMore = false,
+} = {}) {
+  const baseText = translate(language, configured ? 'help_text' : 'help_unavailable_text', translations);
+  const text = requests.length > 0
+    ? `${baseText}\n\n${bold(translate(language, 'support_requests_heading', translations))}`
+    : baseText;
+  const rows = requests.map((item) => [{
+    text: translate(language, 'support_request_button', translations, {
+      date: item.when,
+      status: translate(
+        language,
+        item.status === 'open' ? 'support_status_open' : 'support_status_closed',
+        translations,
+      ),
+    }),
+    callback_data: formatSupportViewCallback(item.id, 1),
+  }]);
+  const paging = [];
+  if (page > 1) {
+    paging.push(button(language, 'history_prev_button', formatCallbackData('support:list', page - 1)));
+  }
+  if (hasMore) {
+    paging.push(button(language, 'history_next_button', formatCallbackData('support:list', page + 1)));
+  }
+  if (paging.length > 0) rows.push(paging);
+  if (configured) rows.push([button(language, 'support_ask_button', 'support:new')]);
+  rows.push([button(language, 'history_back_button', 'menu:main')]);
+  return { text, reply_markup: keyboard(rows) };
+}
+
+function supportMessageBlock(language, message) {
+  const senderKey = message.authorRole === 'organizer' ? 'support_thread_support' : 'support_thread_you';
+  const sender = translate(language, senderKey, translations);
+  const parts = [];
+  if (message.kind === 'photo') parts.push(translate(language, 'support_thread_photo', translations));
+  if (message.text) parts.push(htmlText(language, message.text));
+  return `${bold(sender)} · ${message.when}\n${parts.join('\n')}`;
+}
+
+export function supportThreadScreen(
+  language,
+  thread,
+  messages,
+  { page = 1, hasOlder = false, configured = false } = {},
+) {
+  const status = translate(
+    language,
+    thread.status === 'open' ? 'support_status_open' : 'support_status_closed',
+    translations,
+  );
+  const header = `${bold(translate(language, 'support_thread_heading', translations))} · ${status}`;
+  const body = messages.length > 0
+    ? messages.map((message) => supportMessageBlock(language, message)).join('\n\n')
+    : translate(language, 'support_thread_empty', translations);
+  const rows = [];
+  const paging = [];
+  if (page > 1) {
+    paging.push(button(language, 'support_newer_button', formatSupportViewCallback(thread.id, page - 1)));
+  }
+  if (hasOlder) {
+    paging.push(button(language, 'support_older_button', formatSupportViewCallback(thread.id, page + 1)));
+  }
+  if (paging.length > 0) rows.push(paging);
+  if (thread.status === 'open') {
+    const actions = [];
+    if (configured) {
+      actions.push(button(language, 'support_reply_button', formatCallbackData('support:reply', thread.id)));
+    }
+    actions.push(button(language, 'support_close_button', formatCallbackData('support:close', thread.id)));
+    rows.push(actions);
+  }
+  rows.push([button(language, 'history_back_button', 'support:open')]);
+  return { text: `${header}\n\n${body}`, reply_markup: keyboard(rows) };
 }
 
 export function supportUnavailableScreen(language) {

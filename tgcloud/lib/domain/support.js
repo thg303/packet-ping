@@ -1,11 +1,31 @@
+import { formatHistoryTime } from './format.js';
 import { resolveLanguage } from './i18n.js';
 import { invalidInput } from './operator-error.js';
 import { object } from './operator-input.js';
 
 export const SUPPORT_MESSAGE_MAX = 600;
 export const SUPPORT_TOPIC_NAME_MAX = 128;
+export const SUPPORT_PAGE_SIZE = 5;
 const SUPPORT_CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const TOPIC_CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g;
+
+export function supportRequestItem(language, thread) {
+  return {
+    id: thread.id,
+    status: thread.status,
+    when: formatHistoryTime(language, thread.updatedAt ?? thread.createdAt),
+  };
+}
+
+export function supportMessageItem(language, message) {
+  return {
+    id: message.id,
+    authorRole: message.authorRole,
+    kind: message.kind,
+    text: message.text ?? null,
+    when: formatHistoryTime(language, message.createdAt),
+  };
+}
 
 export function isSupportGroupChatId(value) {
   return Number.isSafeInteger(value) && value < 0;
