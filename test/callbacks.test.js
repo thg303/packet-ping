@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatCallbackData, parseCallbackData } from '../tgcloud/lib/domain/callbacks.js';
+import {
+  formatCallbackData,
+  formatSupportViewCallback,
+  parseCallbackData,
+} from '../tgcloud/lib/domain/callbacks.js';
 
 test('parses simple UI_SPEC callbacks', () => {
   for (const key of [
@@ -184,4 +188,25 @@ test('formats callback data only for valid keys', () => {
   assert.equal(formatCallbackData('onboarding:flat:confirm'), 'onboarding:flat:confirm');
   assert.throws(() => formatCallbackData('pkg:for', 'abc'), TypeError);
   assert.throws(() => formatCallbackData('unknown:thing'), TypeError);
+});
+
+test('parses support list and transcript callbacks', () => {
+  assert.deepEqual(parseCallbackData('support:list:2'), {
+    key: 'support:list',
+    area: 'support',
+    action: 'list',
+    id: 2,
+  });
+  assert.deepEqual(parseCallbackData('support:view:7_3'), {
+    key: 'support:view',
+    area: 'support',
+    action: 'view',
+    id: 7,
+    page: 3,
+  });
+  assert.equal(formatCallbackData('support:view', '7_3'), 'support:view:7_3');
+  assert.equal(formatSupportViewCallback(7, 3), 'support:view:7_3');
+  assert.equal(parseCallbackData('support:view:7'), null);
+  assert.equal(parseCallbackData('support:view:7_0'), null);
+  assert.equal(parseCallbackData('support:view:0_1'), null);
 });

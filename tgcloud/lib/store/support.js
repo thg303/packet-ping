@@ -1,6 +1,6 @@
-import db, { and, eq } from 'sdk/db';
+import db, { and, desc, eq } from 'sdk/db';
 
-import { supportGroupMessages, supportThreads } from '../../schema.js';
+import { supportGroupMessages, supportMessages, supportThreads } from '../../schema.js';
 
 function nowDate(now) {
   return new Date(Math.floor(now.getTime() / 1000) * 1000);
@@ -36,6 +36,65 @@ export async function getSupportThread(threadId) {
   return db.select().from(supportThreads)
     .where(eq(supportThreads.id, threadId))
     .get();
+}
+
+export async function addSupportMessage({
+  threadId,
+  authorRole,
+  kind,
+  text = null,
+  photoFileId = null,
+  now = new Date(),
+}) {
+  await db.insert(supportMessages).values({
+    threadId,
+    authorRole,
+    kind,
+    text,
+    photoFileId,
+    createdAt: nowDate(now),
+  }).run();
+}
+
+export async function listSupportMessages({
+  threadId,
+  page = 1,
+  pageSize = 5,
+}) {
+  const rows = await db.select().from(supportMessages)
+    .where(eq(supportMessages.threadId, threadId))
+    .orderBy(desc(supportMessages.id))
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize)
+    .all();
+  const hasOlder = rows.length > pageSize;
+  return {
+    items: rows.slice(0, pageSize).reverse(),
+    page,
+    hasOlder,
+  };
+}
+
+export async function listSupportThreadsForMember({
+  memberId,
+  buildingId,
+  page = 1,
+  pageSize = 5,
+}) {
+  const rows = await db.select().from(supportThreads)
+    .where(and(
+      eq(supportThreads.memberId, memberId),
+      eq(supportThreads.buildingId, buildingId),
+    ))
+    .orderBy(desc(supportThreads.updatedAt), desc(supportThreads.id))
+    .limit(pageSize + 1)
+    .offset((page - 1) * pageSize)
+    .all();
+  return {
+    items: rows.slice(0, pageSize),
+    page,
+    hasMore: rows.length > pageSize,
+  };
 }
 
 export async function setSupportThreadGroupMessage({

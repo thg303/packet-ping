@@ -120,6 +120,18 @@ export const supportGroupMessages = table('support_group_messages', {
     .on(t.groupChatId, t.groupMessageId),
 }));
 
+export const supportMessages = table('support_messages', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  threadId: integer('thread_id').notNull(),
+  authorRole: text('author_role').notNull(),
+  kind: text('kind').notNull(),
+  text: text('text'),
+  photoFileId: text('photo_file_id'),
+  createdAt: createdAt(),
+}, (t) => ({
+  threadIdx: index('idx_support_messages_thread').on(t.threadId, t.id),
+}));
+
 export const provisioningDrafts = table('provisioning_drafts', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   telegramUserId: integer('telegram_user_id').notNull(),

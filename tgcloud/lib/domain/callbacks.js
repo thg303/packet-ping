@@ -60,6 +60,7 @@ const ID_CALLBACKS = new Set([
   'hh:rm',
   'support:reply',
   'support:close',
+  'support:list',
   'hist:received',
   'hist:held',
   'adm:sfield',
@@ -74,6 +75,7 @@ const FLAG_CALLBACKS = new Map([
   ['acct:delete', { area: 'acct', action: 'delete', flag: 'confirm' }],
 ]);
 const CALLBACK_PATTERN = /^([a-z]+):([a-z]+)(?::([A-Za-z0-9_-]+))?$/;
+const SUPPORT_VIEW_SUFFIX = /^([1-9][0-9]*)_([1-9][0-9]*)$/;
 
 function parseId(token) {
   if (!/^[1-9][0-9]*$/.test(token)) return null;
@@ -93,6 +95,15 @@ export function parseCallbackData(data) {
     return { key: base, area, action };
   }
 
+  if (base === 'support:view') {
+    const view = SUPPORT_VIEW_SUFFIX.exec(suffix);
+    if (!view) return null;
+    const id = Number(view[1]);
+    const page = Number(view[2]);
+    if (!Number.isSafeInteger(id) || !Number.isSafeInteger(page)) return null;
+    return { key: base, area, action, id, page };
+  }
+
   if (ID_CALLBACKS.has(base)) {
     const id = parseId(suffix);
     return id === null ? null : { key: base, area, action, id };
@@ -109,4 +120,8 @@ export function formatCallbackData(key, suffix) {
   const data = suffix === undefined ? key : `${key}:${suffix}`;
   if (!parseCallbackData(data)) throw new TypeError('Invalid callback data');
   return data;
+}
+
+export function formatSupportViewCallback(threadId, page) {
+  return formatCallbackData('support:view', `${threadId}_${page}`);
 }

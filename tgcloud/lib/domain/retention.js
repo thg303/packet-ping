@@ -216,6 +216,21 @@ export function retentionStatements(cutoffs) {
       params: { ':nowSeconds': cutoffs.nowSeconds },
     },
     {
+      name: 'expiredSupportMessages',
+      sql: `DELETE FROM support_messages
+        WHERE NOT EXISTS (
+          SELECT 1 FROM support_threads
+          WHERE support_threads.id = support_messages.thread_id
+        ) OR EXISTS (
+          SELECT 1 FROM support_threads
+          WHERE support_threads.id = support_messages.thread_id
+            AND support_threads.status = 'closed'
+            AND support_threads.closed_at IS NOT NULL
+            AND support_threads.closed_at <= :supportBefore
+        )`,
+      params: { ':supportBefore': cutoffs.supportBefore },
+    },
+    {
       name: 'expiredSupportGroupMessages',
       sql: `DELETE FROM support_group_messages
         WHERE NOT EXISTS (

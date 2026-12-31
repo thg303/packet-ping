@@ -342,6 +342,13 @@ test('closes inactive support threads and deletes closed ticket metadata after 9
       (1, 3, -1001, 12, ${ago(200)}),
       (2, 4, -1001, 13, ${ago(200)}),
       (3, 999, -1001, 15, ${ago(200)});
+    INSERT INTO support_messages
+      (id, thread_id, author_role, kind, text, photo_file_id, created_at)
+    VALUES
+      (1, 1, 'resident', 'text', 'Open thread message', NULL, ${ago(10)}),
+      (2, 3, 'resident', 'text', 'Expired thread message', NULL, ${ago(200)}),
+      (3, 4, 'organizer', 'photo', 'In-window closed message', 'file-4', ${ago(200)}),
+      (4, 999, 'resident', 'text', 'Orphan message', NULL, ${ago(2)});
   `);
 
   applyRetention(db);
@@ -356,5 +363,6 @@ test('closes inactive support threads and deletes closed ticket metadata after 9
   assert.equal(threads.find((row) => row.id === 5).status, 'closed');
   assert.equal(threads.find((row) => row.id === 5).closed_reason, 'member_inactive');
   assert.deepEqual(ids(db, 'support_group_messages'), [2]);
+  assert.deepEqual(ids(db, 'support_messages'), [1, 3]);
   db.close();
 });
