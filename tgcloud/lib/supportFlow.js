@@ -9,6 +9,7 @@ import { findActiveMember } from './store/members.js';
 import { getOrganizerTelegramUserId } from './store/operatorSettings.js';
 import {
   addSupportGroupMessage,
+  addSupportMessage,
   closeSupportThread,
   findSupportThreadByGroupMessage,
   findSupportThreadByGroupThread,
@@ -153,6 +154,28 @@ function supportPhotoFileId(message) {
   }
 }
 
+async function recordSupportMessage({
+  threadId,
+  authorRole,
+  text,
+  fileId,
+}) {
+  try {
+    await addSupportMessage({
+      threadId,
+      authorRole,
+      kind: fileId ? 'photo' : 'text',
+      text: text ?? null,
+      photoFileId: fileId ?? null,
+    });
+  } catch (error) {
+    writeLog('support_message_store', {
+      outcome: 'failed',
+      error_name: errorName(error),
+    });
+  }
+}
+
 export async function postSupportRequestToGroup({
   threadId,
   groupChatId,
@@ -224,6 +247,12 @@ export async function postSupportRequestToGroup({
       return { ok: false, messageId: null };
     }
     await addSupportGroupMessage({ threadId, groupChatId: group, groupMessageId: messageId });
+    await recordSupportMessage({
+      threadId,
+      authorRole: 'resident',
+      text,
+      fileId,
+    });
     writeLog('support_ticket_post', { chat_type: 'group', outcome: 'sent' });
     return { ok: true, messageId, groupThreadId: topicId };
   } catch (error) {
@@ -297,6 +326,12 @@ export async function postSupportFollowupToGroup({
       groupMessageId: messageId,
     });
     await touchSupportThread(thread.id, new Date());
+    await recordSupportMessage({
+      threadId: thread.id,
+      authorRole: 'resident',
+      text,
+      fileId,
+    });
     writeLog('support_followup_post', { chat_type: 'group', outcome: 'sent' });
     return { ok: true, messageId };
   } catch (error) {
@@ -458,6 +493,12 @@ async function relaySupportReplyToResident({ thread, text, fileId }) {
       });
     }
     await touchSupportThread(thread.id, new Date());
+    await recordSupportMessage({
+      threadId: thread.id,
+      authorRole: 'organizer',
+      text,
+      fileId,
+    });
     writeLog('support_reply_relay', {
       chat_type: 'private',
       language: thread.language,

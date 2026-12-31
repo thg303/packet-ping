@@ -73,6 +73,7 @@ function tables(overrides = {}) {
     support_settings: [{ id: 1, groupChatId: -1001, updatedAt: NOW }],
     support_threads: [],
     support_group_messages: [],
+    support_messages: [],
     state_entries: [],
     ...overrides,
   };
@@ -190,6 +191,12 @@ test('help starts a text ticket that only the organizer sees in the configured g
   assert.equal(runtimeTable('support_group_messages')[0].groupMessageId, thread.groupMessageId);
   assert.equal(runtimeSdkState().createdTopics.length, 0);
   assert.equal(posted.message_thread_id, undefined);
+  assert.equal(runtimeTable('support_messages').length, 1);
+  assert.equal(runtimeTable('support_messages')[0].threadId, thread.id);
+  assert.equal(runtimeTable('support_messages')[0].authorRole, 'resident');
+  assert.equal(runtimeTable('support_messages')[0].kind, 'text');
+  assert.equal(runtimeTable('support_messages')[0].text, 'My parcel is missing');
+  assert.equal(runtimeTable('support_messages')[0].photoFileId, null);
 });
 
 test('photo tickets relay the Telegram file id and group replies relay back privately', async () => {
@@ -202,6 +209,9 @@ test('photo tickets relay the Telegram file id and group replies relay back priv
   assert.equal(posted.photo, 'large');
   assert.match(posted.caption, /Photo of the label/);
   assert.equal(posted.chat_id, -1001);
+  assert.equal(runtimeTable('support_messages')[0].kind, 'photo');
+  assert.equal(runtimeTable('support_messages')[0].photoFileId, 'large');
+  assert.equal(runtimeTable('support_messages')[0].text, 'Photo of the label');
 
   const ticketMessageId = runtimeTable('support_threads')[0].groupMessageId;
   await handleMessage(groupMessage('Non-organizer reply', { userId: 501, replyTo: ticketMessageId }), update());
@@ -212,6 +222,9 @@ test('photo tickets relay the Telegram file id and group replies relay back priv
   assert.ok(relayed);
   assert.match(relayed.text, /We will check the label/);
   assert.equal(relayed.reply_markup.inline_keyboard[0][0].callback_data, 'support:reply:1');
+  const organizerMessages = runtimeTable('support_messages').filter((row) => row.authorRole === 'organizer');
+  assert.equal(organizerMessages.length, 1);
+  assert.equal(organizerMessages[0].text, 'We will check the label');
 });
 
 test('resident reply posts a follow-up and replies to it route to the same thread', async () => {
@@ -282,6 +295,10 @@ test('organizer photo replies relay by file id and organizers can close from the
   assert.ok(relayedPhoto);
   assert.equal(relayedPhoto.photo, 'reply-large');
   assert.match(relayedPhoto.caption, /See attached/);
+  const storedReply = runtimeTable('support_messages').find((row) => row.authorRole === 'organizer');
+  assert.equal(storedReply.kind, 'photo');
+  assert.equal(storedReply.photoFileId, 'reply-large');
+  assert.equal(storedReply.text, 'See attached');
 
   await handleCallbackQuery({
     id: `cb-${nextUpdateId += 1}`,
@@ -396,6 +413,16 @@ test('forum tickets fail closed when topic creation fails', async () => {
   assert.equal(runtimeTable('support_threads')[0].closedReason, 'delivery_failed');
   assert.equal(runtimeSdkState().sentMessages.filter((msg) => msg.chat_id === -1001).length, 0);
   assert.ok(runtimeSdkState().sentMessages.some((msg) => msg.chat_id === 900 && /could not create a forum topic/.test(msg.text ?? '')));
+});
+
+test('failed deliveries store no support messages', async () => {
+  resetRuntimeDb(tables());
+  resetRuntimeSdk({ supportGroupMemberCount: 3 });
+
+  await handleCallbackQuery(privateCallback('support:new'), update());
+  await handleMessage(privateMessage('Should not be stored'), update());
+
+  assert.equal(runtimeTable('support_messages').length, 0);
 });
 
 test('a failed forum ticket photo deletes the empty topic and closes the ticket', async () => {
