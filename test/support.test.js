@@ -439,3 +439,180 @@ test('a failed forum ticket photo deletes the empty topic and closes the ticket'
   assert.equal(deleted.message_thread_id, topic.message_thread_id);
   assert.equal(runtimeTable('support_threads')[0].closedReason, 'delivery_failed');
 });
+
+test('help lists requests and opens the transcript for the owning member', async () => {
+  resetRuntimeDb(tables());
+  resetRuntimeSdk();
+
+  await handleCallbackQuery(privateCallback('support:new'), update());
+  await handleMessage(privateMessage('My <parcel> & label'), update());
+  const ticketMessageId = runtimeTable('support_threads')[0].groupMessageId;
+  await handleMessage(groupMessage('We will check it', { replyTo: ticketMessageId }), update());
+
+  const help = await handleCallbackQuery(privateCallback('support:open'), update());
+  assert.match(help.text, /Your support requests:/);
+  const buttons = help.reply_markup.inline_keyboard.flat();
+  assert.ok(buttons.some((button) => button.callback_data === 'support:view:1_1'));
+  assert.ok(buttons.some((button) => button.callback_data === 'support:new'));
+
+  const transcript = await handleCallbackQuery(privateCallback('support:view:1_1'), update());
+  assert.match(transcript.text, /<b>Support request<\/b> · open/);
+  assert.match(transcript.text, /<b>You<\/b> · /);
+  assert.match(transcript.text, /My &lt;parcel&gt; &amp; label/);
+  assert.match(transcript.text, /<b>Support<\/b> · /);
+  assert.match(transcript.text, /We will check it/);
+  const transcriptButtons = transcript.reply_markup.inline_keyboard.flat();
+  assert.ok(transcriptButtons.some((button) => button.callback_data === 'support:reply:1'));
+  assert.ok(transcriptButtons.some((button) => button.callback_data === 'support:close:1'));
+  assert.ok(transcriptButtons.some((button) => button.callback_data === 'support:open'));
+});
+
+test('closed transcripts are read-only and other members cannot open them', async () => {
+  resetRuntimeDb(tables());
+  resetRuntimeSdk();
+
+  await handleCallbackQuery(privateCallback('support:new'), update());
+  await handleMessage(privateMessage('Question'), update());
+  await handleCallbackQuery(privateCallback('support:close:1'), update());
+
+  const closed = await handleCallbackQuery(privateCallback('support:view:1_1'), update());
+  const closedButtons = closed.reply_markup.inline_keyboard.flat();
+  assert.ok(!closedButtons.some((button) => button.callback_data?.startsWith('support:reply')));
+  assert.ok(!closedButtons.some((button) => button.callback_data?.startsWith('support:close')));
+  assert.ok(closedButtons.some((button) => button.callback_data === 'support:open'));
+
+  resetRuntimeDb(tables({
+    support_threads: [{
+      id: 9,
+      memberId: 2,
+      householdId: 20,
+      buildingId: 1,
+      telegramUserId: 502,
+      privateChatId: 502,
+      language: 'en',
+      status: 'closed',
+      groupChatId: -1001,
+      groupMessageId: 99,
+      groupThreadId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      closedAt: NOW,
+      closedReason: 'resident',
+    }],
+    support_messages: [],
+  }));
+  const denied = await handleCallbackQuery(privateCallback('support:view:9_1'), update());
+  assert.match(denied.text, /Support is temporarily unavailable/);
+});
+
+test('legacy requests show an empty transcript and unconfigured support hides new and reply', async () => {
+  resetRuntimeDb(tables({
+    support_settings: [],
+    support_threads: [{
+      id: 1,
+      memberId: 1,
+      householdId: 10,
+      buildingId: 1,
+      telegramUserId: 501,
+      privateChatId: 501,
+      language: 'en',
+      status: 'open',
+      groupChatId: -1001,
+      groupMessageId: 10,
+      groupThreadId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      closedAt: null,
+      closedReason: null,
+    }],
+    support_messages: [],
+  }));
+  resetRuntimeSdk();
+
+  const help = await handleCallbackQuery(privateCallback('support:open'), update());
+  assert.ok(!help.reply_markup.inline_keyboard.flat().some((button) => button.callback_data === 'support:new'));
+  assert.ok(help.reply_markup.inline_keyboard.flat().some((button) => button.callback_data === 'support:view:1_1'));
+
+  const transcript = await handleCallbackQuery(privateCallback('support:view:1_1'), update());
+  assert.match(transcript.text, /No messages are saved for this request\./);
+  const buttons = transcript.reply_markup.inline_keyboard.flat();
+  assert.ok(!buttons.some((button) => button.callback_data?.startsWith('support:reply')));
+  assert.ok(buttons.some((button) => button.callback_data === 'support:close:1'));
+
+  const directReply = await handleCallbackQuery(privateCallback('support:reply:1'), update());
+  assert.match(directReply.text, /Support is temporarily unavailable/);
+});
+
+test('transcript pagination shows older and newer pages', async () => {
+  const rows = [1, 2, 3, 4, 5, 6].map((id) => ({
+    id,
+    threadId: 1,
+    authorRole: id % 2 === 0 ? 'organizer' : 'resident',
+    kind: 'text',
+    text: `Message ${id}`,
+    photoFileId: null,
+    createdAt: NOW,
+  }));
+  resetRuntimeDb(tables({
+    support_threads: [{
+      id: 1,
+      memberId: 1,
+      householdId: 10,
+      buildingId: 1,
+      telegramUserId: 501,
+      privateChatId: 501,
+      language: 'en',
+      status: 'open',
+      groupChatId: -1001,
+      groupMessageId: 10,
+      groupThreadId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      closedAt: null,
+      closedReason: null,
+    }],
+    support_messages: rows,
+  }));
+  resetRuntimeSdk();
+
+  const first = await handleCallbackQuery(privateCallback('support:view:1_1'), update());
+  assert.match(first.text, /Message 6/);
+  assert.doesNotMatch(first.text, /Message 1/);
+  const older = first.reply_markup.inline_keyboard.flat()
+    .find((button) => button.callback_data === 'support:view:1_2');
+  assert.ok(older);
+
+  const second = await handleCallbackQuery(privateCallback('support:view:1_2'), update());
+  assert.match(second.text, /Message 1/);
+  assert.doesNotMatch(second.text, /Message 2/);
+  assert.ok(second.reply_markup.inline_keyboard.flat()
+    .some((button) => button.callback_data === 'support:view:1_1'));
+});
+
+test('/help lists previous requests for the member', async () => {
+  resetRuntimeDb(tables({
+    support_threads: [{
+      id: 1,
+      memberId: 1,
+      householdId: 10,
+      buildingId: 1,
+      telegramUserId: 501,
+      privateChatId: 501,
+      language: 'en',
+      status: 'closed',
+      groupChatId: -1001,
+      groupMessageId: 10,
+      groupThreadId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      closedAt: NOW,
+      closedReason: 'resident',
+    }],
+    support_messages: [],
+  }));
+  resetRuntimeSdk();
+
+  const help = await handleMessage(privateMessage('/help'), update());
+  assert.ok(help.reply_markup.inline_keyboard.flat()
+    .some((button) => button.callback_data === 'support:view:1_1'));
+});

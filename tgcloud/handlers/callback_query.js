@@ -50,8 +50,14 @@ import {
   sentScreen,
   supportClosedScreen,
   supportPromptScreen,
+  supportThreadScreen,
   supportUnavailableScreen,
 } from '../lib/domain/screens.js';
+import {
+  SUPPORT_PAGE_SIZE,
+  supportMessageItem,
+  supportRequestItem,
+} from '../lib/domain/support.js';
 import { writeLog } from '../lib/log.js';
 import {
   clearPendingNotices,
@@ -96,6 +102,8 @@ import {
   closeSupportThread,
   closeSupportThreadsForMember,
   getSupportThread,
+  listSupportMessages,
+  listSupportThreadsForMember,
 } from '../lib/store/support.js';
 import { getSupportGroupChatId } from '../lib/store/supportSettings.js';
 import {
@@ -1051,8 +1059,33 @@ async function handleSupportCallback(parsed, query, ctx, telegramUserId, fallbac
   const memberFields = { ...fields, language };
   const configured = (await getSupportGroupChatId()) !== null;
 
+  const renderHelp = async (page) => {
+    const result = await listSupportThreadsForMember({
+      memberId: member.id,
+      buildingId: member.buildingId,
+      page,
+      pageSize: SUPPORT_PAGE_SIZE,
+    });
+    const requests = result.items.map((thread) => supportRequestItem(language, thread));
+    return editScreen(
+      query,
+      ctx,
+      helpScreen(language, {
+        configured,
+        requests,
+        page: result.page,
+        hasMore: result.hasMore,
+      }),
+      page === 1 ? 'help' : 'support_list',
+      memberFields,
+    );
+  };
+
   if (parsed.key === 'support:open') {
-    return editScreen(query, ctx, helpScreen(language, { configured }), 'help', memberFields);
+    return await renderHelp(1);
+  }
+  if (parsed.key === 'support:list') {
+    return await renderHelp(parsed.id);
   }
   if (parsed.key === 'support:new') {
     if (!configured) {
@@ -1066,7 +1099,29 @@ async function handleSupportCallback(parsed, query, ctx, telegramUserId, fallbac
   if (!thread || thread.memberId !== member.id || thread.buildingId !== member.buildingId) {
     return editScreen(query, ctx, supportUnavailableScreen(language), 'support_unavailable', memberFields);
   }
+  if (parsed.key === 'support:view') {
+    const result = await listSupportMessages({
+      threadId: thread.id,
+      page: parsed.page,
+      pageSize: SUPPORT_PAGE_SIZE,
+    });
+    const messages = result.items.map((message) => supportMessageItem(language, message));
+    return editScreen(
+      query,
+      ctx,
+      supportThreadScreen(language, thread, messages, {
+        page: parsed.page,
+        hasOlder: result.hasOlder,
+        configured,
+      }),
+      'support_thread',
+      memberFields,
+    );
+  }
   if (parsed.key === 'support:reply') {
+    if (!configured) {
+      return editScreen(query, ctx, supportUnavailableScreen(language), 'support_unavailable', memberFields);
+    }
     if (thread.status !== 'open') {
       return editScreen(query, ctx, supportClosedScreen(language), 'support_closed', memberFields);
     }

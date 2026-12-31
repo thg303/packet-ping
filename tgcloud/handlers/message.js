@@ -47,6 +47,7 @@ import {
   parseHelpCommand,
   parseSupportGroupCommand,
   parseSupportGroupInfoCommand,
+  supportRequestItem,
   validateSupportMessage,
 } from '../lib/domain/support.js';
 import { isDuplicateUpdate } from '../lib/dedupe.js';
@@ -88,6 +89,7 @@ import {
   closeSupportThread,
   createSupportThread,
   getSupportThread,
+  listSupportThreadsForMember,
   setSupportThreadGroupMessage,
 } from '../lib/store/support.js';
 import { getSupportGroupChatId } from '../lib/store/supportSettings.js';
@@ -307,9 +309,20 @@ async function handleHelpCommand(command, chatType, ctx) {
     }
     const language = auth.member.language;
     const configured = (await getSupportGroupChatId()) !== null;
+    const result = await listSupportThreadsForMember({
+      memberId: auth.member.id,
+      buildingId: auth.member.buildingId,
+      page: 1,
+    });
+    const requests = result.items.map((thread) => supportRequestItem(language, thread));
     return sendReply({
       chatId: command.chatId,
-      ...helpScreen(language, { configured }),
+      ...helpScreen(language, {
+        configured,
+        requests,
+        page: 1,
+        hasMore: result.hasMore,
+      }),
     }, 'help', { chat_type: chatType, language }, ctx);
   } catch (error) {
     writeLog('message_ignored', {
